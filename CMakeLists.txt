@@ -18,24 +18,92 @@ CPMAddPackage(
     GIT_TAG release-3.4.12
     GIT_SHALLOW TRUE
     FIND_PACKAGE_ARGUMENTS CONFIG
-    OPTIONS
-        "SDL_SHARED OFF"
-        "SDL_STATIC ON"
-        "SDL_TEST_LIBRARY OFF"
-        "SDL_TESTS OFF"
-        "SDL_EXAMPLES OFF"
-        "SDL_INSTALL OFF"
-        # Keep X11 window creation available without requiring the optional
-        # Xcursor, Xrandr, and Xss development packages on minimal Linux build
-        # hosts. These optional features are not needed to create a window.
-        "SDL_X11_XCURSOR OFF"
-        "SDL_X11_XRANDR OFF"
-        "SDL_X11_XSCRNSAVER OFF"
 )
 
 if(NOT TARGET SDL3::SDL3)
     message(FATAL_ERROR "SDL3 did not provide the expected SDL3::SDL3 target")
 endif()
+
+# RmlUi's SDL_gpu renderer uses SDL_image to load textures referenced by RML.
+CPMAddPackage(
+    NAME SDL3_image
+    VERSION 3.4.4
+    GITHUB_REPOSITORY libsdl-org/SDL_image
+    GIT_TAG release-3.4.4
+    GIT_SHALLOW TRUE
+    FIND_PACKAGE_ARGUMENTS CONFIG
+    OPTIONS
+        "BUILD_SHARED_LIBS OFF"
+        "SDL3IMAGE_SAMPLES OFF"
+        "SDL3IMAGE_TESTS OFF"
+        "SDL3IMAGE_INSTALL OFF"
+        "SDL3IMAGE_VENDORED ON"
+)
+
+if(NOT TARGET SDL3_image::SDL3_image)
+    message(FATAL_ERROR "SDL3_image did not provide the expected SDL3_image::SDL3_image target")
+endif()
+
+# RmlUi uses FreeType for the bundled font that makes the sample self-contained.
+CPMAddPackage(
+    NAME Freetype
+    VERSION 2.14.3
+    GITHUB_REPOSITORY freetype/freetype
+    GIT_TAG VER-2-14-3
+    GIT_SHALLOW TRUE
+    FIND_PACKAGE_ARGUMENTS CONFIG
+)
+
+if(TARGET freetype AND NOT TARGET Freetype::Freetype)
+    add_library(Freetype::Freetype ALIAS freetype)
+endif()
+
+if(NOT TARGET Freetype::Freetype)
+    message(FATAL_ERROR "Freetype did not provide the expected Freetype::Freetype target")
+endif()
+
+# This commit is the source of the vendored SDL3 + SDL_gpu backend below. Keep
+# the RmlUi API and the backend implementation in lockstep.
+CPMAddPackage(
+    NAME RmlUi
+    VERSION 6.3
+    GITHUB_REPOSITORY mikke89/RmlUi
+    GIT_TAG 3358ef0f4a81f9686d74a81ae10acb0126610cc3
+    GIT_SHALLOW TRUE
+    FIND_PACKAGE_ARGUMENTS EXACT CONFIG
+    OPTIONS
+        "RMLUI_SAMPLES OFF"
+        "RMLUI_LUA_BINDINGS OFF"
+        "RMLUI_PRECOMPILED_HEADERS OFF"
+)
+
+if(NOT TARGET RmlUi::RmlUi)
+    message(FATAL_ERROR "RmlUi did not provide the expected RmlUi::RmlUi target")
+endif()
+
+add_library(lege_rmlui_sdl_gpu_backend STATIC)
+add_library(LEGE::rmlui_sdl_gpu_backend ALIAS lege_rmlui_sdl_gpu_backend)
+
+target_sources(lege_rmlui_sdl_gpu_backend
+    PRIVATE
+        third_party/rmlui_sdl_gpu_backend/RmlUi_Backend_SDL_GPU.cpp
+        third_party/rmlui_sdl_gpu_backend/RmlUi_Platform_SDL.cpp
+        third_party/rmlui_sdl_gpu_backend/RmlUi_Renderer_SDL_GPU.cpp
+)
+
+target_include_directories(lege_rmlui_sdl_gpu_backend
+    SYSTEM PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/rmlui_sdl_gpu_backend"
+)
+
+target_compile_features(lege_rmlui_sdl_gpu_backend PUBLIC cxx_std_20)
+target_compile_definitions(lege_rmlui_sdl_gpu_backend PUBLIC RMLUI_SDL_VERSION_MAJOR=3)
+target_link_libraries(lege_rmlui_sdl_gpu_backend
+    PUBLIC
+        RmlUi::RmlUi
+        SDL3::SDL3
+        SDL3_image::SDL3_image
+)
 
 add_executable(lege)
 add_executable(LEGE::lege ALIAS lege)
@@ -50,7 +118,15 @@ set_target_properties(lege PROPERTIES
     CXX_EXTENSIONS OFF
 )
 
-target_link_libraries(lege PRIVATE SDL3::SDL3)
+target_link_libraries(lege PRIVATE LEGE::rmlui_sdl_gpu_backend)
+
+add_custom_command(TARGET lege POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:lege>/assets/fonts"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/LatoLatin-Regular.ttf"
+        "$<TARGET_FILE_DIR:lege>/assets/fonts/LatoLatin-Regular.ttf"
+    VERBATIM
+)
 
 if(MSVC)
     target_compile_options(lege PRIVATE /W4 /permissive-)
