@@ -110,6 +110,7 @@ add_executable(LEGE::lege ALIAS lege)
 
 target_sources(lege
     PRIVATE
+        src/application.cpp
         src/main.cpp
 )
 

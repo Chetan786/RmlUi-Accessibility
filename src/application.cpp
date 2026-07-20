@@ -1,0 +1,242 @@
+#include "application.hpp"
+
+#include <string>
+
+namespace {
+
+constexpr auto hello_world_document = R"RML(
+<rml>
+<head>
+    <style>
+        body {
+            display: flex;
+            width: 100%;
+            height: 100%;
+            align-items: center;
+            justify-content: center;
+            margin: 0;
+            background-color: #111827;
+            color: #f9fafb;
+            font-family: LEGE;
+        }
+
+        h1 {
+            padding: 24px 32px;
+            border: 2px #60a5fa;
+            border-radius: 8px;
+            font-size: 42px;
+        }
+    </style>
+</head>
+<body>
+    <h1>Hello world</h1>
+</body>
+</rml>
+)RML";
+
+[[nodiscard]] std::string AssetPath(const char* relative_path) {
+    const char* base_path = SDL_GetBasePath();
+    return std::string{base_path != nullptr ? base_path : ""} + relative_path;
+}
+
+} // namespace
+
+Application::Application() {
+    if (!CreateWindowAndGpuDevice()) {
+        return;
+    }
+
+    if (!InitialiseRmlUi()) {
+        return;
+    }
+
+    state_ = State::Ready;
+}
+
+Application::~Application() {
+    Shutdown();
+}
+
+bool Application::IsReady() const noexcept {
+    return state_ == State::Ready;
+}
+
+SDL_AppResult Application::OnEvent(SDL_Event& event) {
+    if (!IsReady()) {
+        return SDL_APP_FAILURE;
+    }
+
+    if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) {
+        return SDL_APP_SUCCESS;
+    }
+
+    RmlSDL::InputEventHandler(context_, window_, event);
+    return SDL_APP_CONTINUE;
+}
+
+SDL_AppResult Application::OnUpdate() {
+    if (!IsReady()) {
+        return SDL_APP_FAILURE;
+    }
+
+    context_->Update();
+    return SDL_APP_CONTINUE;
+}
+
+SDL_AppResult Application::OnRender() {
+    if (!IsReady()) {
+        return SDL_APP_FAILURE;
+    }
+
+    SDL_GPUCommandBuffer* command_buffer = SDL_AcquireGPUCommandBuffer(gpu_device_);
+    if (command_buffer == nullptr) {
+        SDL_Log("Could not acquire GPU command buffer: %s", SDL_GetError());
+        return SDL_APP_FAILURE;
+    }
+
+    SDL_GPUTexture* swapchain_texture = nullptr;
+    Uint32 width = 0;
+    Uint32 height = 0;
+    if (!SDL_WaitAndAcquireGPUSwapchainTexture(command_buffer, window_, &swapchain_texture, &width, &height)) {
+        SDL_Log("Could not acquire GPU swapchain texture: %s", SDL_GetError());
+        SDL_CancelGPUCommandBuffer(command_buffer);
+        return SDL_APP_FAILURE;
+    }
+
+    if (swapchain_texture == nullptr || width == 0 || height == 0) {
+        SDL_CancelGPUCommandBuffer(command_buffer);
+        return SDL_APP_CONTINUE;
+    }
+
+    SDL_GPUColorTargetInfo color_target{};
+    color_target.texture = swapchain_texture;
+    color_target.clear_color = {0.067f, 0.094f, 0.157f, 1.0f};
+    color_target.load_op = SDL_GPU_LOADOP_CLEAR;
+    color_target.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPURenderPass* clear_pass = SDL_BeginGPURenderPass(command_buffer, &color_target, 1, nullptr);
+    SDL_EndGPURenderPass(clear_pass);
+
+    render_interface_->BeginFrame(command_buffer, swapchain_texture, width, height);
+    context_->Render();
+    render_interface_->EndFrame();
+
+    if (!SDL_SubmitGPUCommandBuffer(command_buffer)) {
+        SDL_Log("Could not submit GPU command buffer: %s", SDL_GetError());
+        return SDL_APP_FAILURE;
+    }
+
+    return SDL_APP_CONTINUE;
+}
+
+bool Application::CreateWindowAndGpuDevice() {
+    window_ = SDL_CreateWindow(
+        "Lower Elements Game Engine",
+        1280,
+        720,
+        SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY
+    );
+    if (window_ == nullptr) {
+        SDL_Log("Could not create window: %s", SDL_GetError());
+        return false;
+    }
+    state_ = State::WindowCreated;
+
+    SDL_PropertiesID properties = SDL_CreateProperties();
+    if (properties == 0) {
+        SDL_Log("Could not create GPU device properties: %s", SDL_GetError());
+        return false;
+    }
+
+    SDL_SetBooleanProperty(properties, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN, true);
+    SDL_SetBooleanProperty(properties, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_DXIL_BOOLEAN, true);
+    SDL_SetBooleanProperty(properties, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_MSL_BOOLEAN, true);
+    gpu_device_ = SDL_CreateGPUDeviceWithProperties(properties);
+    SDL_DestroyProperties(properties);
+
+    if (gpu_device_ == nullptr) {
+        SDL_Log("Could not create GPU device: %s", SDL_GetError());
+        return false;
+    }
+    state_ = State::GpuDeviceCreated;
+
+    if (!SDL_ClaimWindowForGPUDevice(gpu_device_, window_)) {
+        SDL_Log("Could not claim window for GPU device: %s", SDL_GetError());
+        return false;
+    }
+    state_ = State::GpuWindowClaimed;
+
+    return true;
+}
+
+bool Application::InitialiseRmlUi() {
+    system_interface_.emplace(window_);
+    render_interface_.emplace(gpu_device_, window_);
+    Rml::SetSystemInterface(&*system_interface_);
+    Rml::SetRenderInterface(&*render_interface_);
+
+    if (!Rml::Initialise()) {
+        SDL_Log("Could not initialise RmlUi");
+        return false;
+    }
+    state_ = State::RmlUiInitialised;
+
+    int width = 0;
+    int height = 0;
+    if (!SDL_GetWindowSizeInPixels(window_, &width, &height)) {
+        SDL_Log("Could not get window size: %s", SDL_GetError());
+        return false;
+    }
+
+    context_ = Rml::CreateContext("main", {width, height});
+    if (context_ == nullptr) {
+        SDL_Log("Could not create RmlUi context");
+        return false;
+    }
+    context_->SetDensityIndependentPixelRatio(SDL_GetWindowDisplayScale(window_));
+
+    if (!Rml::LoadFontFace(
+            AssetPath("assets/fonts/LatoLatin-Regular.ttf"),
+            "LEGE",
+            Rml::Style::FontStyle::Normal,
+            Rml::Style::FontWeight::Normal)) {
+        SDL_Log("Could not load the bundled RmlUi font");
+        return false;
+    }
+
+    Rml::ElementDocument* document = context_->LoadDocumentFromMemory(hello_world_document, "hello.rml");
+    if (document == nullptr) {
+        SDL_Log("Could not load RmlUi hello-world document");
+        return false;
+    }
+    document->Show();
+
+    return true;
+}
+
+void Application::Shutdown() {
+    switch (state_) {
+    case State::Ready:
+    case State::RmlUiInitialised:
+        Rml::Shutdown();
+        context_ = nullptr;
+        [[fallthrough]];
+    case State::GpuWindowClaimed:
+        render_interface_.reset();
+        system_interface_.reset();
+        SDL_ReleaseWindowFromGPUDevice(gpu_device_, window_);
+        [[fallthrough]];
+    case State::GpuDeviceCreated:
+        SDL_DestroyGPUDevice(gpu_device_);
+        [[fallthrough]];
+    case State::WindowCreated:
+        SDL_DestroyWindow(window_);
+        [[fallthrough]];
+    case State::Uninitialised:
+        break;
+    }
+
+    context_ = nullptr;
+    gpu_device_ = nullptr;
+    window_ = nullptr;
+    state_ = State::Uninitialised;
+}

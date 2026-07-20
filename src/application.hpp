@@ -1,0 +1,54 @@
+#pragma once
+
+#include <SDL3/SDL.h>
+
+#if defined(__clang__) || defined(__GNUC__)
+    #pragma GCC diagnostic push
+    #pragma GCC diagnostic ignored "-Wshadow"
+#endif
+
+#include <RmlUi/Core.h>
+
+#include "RmlUi_Platform_SDL.h"
+#include "RmlUi_Renderer_SDL_GPU.h"
+
+#if defined(__clang__) || defined(__GNUC__)
+    #pragma GCC diagnostic pop
+#endif
+
+#include <optional>
+
+class Application {
+public:
+    Application();
+    ~Application();
+
+    Application(const Application&) = delete;
+    Application& operator=(const Application&) = delete;
+    Application(Application&&) = delete;
+    Application& operator=(Application&&) = delete;
+
+    [[nodiscard]] bool IsReady() const noexcept;
+    [[nodiscard]] SDL_AppResult OnEvent(SDL_Event& event);
+    [[nodiscard]] SDL_AppResult OnUpdate();
+    [[nodiscard]] SDL_AppResult OnRender();
+
+private:
+    [[nodiscard]] bool CreateWindowAndGpuDevice();
+    [[nodiscard]] bool InitialiseRmlUi();
+    void Shutdown();
+
+    SDL_Window* window_ = nullptr;
+    SDL_GPUDevice* gpu_device_ = nullptr;
+    Rml::Context* context_ = nullptr;
+    std::optional<SystemInterface_SDL> system_interface_;
+    std::optional<RenderInterface_SDL_GPU> render_interface_;
+    enum class State {
+        Uninitialised,
+        WindowCreated,
+        GpuDeviceCreated,
+        GpuWindowClaimed,
+        RmlUiInitialised,
+        Ready,
+    } state_ = State::Uninitialised;
+};
