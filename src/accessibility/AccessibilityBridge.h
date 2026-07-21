@@ -14,7 +14,12 @@
 	#pragma GCC diagnostic pop
 #endif
 
+#include <mutex>
 #include <vector>
+
+struct accesskit_action_request;
+struct accesskit_tree_update;
+struct accesskit_unix_adapter;
 
 namespace Rml {
 
@@ -27,12 +32,13 @@ public:
 	AccessibilityBridge& operator=(const AccessibilityBridge&) = delete;
 
 	void AttachDocument(ElementDocument& document);
+	void SetWindowFocus(bool is_focused);
 	void Update();
 
 private:
 	friend class ElementAccessibilityState;
 
-	struct DebugNode {
+	struct NodeSnapshot {
 		AccessibilityNodeId id = 0;
 		String role;
 		String name;
@@ -46,20 +52,28 @@ private:
 	void QueueDirtyElement(ElementAccessibilityState& state, AccessibilityDirtyFlag dirty_flags);
 	void RemoveDirtyElement(ElementAccessibilityState& state);
 
-	void BuildDebugTree();
-	AccessibilityNodeId BuildDebugNode(Element& element);
-	void AppendDebugChildren(Element& element, std::size_t parent_node_index);
+	void BuildSnapshot();
+	AccessibilityNodeId BuildSnapshotNode(Element& element);
+	void AppendSnapshotChildren(Element& element, std::size_t parent_node_index);
 	String GetAccessibilityRole(const Element& element) const;
 	String GetAccessibleName(const Element& element) const;
 	void AppendAccessibleText(const Element& element, const Element* name_root, String& text) const;
-	void LogDebugTree() const;
+	void LogSnapshot() const;
+	void InitialiseAccessKit();
+	accesskit_tree_update* BuildAccessKitInitialTree() const;
+	static accesskit_tree_update* HandleAccessKitActivation(void* userdata);
+	static void HandleAccessKitAction(accesskit_action_request* request, void* userdata);
+	static void HandleAccessKitDeactivation(void* userdata);
 
 	ElementInstancerGeneric<AccessibleElement> element_instancer;
 	ElementInstancerGeneric<AccessibleElementDocument> document_instancer;
 	ObserverPtr<Element> document;
 	ElementAccessibilityState* dirty_head = nullptr;
 	AccessibilityNodeId next_node_id = 1;
-	std::vector<DebugNode> debug_nodes;
+	mutable std::mutex snapshot_mutex;
+	std::vector<NodeSnapshot> node_snapshot;
+	accesskit_unix_adapter* accesskit_adapter = nullptr;
+	bool window_focused = false;
 };
 
 } // namespace Rml

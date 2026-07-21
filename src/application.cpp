@@ -70,6 +70,12 @@ SDL_AppResult Application::OnEvent(SDL_Event& event) {
         return SDL_APP_SUCCESS;
     }
 
+    if (event.type == SDL_EVENT_WINDOW_FOCUS_GAINED) {
+        accessibility_bridge_->SetWindowFocus(true);
+    } else if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
+        accessibility_bridge_->SetWindowFocus(false);
+    }
+
     RmlSDL::InputEventHandler(context_, window_, event);
     return SDL_APP_CONTINUE;
 }
@@ -212,6 +218,7 @@ bool Application::InitialiseRmlUi() {
     }
     document->Show();
     accessibility_bridge_->AttachDocument(*document);
+    accessibility_bridge_->SetWindowFocus((SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) != 0);
 
     return true;
 }

@@ -13,9 +13,36 @@
 	#pragma GCC diagnostic pop
 #endif
 
+#include <accesskit.h>
+
 #include <cctype>
+#include <utility>
+
+#if ((defined(__linux__) || defined(__DragonFly__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)) && !defined(__ANDROID__))
+	#define RMLUI_ACCESSKIT_UNIX
+#endif
 
 namespace Rml {
+
+namespace {
+
+constexpr accesskit_node_id accesskit_window_node_id = 0;
+
+accesskit_role ToAccessKitRole(const String& role)
+{
+	if (role == "document")
+		return ACCESSKIT_ROLE_DOCUMENT;
+	if (role == "heading")
+		return ACCESSKIT_ROLE_HEADING;
+	if (role == "paragraph")
+		return ACCESSKIT_ROLE_PARAGRAPH;
+	if (role == "button")
+		return ACCESSKIT_ROLE_BUTTON;
+
+	return ACCESSKIT_ROLE_GENERIC_CONTAINER;
+}
+
+} // namespace
 
 AccessibilityBridge::AccessibilityBridge()
 {
@@ -25,6 +52,11 @@ AccessibilityBridge::AccessibilityBridge()
 
 AccessibilityBridge::~AccessibilityBridge()
 {
+#if defined(RMLUI_ACCESSKIT_UNIX)
+	if (accesskit_adapter)
+		accesskit_unix_adapter_free(accesskit_adapter);
+#endif
+
 	while (dirty_head)
 		RemoveDirtyElement(*dirty_head);
 }
@@ -38,6 +70,16 @@ void AccessibilityBridge::AttachDocument(ElementDocument& new_document)
 	BindSubtree(new_document);
 }
 
+void AccessibilityBridge::SetWindowFocus(bool is_focused)
+{
+	window_focused = is_focused;
+
+#if defined(RMLUI_ACCESSKIT_UNIX)
+	if (accesskit_adapter)
+		accesskit_unix_adapter_update_window_focus_state(accesskit_adapter, is_focused);
+#endif
+}
+
 void AccessibilityBridge::Update()
 {
 	bool tree_changed = false;
@@ -49,11 +91,14 @@ void AccessibilityBridge::Update()
 		tree_changed = true;
 	}
 
-	if (!tree_changed)
-		return;
+	if (tree_changed)
+	{
+		const std::lock_guard lock(snapshot_mutex);
+		BuildSnapshot();
+		LogSnapshot();
+	}
 
-	BuildDebugTree();
-	LogDebugTree();
+	InitialiseAccessKit();
 }
 
 void AccessibilityBridge::BindSubtree(Element& element)
@@ -127,31 +172,31 @@ void AccessibilityBridge::RemoveDirtyElement(ElementAccessibilityState& state)
 	state.dirty_link.next = nullptr;
 }
 
-void AccessibilityBridge::BuildDebugTree()
+void AccessibilityBridge::BuildSnapshot()
 {
-	debug_nodes.clear();
+	node_snapshot.clear();
 	if (document)
-		BuildDebugNode(*document.get());
+		BuildSnapshotNode(*document.get());
 }
 
-AccessibilityNodeId AccessibilityBridge::BuildDebugNode(Element& element)
+AccessibilityNodeId AccessibilityBridge::BuildSnapshotNode(Element& element)
 {
 	ElementAccessibilityState* state = GetElementAccessibilityState(&element);
 	if (!state || state->GetNodeId() == 0)
 		return 0;
 
-	DebugNode node;
+	NodeSnapshot node;
 	node.id = state->GetNodeId();
 	node.role = GetAccessibilityRole(element);
 	node.name = GetAccessibleName(element);
 
-	debug_nodes.push_back(std::move(node));
-	const std::size_t node_index = debug_nodes.size() - 1;
-	AppendDebugChildren(element, node_index);
-	return debug_nodes[node_index].id;
+	node_snapshot.push_back(std::move(node));
+	const std::size_t node_index = node_snapshot.size() - 1;
+	AppendSnapshotChildren(element, node_index);
+	return node_snapshot[node_index].id;
 }
 
-void AccessibilityBridge::AppendDebugChildren(Element& element, std::size_t parent_node_index)
+void AccessibilityBridge::AppendSnapshotChildren(Element& element, std::size_t parent_node_index)
 {
 	const int num_children = element.GetNumChildren();
 	for (int i = 0; i < num_children; ++i)
@@ -162,13 +207,13 @@ void AccessibilityBridge::AppendDebugChildren(Element& element, std::size_t pare
 
 		if (!GetAccessibilityRole(*child).empty())
 		{
-			const AccessibilityNodeId child_id = BuildDebugNode(*child);
+			const AccessibilityNodeId child_id = BuildSnapshotNode(*child);
 			if (child_id != 0)
-				debug_nodes[parent_node_index].children.push_back(child_id);
+				node_snapshot[parent_node_index].children.push_back(child_id);
 		}
 		else
 		{
-			AppendDebugChildren(*child, parent_node_index);
+			AppendSnapshotChildren(*child, parent_node_index);
 		}
 	}
 }
@@ -243,10 +288,10 @@ void AccessibilityBridge::AppendAccessibleText(const Element& element, const Ele
 	}
 }
 
-void AccessibilityBridge::LogDebugTree() const
+void AccessibilityBridge::LogSnapshot() const
 {
-	Log::Message(Log::LT_INFO, "Accessibility tree rebuilt (%zu nodes):", debug_nodes.size());
-	for (const DebugNode& node : debug_nodes)
+	Log::Message(Log::LT_INFO, "Accessibility tree rebuilt (%zu nodes):", node_snapshot.size());
+	for (const NodeSnapshot& node : node_snapshot)
 	{
 		String child_ids;
 		for (AccessibilityNodeId child_id : node.children)
@@ -259,6 +304,63 @@ void AccessibilityBridge::LogDebugTree() const
 		Log::Message(Log::LT_INFO, "  node=%llu role=%s name=\"%s\" children=[%s]",
 			static_cast<unsigned long long>(node.id), node.role.c_str(), node.name.c_str(), child_ids.c_str());
 	}
+}
+
+void AccessibilityBridge::InitialiseAccessKit()
+{
+#if defined(RMLUI_ACCESSKIT_UNIX)
+	if (accesskit_adapter || node_snapshot.empty())
+		return;
+
+	accesskit_adapter = accesskit_unix_adapter_new(
+		HandleAccessKitActivation, this, HandleAccessKitAction, this, HandleAccessKitDeactivation, this);
+	accesskit_unix_adapter_update_window_focus_state(accesskit_adapter, window_focused);
+#endif
+}
+
+accesskit_tree_update* AccessibilityBridge::BuildAccessKitInitialTree() const
+{
+	const std::lock_guard lock(snapshot_mutex);
+	const std::size_t node_count = node_snapshot.size() + 1;
+	accesskit_tree_update* update = accesskit_tree_update_with_capacity_and_focus(node_count, accesskit_window_node_id);
+
+	accesskit_tree* tree = accesskit_tree_new(accesskit_window_node_id);
+	accesskit_tree_set_toolkit_name(tree, "RmlUi");
+	accesskit_tree_update_set_tree(update, tree);
+
+	accesskit_node* window_node = accesskit_node_new(ACCESSKIT_ROLE_WINDOW);
+	accesskit_node_set_label(window_node, "LEGE");
+	if (!node_snapshot.empty())
+		accesskit_node_push_child(window_node, node_snapshot.front().id);
+	accesskit_tree_update_push_node(update, accesskit_window_node_id, window_node);
+
+	for (const NodeSnapshot& snapshot_node : node_snapshot)
+	{
+		accesskit_node* node = accesskit_node_new(ToAccessKitRole(snapshot_node.role));
+		if (!snapshot_node.name.empty())
+			accesskit_node_set_label(node, snapshot_node.name.c_str());
+		for (const AccessibilityNodeId child_id : snapshot_node.children)
+			accesskit_node_push_child(node, child_id);
+		accesskit_tree_update_push_node(update, snapshot_node.id, node);
+	}
+
+	return update;
+}
+
+accesskit_tree_update* AccessibilityBridge::HandleAccessKitActivation(void* userdata)
+{
+	return static_cast<AccessibilityBridge*>(userdata)->BuildAccessKitInitialTree();
+}
+
+void AccessibilityBridge::HandleAccessKitAction(accesskit_action_request* request, void* userdata)
+{
+	(void)userdata;
+	accesskit_action_request_free(request);
+}
+
+void AccessibilityBridge::HandleAccessKitDeactivation(void* userdata)
+{
+	(void)userdata;
 }
 
 } // namespace Rml

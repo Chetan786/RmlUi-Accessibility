@@ -81,6 +81,34 @@ if(NOT TARGET RmlUi::RmlUi)
     message(FATAL_ERROR "RmlUi did not provide the expected RmlUi::RmlUi target")
 endif()
 
+# AccessKit does not currently install a package-version file, so probe for a
+# system package without a version constraint before asking CPM to build the
+# pinned release from source.
+find_package(ACCESSKIT CONFIG QUIET)
+
+if(NOT TARGET accesskit)
+    CPMAddPackage(
+        NAME ACCESSKIT
+        VERSION 0.22.3
+        GITHUB_REPOSITORY AccessKit/accesskit-c
+        GIT_TAG 0.22.3
+        GIT_SHALLOW TRUE
+        OPTIONS
+            "ACCESSKIT_BUILD_HEADERS OFF"
+            "ACCESSKIT_BUILD_LIBRARIES ON"
+    )
+endif()
+
+if(NOT TARGET accesskit)
+    message(FATAL_ERROR "AccessKit did not provide the expected accesskit target")
+endif()
+
+# The source build's Corrosion target does not currently export the include
+# directory, unlike AccessKit's installed package target.
+if(ACCESSKIT_ADDED)
+    target_include_directories(accesskit SYSTEM INTERFACE "${ACCESSKIT_SOURCE_DIR}/include")
+endif()
+
 add_library(lege_rmlui_sdl_gpu_backend STATIC)
 add_library(LEGE::rmlui_sdl_gpu_backend ALIAS lege_rmlui_sdl_gpu_backend)
 
@@ -122,7 +150,11 @@ set_target_properties(lege PROPERTIES
     CXX_EXTENSIONS OFF
 )
 
-target_link_libraries(lege PRIVATE LEGE::rmlui_sdl_gpu_backend)
+target_link_libraries(lege
+    PRIVATE
+        LEGE::rmlui_sdl_gpu_backend
+        accesskit
+)
 
 add_custom_command(TARGET lege POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:lege>/assets/fonts"
