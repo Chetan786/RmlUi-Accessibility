@@ -28,6 +28,11 @@ constexpr AccessibilityDirtyFlag& operator|=(AccessibilityDirtyFlag& lhs, Access
 	return lhs;
 }
 
+constexpr bool HasAnyAccessibilityDirtyFlag(AccessibilityDirtyFlag value, AccessibilityDirtyFlag flags)
+{
+	return (std::uint8_t(value) & std::uint8_t(flags)) != 0;
+}
+
 class ElementAccessibilityState {
 public:
 	explicit ElementAccessibilityState(Element& owner_element);

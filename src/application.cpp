@@ -1,5 +1,7 @@
 #include "application.hpp"
 
+#include <RmlUi/Core/ElementText.h>
+
 #include <string>
 
 namespace {
@@ -43,11 +45,17 @@ constexpr auto hello_world_document = R"RML(
             border-color: #fbbf24;
             background-color: #374151;
         }
+
+        p {
+            margin-top: 16px;
+            font-size: 24px;
+        }
     </style>
 </head>
 <body>
-    <h1>Hello world</h1>
-    <button id="prototype-button">Press me</button>
+    <h1 id="greeting">Hello world</h1>
+    <div id="dynamic-content"></div>
+    <button id="prototype-button">Change content</button>
 </body>
 </rml>
 )RML";
@@ -161,9 +169,25 @@ SDL_AppResult Application::OnRender() {
 }
 
 void Application::ProcessEvent(Rml::Event& event) {
-    if (event == Rml::EventId::Click) {
-        SDL_Log("Accessibility prototype button clicked");
+    if (event != Rml::EventId::Click || event.GetTargetElement() == nullptr) {
+        return;
     }
+
+    Rml::ElementDocument* document = event.GetTargetElement()->GetOwnerDocument();
+    Rml::Element* greeting = document != nullptr ? document->GetElementById("greeting") : nullptr;
+    Rml::Element* dynamic_content = document != nullptr ? document->GetElementById("dynamic-content") : nullptr;
+    auto* greeting_text = greeting != nullptr && greeting->GetNumChildren() > 0
+        ? rmlui_dynamic_cast<Rml::ElementText*>(greeting->GetChild(0))
+        : nullptr;
+    if (greeting_text == nullptr || dynamic_content == nullptr) {
+        SDL_Log("Could not find the dynamic accessibility prototype content");
+        return;
+    }
+
+    alternate_content_visible_ = !alternate_content_visible_;
+    greeting_text->SetText(alternate_content_visible_ ? "Hello from an incremental update" : "Hello world");
+    dynamic_content->SetInnerRML(alternate_content_visible_ ? "<p>New paragraph added dynamically</p>" : "");
+    SDL_Log("Accessibility prototype content %s", alternate_content_visible_ ? "changed" : "restored");
 }
 
 void Application::WakeAccessibility(void* userdata) {

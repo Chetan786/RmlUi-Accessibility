@@ -18,10 +18,13 @@
 #include <vector>
 
 struct accesskit_action_request;
+struct accesskit_node;
 struct accesskit_tree_update;
 struct accesskit_unix_adapter;
 
 namespace Rml {
+
+class ElementText;
 
 /// Called from an AccessKit worker thread when pending actions need main-thread processing.
 using AccessibilityWakeCallback = void (*)(void* userdata);
@@ -58,6 +61,11 @@ private:
 		PendingActionType type = PendingActionType::Focus;
 	};
 
+	struct TrackedTextElement {
+		ObserverPtr<Element> element;
+		String text;
+	};
+
 	void BindSubtree(Element& element);
 	void UnbindSubtree(Element& element);
 	void BindElement(ElementAccessibilityState& state);
@@ -65,21 +73,30 @@ private:
 	void QueueDirtyElement(ElementAccessibilityState& state, AccessibilityDirtyFlag dirty_flags);
 	void RemoveDirtyElement(ElementAccessibilityState& state);
 
-	void BuildSnapshot();
-	AccessibilityNodeId BuildSnapshotNode(Element& element);
-	void AppendSnapshotChildren(Element& element, std::size_t parent_node_index);
+	void TrackTextElement(ElementText& element);
+	void UntrackTextElement(ElementText& element);
+	void CollectChangedTextElements(std::vector<Element*>& affected_elements);
+	Element* FindAccessibleAncestor(Element* element) const;
+	void AddAffectedElement(std::vector<Element*>& affected_elements, Element* element) const;
+	void CollectAccessibleSubtree(Element& element, std::vector<Element*>& affected_elements) const;
+	NodeSnapshot BuildNodeSnapshot(Element& element) const;
+	void AppendSnapshotChildren(Element& element, std::vector<AccessibilityNodeId>& children) const;
+	bool UpdateNodeSnapshot(NodeSnapshot node, std::vector<NodeSnapshot>& changed_nodes);
+	void RemoveNodeSnapshot(AccessibilityNodeId node_id);
 	String GetAccessibilityRole(const Element& element) const;
 	String GetAccessibleName(const Element& element) const;
 	void AppendAccessibleText(const Element& element, const Element* name_root, String& text) const;
-	void LogSnapshot() const;
+	void LogUpdate(const std::vector<NodeSnapshot>& changed_nodes) const;
 	Element* FindElementByNodeId(Element& element, AccessibilityNodeId node_id) const;
 	AccessibilityNodeId GetFocusedNodeId() const;
-	void UpdateAccessKitFocus();
+	bool UpdateFocusedNodeId();
 	void InitialiseAccessKit();
+	void PublishAccessKitUpdate();
+	accesskit_node* BuildAccessKitNode(const NodeSnapshot& snapshot_node) const;
 	accesskit_tree_update* BuildAccessKitInitialTree() const;
-	accesskit_tree_update* BuildAccessKitFocusUpdate() const;
+	accesskit_tree_update* BuildAccessKitUpdate() const;
 	static accesskit_tree_update* HandleAccessKitActivation(void* userdata);
-	static accesskit_tree_update* HandleAccessKitFocusUpdate(void* userdata);
+	static accesskit_tree_update* HandleAccessKitUpdate(void* userdata);
 	static void HandleAccessKitAction(accesskit_action_request* request, void* userdata);
 	static void HandleAccessKitDeactivation(void* userdata);
 
@@ -90,6 +107,9 @@ private:
 	AccessibilityNodeId next_node_id = 1;
 	mutable std::mutex snapshot_mutex;
 	std::vector<NodeSnapshot> node_snapshot;
+	std::vector<NodeSnapshot> pending_node_update;
+	std::vector<AccessibilityNodeId> removed_node_ids;
+	std::vector<TrackedTextElement> tracked_text_elements;
 	std::mutex pending_action_mutex;
 	std::vector<PendingAction> pending_actions;
 	AccessibilityWakeCallback wake_callback = nullptr;
