@@ -19,7 +19,7 @@
 
 #include <optional>
 
-class Application {
+class Application : private Rml::EventListener {
 public:
     Application();
     ~Application();
@@ -35,12 +35,16 @@ public:
     [[nodiscard]] SDL_AppResult OnRender();
 
 private:
+    void ProcessEvent(Rml::Event& event) override;
+    static void WakeAccessibility(void* userdata);
+    static void SDLCALL ProcessAccessibilityActions(void* userdata);
     [[nodiscard]] bool CreateWindowAndGpuDevice();
     [[nodiscard]] bool InitialiseRmlUi();
     void Shutdown();
 
     SDL_Window* window_ = nullptr;
     SDL_GPUDevice* gpu_device_ = nullptr;
+    Uint32 accessibility_event_type_ = 0;
     Rml::Context* context_ = nullptr;
     std::optional<SystemInterface_SDL> system_interface_;
     std::optional<RenderInterface_SDL_GPU> render_interface_;

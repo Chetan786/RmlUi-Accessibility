@@ -5,6 +5,7 @@
 	#pragma GCC diagnostic ignored "-Wshadow"
 #endif
 
+#include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/ElementText.h>
 #include <RmlUi/Core/Factory.h>
 #include <RmlUi/Core/Log.h>
@@ -44,7 +45,8 @@ accesskit_role ToAccessKitRole(const String& role)
 
 } // namespace
 
-AccessibilityBridge::AccessibilityBridge()
+AccessibilityBridge::AccessibilityBridge(AccessibilityWakeCallback new_wake_callback, void* new_wake_callback_userdata) :
+	wake_callback(new_wake_callback), wake_callback_userdata(new_wake_callback_userdata)
 {
 	Factory::RegisterElementInstancer("*", &element_instancer);
 	Factory::RegisterElementInstancer("body", &document_instancer);
@@ -80,6 +82,39 @@ void AccessibilityBridge::SetWindowFocus(bool is_focused)
 #endif
 }
 
+bool AccessibilityBridge::ProcessPendingActions()
+{
+	std::vector<PendingAction> actions;
+	{
+		const std::lock_guard lock(pending_action_mutex);
+		actions.swap(pending_actions);
+	}
+
+	if (!document)
+		return false;
+
+	bool handled_action = false;
+	for (const PendingAction& action : actions)
+	{
+		Element* target = FindElementByNodeId(*document.get(), action.target);
+		if (!target)
+			continue;
+
+		switch (action.type)
+		{
+		case PendingActionType::Focus:
+			handled_action |= target->Focus(true);
+			break;
+		case PendingActionType::Click:
+			target->Click();
+			handled_action = true;
+			break;
+		}
+	}
+
+	return handled_action;
+}
+
 void AccessibilityBridge::Update()
 {
 	bool tree_changed = false;
@@ -98,6 +133,7 @@ void AccessibilityBridge::Update()
 		LogSnapshot();
 	}
 
+	UpdateAccessKitFocus();
 	InitialiseAccessKit();
 }
 
@@ -189,6 +225,10 @@ AccessibilityNodeId AccessibilityBridge::BuildSnapshotNode(Element& element)
 	node.id = state->GetNodeId();
 	node.role = GetAccessibilityRole(element);
 	node.name = GetAccessibleName(element);
+	const String& tag_name = element.GetTagName();
+	if (node.role == "heading" && tag_name.size() == 2 && tag_name[0] == 'h' && tag_name[1] >= '1' &&
+		tag_name[1] <= '6')
+		node.level = std::size_t(tag_name[1] - '0');
 
 	node_snapshot.push_back(std::move(node));
 	const std::size_t node_index = node_snapshot.size() - 1;
@@ -306,6 +346,54 @@ void AccessibilityBridge::LogSnapshot() const
 	}
 }
 
+Element* AccessibilityBridge::FindElementByNodeId(Element& element, AccessibilityNodeId node_id) const
+{
+	if (const ElementAccessibilityState* state = GetElementAccessibilityState(&element); state && state->GetNodeId() == node_id)
+		return &element;
+
+	const int num_children = element.GetNumChildren();
+	for (int i = 0; i < num_children; ++i)
+	{
+		if (Element* result = FindElementByNodeId(*element.GetChild(i), node_id))
+			return result;
+	}
+
+	return nullptr;
+}
+
+AccessibilityNodeId AccessibilityBridge::GetFocusedNodeId() const
+{
+	if (!document)
+		return accesskit_window_node_id;
+
+	Element* element = document->GetContext()->GetFocusElement();
+	while (element)
+	{
+		const ElementAccessibilityState* state = GetElementAccessibilityState(element);
+		if (state && !GetAccessibilityRole(*element).empty())
+			return state->GetNodeId();
+		element = element->GetParentNode();
+	}
+
+	return accesskit_window_node_id;
+}
+
+void AccessibilityBridge::UpdateAccessKitFocus()
+{
+	const AccessibilityNodeId new_focus = GetFocusedNodeId();
+	{
+		const std::lock_guard lock(snapshot_mutex);
+		if (focused_node_id == new_focus)
+			return;
+		focused_node_id = new_focus;
+	}
+
+#if defined(RMLUI_ACCESSKIT_UNIX)
+	if (accesskit_adapter)
+		accesskit_unix_adapter_update_if_active(accesskit_adapter, HandleAccessKitFocusUpdate, this);
+#endif
+}
+
 void AccessibilityBridge::InitialiseAccessKit()
 {
 #if defined(RMLUI_ACCESSKIT_UNIX)
@@ -322,7 +410,7 @@ accesskit_tree_update* AccessibilityBridge::BuildAccessKitInitialTree() const
 {
 	const std::lock_guard lock(snapshot_mutex);
 	const std::size_t node_count = node_snapshot.size() + 1;
-	accesskit_tree_update* update = accesskit_tree_update_with_capacity_and_focus(node_count, accesskit_window_node_id);
+	accesskit_tree_update* update = accesskit_tree_update_with_capacity_and_focus(node_count, focused_node_id);
 
 	accesskit_tree* tree = accesskit_tree_new(accesskit_window_node_id);
 	accesskit_tree_set_toolkit_name(tree, "RmlUi");
@@ -339,6 +427,13 @@ accesskit_tree_update* AccessibilityBridge::BuildAccessKitInitialTree() const
 		accesskit_node* node = accesskit_node_new(ToAccessKitRole(snapshot_node.role));
 		if (!snapshot_node.name.empty())
 			accesskit_node_set_label(node, snapshot_node.name.c_str());
+		if (snapshot_node.level != 0)
+			accesskit_node_set_level(node, snapshot_node.level);
+		if (snapshot_node.role == "button")
+		{
+			accesskit_node_add_action(node, ACCESSKIT_ACTION_FOCUS);
+			accesskit_node_add_action(node, ACCESSKIT_ACTION_CLICK);
+		}
 		for (const AccessibilityNodeId child_id : snapshot_node.children)
 			accesskit_node_push_child(node, child_id);
 		accesskit_tree_update_push_node(update, snapshot_node.id, node);
@@ -347,15 +442,55 @@ accesskit_tree_update* AccessibilityBridge::BuildAccessKitInitialTree() const
 	return update;
 }
 
+accesskit_tree_update* AccessibilityBridge::BuildAccessKitFocusUpdate() const
+{
+	const std::lock_guard lock(snapshot_mutex);
+	return accesskit_tree_update_with_focus(focused_node_id);
+}
+
 accesskit_tree_update* AccessibilityBridge::HandleAccessKitActivation(void* userdata)
 {
 	return static_cast<AccessibilityBridge*>(userdata)->BuildAccessKitInitialTree();
 }
 
+accesskit_tree_update* AccessibilityBridge::HandleAccessKitFocusUpdate(void* userdata)
+{
+	return static_cast<AccessibilityBridge*>(userdata)->BuildAccessKitFocusUpdate();
+}
+
 void AccessibilityBridge::HandleAccessKitAction(accesskit_action_request* request, void* userdata)
 {
-	(void)userdata;
+	AccessibilityBridge& bridge = *static_cast<AccessibilityBridge*>(userdata);
+	PendingAction pending_action;
+	pending_action.target = request->target_node;
+
+	if (request->action == ACCESSKIT_ACTION_FOCUS)
+		pending_action.type = PendingActionType::Focus;
+	else if (request->action == ACCESSKIT_ACTION_CLICK)
+		pending_action.type = PendingActionType::Click;
+	else
+	{
+		accesskit_action_request_free(request);
+		return;
+	}
+
+	AccessibilityWakeCallback callback = nullptr;
+	void* callback_userdata = nullptr;
+	{
+		const std::lock_guard lock(bridge.pending_action_mutex);
+		// The transition from empty to non-empty is sufficient to coalesce wake-ups. Swapping the
+		// queue during processing makes the next concurrently queued action responsible for waking again.
+		if (bridge.pending_actions.empty())
+		{
+			callback = bridge.wake_callback;
+			callback_userdata = bridge.wake_callback_userdata;
+		}
+		bridge.pending_actions.push_back(pending_action);
+	}
+
 	accesskit_action_request_free(request);
+	if (callback)
+		callback(callback_userdata);
 }
 
 void AccessibilityBridge::HandleAccessKitDeactivation(void* userdata)

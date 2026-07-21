@@ -14,6 +14,7 @@ constexpr auto hello_world_document = R"RML(
             height: 100%;
             align-items: center;
             justify-content: center;
+            flex-direction: column;
             margin: 0;
             background-color: #111827;
             color: #f9fafb;
@@ -26,10 +27,27 @@ constexpr auto hello_world_document = R"RML(
             border-radius: 8px;
             font-size: 42px;
         }
+
+        button {
+            margin-top: 24px;
+            padding: 14px 24px;
+            border: 2px #60a5fa;
+            border-radius: 6px;
+            background-color: #1f2937;
+            color: #f9fafb;
+            font-size: 22px;
+            tab-index: auto;
+        }
+
+        button:focus {
+            border-color: #fbbf24;
+            background-color: #374151;
+        }
     </style>
 </head>
 <body>
     <h1>Hello world</h1>
+    <button id="prototype-button">Press me</button>
 </body>
 </rml>
 )RML";
@@ -62,6 +80,13 @@ bool Application::IsReady() const noexcept {
 }
 
 SDL_AppResult Application::OnEvent(SDL_Event& event) {
+    if (event.type == accessibility_event_type_) {
+        if (!SDL_RunOnMainThread(ProcessAccessibilityActions, this, false)) {
+            SDL_Log("Could not schedule accessibility action processing: %s", SDL_GetError());
+        }
+        return SDL_APP_CONTINUE;
+    }
+
     if (!IsReady()) {
         return SDL_APP_FAILURE;
     }
@@ -135,6 +160,28 @@ SDL_AppResult Application::OnRender() {
     return SDL_APP_CONTINUE;
 }
 
+void Application::ProcessEvent(Rml::Event& event) {
+    if (event == Rml::EventId::Click) {
+        SDL_Log("Accessibility prototype button clicked");
+    }
+}
+
+void Application::WakeAccessibility(void* userdata) {
+    auto& application = *static_cast<Application*>(userdata);
+    SDL_Event event{};
+    event.type = application.accessibility_event_type_;
+    if (!SDL_PushEvent(&event)) {
+        SDL_Log("Could not push the accessibility wake event: %s", SDL_GetError());
+    }
+}
+
+void SDLCALL Application::ProcessAccessibilityActions(void* userdata) {
+    auto& application = *static_cast<Application*>(userdata);
+    if (application.accessibility_bridge_) {
+        application.accessibility_bridge_->ProcessPendingActions();
+    }
+}
+
 bool Application::CreateWindowAndGpuDevice() {
     window_ = SDL_CreateWindow(
         "Lower Elements Game Engine",
@@ -186,7 +233,13 @@ bool Application::InitialiseRmlUi() {
         return false;
     }
     state_ = State::RmlUiInitialised;
-    accessibility_bridge_.emplace();
+
+    accessibility_event_type_ = SDL_RegisterEvents(1);
+    if (accessibility_event_type_ == 0) {
+        SDL_Log("Could not register the accessibility wake event: %s", SDL_GetError());
+        return false;
+    }
+    accessibility_bridge_.emplace(WakeAccessibility, this);
 
     int width = 0;
     int height = 0;
@@ -220,6 +273,13 @@ bool Application::InitialiseRmlUi() {
     accessibility_bridge_->AttachDocument(*document);
     accessibility_bridge_->SetWindowFocus((SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) != 0);
 
+    Rml::Element* prototype_button = document->GetElementById("prototype-button");
+    if (prototype_button == nullptr) {
+        SDL_Log("Could not find the accessibility prototype button");
+        return false;
+    }
+    prototype_button->AddEventListener(Rml::EventId::Click, this);
+
     return true;
 }
 
@@ -249,5 +309,6 @@ void Application::Shutdown() {
     context_ = nullptr;
     gpu_device_ = nullptr;
     window_ = nullptr;
+    accessibility_event_type_ = 0;
     state_ = State::Uninitialised;
 }
