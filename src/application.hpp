@@ -11,6 +11,7 @@
 
 #include "RmlUi_Platform_SDL.h"
 #include "RmlUi_Renderer_SDL_GPU.h"
+#include "accessibility/AccessibilityBridge.h"
 
 #if defined(__clang__) || defined(__GNUC__)
     #pragma GCC diagnostic pop
@@ -43,6 +44,7 @@ private:
     Rml::Context* context_ = nullptr;
     std::optional<SystemInterface_SDL> system_interface_;
     std::optional<RenderInterface_SDL_GPU> render_interface_;
+    std::optional<Rml::AccessibilityBridge> accessibility_bridge_;
     enum class State {
         Uninitialised,
         WindowCreated,

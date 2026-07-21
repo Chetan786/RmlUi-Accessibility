@@ -80,6 +80,7 @@ SDL_AppResult Application::OnUpdate() {
     }
 
     context_->Update();
+    accessibility_bridge_->Update();
     return SDL_APP_CONTINUE;
 }
 
@@ -179,6 +180,7 @@ bool Application::InitialiseRmlUi() {
         return false;
     }
     state_ = State::RmlUiInitialised;
+    accessibility_bridge_.emplace();
 
     int width = 0;
     int height = 0;
@@ -209,6 +211,7 @@ bool Application::InitialiseRmlUi() {
         return false;
     }
     document->Show();
+    accessibility_bridge_->AttachDocument(*document);
 
     return true;
 }
@@ -219,6 +222,7 @@ void Application::Shutdown() {
     case State::RmlUiInitialised:
         Rml::Shutdown();
         context_ = nullptr;
+        accessibility_bridge_.reset();
         [[fallthrough]];
     case State::GpuWindowClaimed:
         render_interface_.reset();

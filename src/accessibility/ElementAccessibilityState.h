@@ -1,0 +1,64 @@
+#pragma once
+
+#include <cstdint>
+
+namespace Rml {
+
+class AccessibilityBridge;
+class Element;
+
+using AccessibilityNodeId = std::uint64_t;
+
+enum class AccessibilityDirtyFlag : std::uint8_t {
+	None = 0,
+	Semantics = 1 << 0,
+	Geometry = 1 << 1,
+	Children = 1 << 2,
+	Subtree = 1 << 3,
+};
+
+constexpr AccessibilityDirtyFlag operator|(AccessibilityDirtyFlag lhs, AccessibilityDirtyFlag rhs)
+{
+	return AccessibilityDirtyFlag(std::uint8_t(lhs) | std::uint8_t(rhs));
+}
+
+constexpr AccessibilityDirtyFlag& operator|=(AccessibilityDirtyFlag& lhs, AccessibilityDirtyFlag rhs)
+{
+	lhs = lhs | rhs;
+	return lhs;
+}
+
+class ElementAccessibilityState {
+public:
+	explicit ElementAccessibilityState(Element& owner_element);
+	~ElementAccessibilityState();
+
+	ElementAccessibilityState(const ElementAccessibilityState&) = delete;
+	ElementAccessibilityState& operator=(const ElementAccessibilityState&) = delete;
+
+	AccessibilityNodeId GetNodeId() const { return node_id; }
+	AccessibilityBridge* GetBridge() const { return bridge; }
+
+	void MarkDirty(AccessibilityDirtyFlag flags);
+	void OnChildAdd(Element* child);
+	void OnChildRemove(Element* child);
+
+private:
+	friend class AccessibilityBridge;
+
+	struct DirtyLink {
+		ElementAccessibilityState** previous_next = nullptr;
+		ElementAccessibilityState* next = nullptr;
+	};
+
+	Element& element;
+	AccessibilityBridge* bridge = nullptr;
+	AccessibilityNodeId node_id = 0;
+	AccessibilityDirtyFlag dirty_flags = AccessibilityDirtyFlag::None;
+	DirtyLink dirty_link;
+};
+
+ElementAccessibilityState* GetElementAccessibilityState(Element* element);
+const ElementAccessibilityState* GetElementAccessibilityState(const Element* element);
+
+} // namespace Rml
