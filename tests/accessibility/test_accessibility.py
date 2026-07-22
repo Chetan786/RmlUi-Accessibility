@@ -193,10 +193,12 @@ def test_actions_update_the_accessible_tree(lege_application: Atspi.Accessible) 
             Atspi.Role.PARAGRAPH,
             "New paragraph added dynamically",
         )
-        assert any(event.type.startswith("object:children-changed:add") for event in events)
-        assert any(
+        wait_for(lambda: any(
+            event.type.startswith("object:children-changed:add") for event in events
+        ))
+        wait_for(lambda: any(
             event.type == "object:property-change:accessible-name" for event in events
-        )
+        ))
 
         checkbox = find_node(
             lege_application, Atspi.Role.CHECK_BOX, "Enable spatial audio"
@@ -204,7 +206,9 @@ def test_actions_update_the_accessible_tree(lege_application: Atspi.Accessible) 
         assert not checkbox.get_state_set().contains(Atspi.StateType.CHECKED)
         assert Atspi.Action.do_action(checkbox, 0)
         wait_for(lambda: checkbox.get_state_set().contains(Atspi.StateType.CHECKED))
-        assert any(event.type == "object:state-changed:checked" for event in events)
+        wait_for(lambda: any(
+            event.type == "object:state-changed:checked" for event in events
+        ))
 
         text_field = find_node(lege_application, Atspi.Role.ENTRY, "Player name")
         assert Atspi.Component.grab_focus(text_field)
@@ -212,7 +216,46 @@ def test_actions_update_the_accessible_tree(lege_application: Atspi.Accessible) 
         assert Atspi.generate_keyboard_event(0, "Mikey", Atspi.KeySynthType.STRING)
         wait_for(lambda: Atspi.Text.get_text(text_field, 0, -1) == "Mikey")
         assert Atspi.Text.get_caret_offset(text_field) == 5
-        assert any(event.type.startswith("object:text-changed:insert") for event in events)
-        assert any(event.type == "object:text-caret-moved" for event in events)
+        wait_for(lambda: any(
+            event.type.startswith("object:text-changed:insert") for event in events
+        ))
+        wait_for(lambda: any(
+            event.type == "object:text-caret-moved" for event in events
+        ))
     finally:
         stop_listening(listener, *event_types)
+
+
+def test_announcements_are_delivered_once(lege_application: Atspi.Accessible) -> None:
+    event_type = "object:announcement"
+    listener, events = listen(lege_application, event_type)
+    try:
+        status_button = find_node(
+            lege_application, Atspi.Role.PUSH_BUTTON, "Announce status"
+        )
+        assert Atspi.Action.do_action(status_button, 0)
+        wait_for(lambda: any(event.any_data == "Status update 1" for event in events))
+        status_events = [event for event in events if event.any_data == "Status update 1"]
+        assert len(status_events) == 1
+        assert status_events[0].detail1 == Atspi.Live.POLITE
+
+        direct_button = find_node(
+            lege_application, Atspi.Role.PUSH_BUTTON, "Direct announcement"
+        )
+        for expected_count in (1, 2):
+            assert Atspi.Action.do_action(direct_button, 0)
+            wait_for(lambda: sum(
+                event.any_data == "Direct game announcement" for event in events
+            ) == expected_count)
+
+        direct_events = [
+            event for event in events if event.any_data == "Direct game announcement"
+        ]
+        assert all(event.detail1 == Atspi.Live.ASSERTIVE for event in direct_events)
+        wait_for(lambda: not any(
+            node.get_role() == Atspi.Role.ALERT
+            and node.get_name() == "Direct game announcement"
+            for node in walk(lege_application)
+        ))
+    finally:
+        stop_listening(listener, event_type)
