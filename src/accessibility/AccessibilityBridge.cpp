@@ -112,6 +112,54 @@ bool SetTextSelection(TextControl& control, std::size_t anchor, std::size_t focu
 	return true;
 }
 
+bool ConvertTextRunOffsetToTextAreaOffset(
+	ElementFormControlTextArea& text_area, AccessibilityNodeId node_id, std::size_t run_offset, std::size_t& result)
+{
+	const ElementAccessibilityState* state = GetElementAccessibilityState(&text_area);
+	if (!state)
+		return false;
+	const String& value = text_area.GetValue();
+	const std::size_t character_count = StringUtilities::LengthUTF8(value);
+	// Some AT-SPI implementations address the text container itself rather than
+	// the text run containing the position. In that case the offset is already
+	// relative to the complete textarea value.
+	if (node_id == state->GetNodeId() || node_id == 0)
+	{
+		result = std::min(run_offset, character_count);
+		return true;
+	}
+	const auto& text_run_node_ids = state->GetTextRunNodeIds();
+	const auto iterator = std::find(text_run_node_ids.begin(), text_run_node_ids.end(), node_id);
+	if (iterator == text_run_node_ids.end())
+		return false;
+
+	const std::size_t line_index = std::size_t(iterator - text_run_node_ids.begin());
+	std::size_t current_line = 0;
+	std::size_t current_offset = 0;
+	const char* character = value.data();
+	const char* const end = character + value.size();
+	while (character != end && current_line < line_index)
+	{
+		const char* next = StringUtilities::SeekForwardUTF8(character + 1, end);
+		++current_offset;
+		if (*character == '\n')
+			++current_line;
+		character = next;
+	}
+	// A non-newline-terminated document has a final empty text run so that
+	// AccessKit can represent the document-end position. Its offset is the
+	// textarea's character count, despite there being no characters in the run.
+	if (character == end && current_line + 1 == line_index && !value.empty() && value.back() != '\n')
+	{
+		result = character_count;
+		return true;
+	}
+	if (current_line != line_index)
+		return false;
+	result = std::min(current_offset + run_offset, character_count);
+	return true;
+}
+
 accesskit_role ToAccessKitRole(const String& role)
 {
 	if (role == "document")
@@ -335,9 +383,44 @@ bool AccessibilityBridge::ProcessPendingActions()
 			break;
 		case PendingActionType::SetTextSelection:
 			if (auto* input = rmlui_dynamic_cast<ElementFormControlInput*>(target))
+			{
+				int native_anchor = 0;
+				int native_focus = 0;
+				input->GetSelection(&native_anchor, &native_focus, nullptr);
 				handled_action = SetTextSelection(*input, action.selection_anchor, action.selection_focus);
+				if (handled_action)
+				{
+					if (ElementAccessibilityState* state = GetElementAccessibilityState(input))
+					{
+						state->SetTextSelectionOverride(static_cast<int>(action.selection_anchor),
+							static_cast<int>(action.selection_focus), native_anchor, native_focus);
+						state->MarkDirty(AccessibilityDirtyFlag::Semantics);
+					}
+				}
+			}
 			else if (auto* text_area = rmlui_dynamic_cast<ElementFormControlTextArea*>(target))
-				handled_action = SetTextSelection(*text_area, action.selection_anchor, action.selection_focus);
+			{
+				int native_anchor = 0;
+				int native_focus = 0;
+				text_area->GetSelection(&native_anchor, &native_focus, nullptr);
+				std::size_t anchor = 0;
+				std::size_t focus = 0;
+				const bool anchor_valid = ConvertTextRunOffsetToTextAreaOffset(
+					*text_area, action.selection_anchor_node, action.selection_anchor, anchor);
+				const bool focus_valid = ConvertTextRunOffsetToTextAreaOffset(
+					*text_area, action.selection_focus_node, action.selection_focus, focus);
+				if (anchor_valid && focus_valid)
+					handled_action = SetTextSelection(*text_area, anchor, focus);
+				if (handled_action)
+				{
+					if (ElementAccessibilityState* state = GetElementAccessibilityState(text_area))
+					{
+						state->SetTextSelectionOverride(static_cast<int>(anchor), static_cast<int>(focus),
+							native_anchor, native_focus);
+						state->MarkDirty(AccessibilityDirtyFlag::Semantics);
+					}
+				}
+			}
 			break;
 		}
 	}
@@ -954,6 +1037,11 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 				int selection_start = 0;
 				int selection_end = 0;
 				input->GetSelection(&selection_start, &selection_end, nullptr);
+				if (state && state->HasTextSelection())
+				{
+					selection_start = state->GetTextSelectionAnchor();
+					selection_end = state->GetTextSelectionFocus();
+				}
 				const std::size_t character_count = StringUtilities::LengthUTF8(input->GetValue());
 				node.has_text_selection = state && !state->text_run_node_ids.empty();
 				node.text_selection_anchor_node_id = node.has_text_selection ? state->text_run_node_ids.front() : 0;
@@ -987,7 +1075,10 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 			if (state)
 			{
 				const String& value = text_area->GetValue();
-				const std::size_t line_count = std::count(value.begin(), value.end(), '\n') + 1;
+				const std::size_t newline_count = std::count(value.begin(), value.end(), '\n');
+				// AccessKit represents document-end with an empty trailing text run.
+				const std::size_t line_count = newline_count +
+					((value.empty() || value.back() == '\n') ? 1 : 2);
 				while (state->text_run_node_ids.size() < line_count)
 					state->text_run_node_ids.push_back(next_node_id++);
 				state->text_run_node_ids.resize(line_count);
@@ -996,28 +1087,36 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 			int selection_start = 0;
 			int selection_end = 0;
 			text_area->GetSelection(&selection_start, &selection_end, nullptr);
+			if (state && state->HasTextSelection())
+			{
+				selection_start = state->GetTextSelectionAnchor();
+				selection_end = state->GetTextSelectionFocus();
+			}
 			const std::size_t character_count = StringUtilities::LengthUTF8(text_area->GetValue());
 			node.has_text_selection = state && !state->text_run_node_ids.empty();
 			node.text_selection_anchor_offset = std::min(std::size_t(std::max(selection_start, 0)), character_count);
 			node.text_selection_focus_offset = std::min(std::size_t(std::max(selection_end, 0)), character_count);
 			if (node.has_text_selection)
 			{
+				const String& value = text_area->GetValue();
 				const auto get_position = [&](std::size_t offset) {
+					if (offset == StringUtilities::LengthUTF8(value) && !value.empty() && value.back() != '\n')
+						return std::pair{state->text_run_node_ids.size() - 1, std::size_t(0)};
 					std::size_t line = 0;
 					std::size_t line_start = 0;
-					const char* character = text_area->GetValue().data();
-					const char* const end = character + text_area->GetValue().size();
-					std::size_t index = 0;
-					while (character != end && index < offset)
+					const int byte_offset = StringUtilities::ConvertCharacterOffsetToByteOffset(value, int(offset));
+					std::size_t character_index = 0;
+					for (int byte_index = 0; byte_index < byte_offset;)
 					{
-						const char* next = StringUtilities::SeekForwardUTF8(character + 1, end);
-						if (*character == '\n')
+						if (value[std::size_t(byte_index)] == '\n')
 						{
 							++line;
-							line_start = index + 1;
+							line_start = character_index + 1;
 						}
-						character = next;
-						++index;
+						const char byte_value = value[std::size_t(byte_index)];
+						if ((static_cast<unsigned char>(byte_value) & 0xc0) != 0x80)
+							++character_index;
+						++byte_index;
 					}
 					return std::pair{line, offset - line_start};
 				};
@@ -1452,8 +1551,16 @@ void AccessibilityBridge::LogUpdate(const std::vector<NodeSnapshot>& changed_nod
 
 Element* AccessibilityBridge::FindElementByNodeId(Element& element, AccessibilityNodeId node_id) const
 {
-	if (const ElementAccessibilityState* state = GetElementAccessibilityState(&element); state && state->GetNodeId() == node_id)
-		return &element;
+	if (const ElementAccessibilityState* state = GetElementAccessibilityState(&element); state)
+	{
+		if (state->GetNodeId() == node_id)
+			return &element;
+		// Text runs are represented by AccessKit child nodes, but are not RmlUi
+		// elements. Resolve actions targeting one of those runs to its textarea.
+		if (std::find(state->GetTextRunNodeIds().begin(), state->GetTextRunNodeIds().end(), node_id) !=
+			state->GetTextRunNodeIds().end())
+			return &element;
+	}
 
 	const int num_children = GetNumAccessibilityChildren(element);
 	for (int i = 0; i < num_children; ++i)
@@ -1568,6 +1675,7 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 		accesskit_node_set_selected(node, snapshot_node.is_selected);
 	if (snapshot_node.role == "text-input" || snapshot_node.role == "multiline-text-input")
 	{
+		accesskit_node_set_text_direction(node, ACCESSKIT_TEXT_DIRECTION_LEFT_TO_RIGHT);
 		if (!snapshot_node.placeholder.empty())
 			accesskit_node_set_placeholder(node, snapshot_node.placeholder.c_str());
 		if (snapshot_node.has_text_selection)
@@ -1581,6 +1689,7 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 	}
 	if (snapshot_node.role == "text-run")
 	{
+		accesskit_node_set_text_direction(node, ACCESSKIT_TEXT_DIRECTION_LEFT_TO_RIGHT);
 		accesskit_node_set_value(node, snapshot_node.value.c_str());
 		static constexpr std::uint8_t empty_character_lengths = 0;
 		const std::uint8_t* character_lengths = snapshot_node.character_lengths.empty() ?
@@ -1756,6 +1865,8 @@ void AccessibilityBridge::HandleAccessKitAction(accesskit_action_request* reques
 		request->data.value.tag == ACCESSKIT_ACTION_DATA_SET_TEXT_SELECTION)
 	{
 		pending_action.type = PendingActionType::SetTextSelection;
+		pending_action.selection_anchor_node = request->data.value.set_text_selection.anchor.node;
+		pending_action.selection_focus_node = request->data.value.set_text_selection.focus.node;
 		pending_action.selection_anchor = request->data.value.set_text_selection.anchor.character_index;
 		pending_action.selection_focus = request->data.value.set_text_selection.focus.character_index;
 	}

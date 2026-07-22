@@ -15,13 +15,53 @@ import gi
 import pytest
 
 gi.require_version("Atspi", "2.0")
+gi.require_version("Gdk", "3.0")
 from gi.repository import Atspi, GLib  # noqa: E402
+from gi.repository import Gdk  # noqa: E402
 
 
 XK_UP = 0xFF52
 XK_RIGHT = 0xFF53
 XK_DOWN = 0xFF54
 XK_SPACE = 0x0020
+XK_END = 0xFF57
+XK_SHIFT_L = 0xFFE1
+
+
+def synthesize_physical_key(keysym: int) -> None:
+    """Send a real X11 press/release pair through the application's focus path."""
+    found, entries = Gdk.Keymap.get_default().get_entries_for_keyval(keysym)
+    assert found and entries, f"No keycode for keysym {keysym:#x}"
+    keycode = entries[0].keycode
+    assert Atspi.generate_keyboard_event(keycode, None, Atspi.KeySynthType.PRESS)
+    time.sleep(0.15)
+    assert Atspi.generate_keyboard_event(keycode, None, Atspi.KeySynthType.RELEASE)
+
+
+def synthesize_physical_chord(modifier: int, keysym: int) -> None:
+    """Send a modifier+key chord through the same X11 path."""
+    def keycode_for(value: int) -> int:
+        found, entries = Gdk.Keymap.get_default().get_entries_for_keyval(value)
+        assert found and entries, f"No keycode for keysym {value:#x}"
+        return entries[0].keycode
+
+    modifier_code = keycode_for(modifier)
+    key_code = keycode_for(keysym)
+    assert Atspi.generate_keyboard_event(modifier_code, None, Atspi.KeySynthType.PRESS)
+    assert Atspi.generate_keyboard_event(key_code, None, Atspi.KeySynthType.PRESS)
+    time.sleep(0.15)
+    assert Atspi.generate_keyboard_event(key_code, None, Atspi.KeySynthType.RELEASE)
+    assert Atspi.generate_keyboard_event(modifier_code, None, Atspi.KeySynthType.RELEASE)
+
+
+def type_physical_text(value: str) -> None:
+    for character in value:
+        if character == "\n":
+            synthesize_physical_key(0xFF0D)
+        elif character.isupper():
+            synthesize_physical_chord(XK_SHIFT_L, ord(character.lower()))
+        else:
+            synthesize_physical_key(ord(character))
 
 
 def wait_for_application(pid: int) -> Atspi.Accessible:
@@ -175,6 +215,42 @@ def test_orca_presents_accessibility_updates(tmp_path: Path) -> None:
         )
         assert Atspi.Action.do_action(button, 0)
         wait_for_speech(speech_log, "Direct game announcement")
+
+        notes = next(
+            node for node in walk(application)
+            if node.get_role() == Atspi.Role.ENTRY and node.get_name() == "Notes"
+        )
+        assert Atspi.Component.grab_focus(notes)
+        wait_for(lambda: notes.get_state_set().contains(Atspi.StateType.FOCUSED))
+        # Allow Orca to finish its focus-mode transition before injecting text.
+        time.sleep(0.5)
+        type_physical_text("this\nis\na\ntest")
+        wait_for(lambda: Atspi.Text.get_text(notes, 0, -1) == "this\nis\na\ntest")
+        wait_for(lambda: Atspi.Text.get_caret_offset(notes) == 14)
+        speech_start = len(speech_records(speech_log))
+        synthesize_physical_key(XK_UP)
+        wait_for(lambda: (
+            Atspi.Text.get_caret_offset(notes) == 9
+            and Atspi.Text.get_string_at_offset(
+                notes, Atspi.Text.get_caret_offset(notes), Atspi.TextGranularity.LINE
+            ).content == "a\n"
+        ))
+        wait_for_speech(speech_log, "a", speech_start)
+        speech_start = len(speech_records(speech_log))
+        synthesize_physical_key(XK_DOWN)
+        wait_for(lambda: Atspi.Text.get_caret_offset(notes) == 11)
+        wait_for_speech(speech_log, "test", speech_start)
+        synthesize_physical_chord(XK_SHIFT_L, XK_END)
+        wait_for(lambda: (
+            Atspi.Text.get_selection(notes, 0).start_offset == 11
+            and Atspi.Text.get_selection(notes, 0).end_offset == 14
+        ))
+        assert Atspi.Text.set_caret_offset(notes, 14)
+        wait_for(lambda: Atspi.Text.get_caret_offset(notes) == 14)
+        assert Atspi.generate_keyboard_event(XK_UP, None, Atspi.KeySynthType.SYM)
+        wait_for(lambda: Atspi.Text.get_caret_offset(notes) == 9)
+        assert Atspi.generate_keyboard_event(XK_DOWN, None, Atspi.KeySynthType.SYM)
+        wait_for(lambda: Atspi.Text.get_caret_offset(notes) == 11)
 
         difficulty = find_node(application, Atspi.Role.COMBO_BOX, "Difficulty")
         assert Atspi.Component.grab_focus(difficulty)

@@ -44,7 +44,42 @@ public:
 	ElementAccessibilityState& operator=(const ElementAccessibilityState&) = delete;
 
 	AccessibilityNodeId GetNodeId() const { return node_id; }
+	const std::vector<AccessibilityNodeId>& GetTextRunNodeIds() const { return text_run_node_ids; }
 	AccessibilityBridge* GetBridge() const { return bridge; }
+
+	bool HasTextSelection() const { return text_selection_initialised; }
+	int GetTextSelectionAnchor() const { return text_selection_anchor; }
+	int GetTextSelectionFocus() const { return text_selection_focus; }
+	void SetNativeTextSelection(int anchor, int focus)
+	{
+		text_selection_anchor = anchor;
+		text_selection_focus = focus;
+		text_selection_initialised = true;
+		text_selection_override = false;
+	}
+	void SetTextSelectionOverride(int anchor, int focus, int native_anchor, int native_focus)
+	{
+		text_selection_anchor = anchor;
+		text_selection_focus = focus;
+		text_selection_initialised = true;
+		text_selection_override = true;
+		selection_override_native_anchor = native_anchor;
+		selection_override_native_focus = native_focus;
+	}
+	bool ReapplyTextSelectionOverride(int native_anchor, int native_focus)
+	{
+		if (!text_selection_override)
+			return false;
+		if (native_anchor == text_selection_anchor && native_focus == text_selection_focus)
+		{
+			text_selection_override = false;
+			return false;
+		}
+		if (native_anchor == selection_override_native_anchor && native_focus == selection_override_native_focus)
+			return true;
+		SetNativeTextSelection(native_anchor, native_focus);
+		return false;
+	}
 
 	void MarkDirty(AccessibilityDirtyFlag flags);
 	void InvalidateRadioGroupMembership();
@@ -64,6 +99,16 @@ private:
 	AccessibilityNodeId node_id = 0;
 	std::vector<AccessibilityNodeId> text_run_node_ids;
 	AccessibilityDirtyFlag dirty_flags = AccessibilityDirtyFlag::None;
+	// Canonical selection exposed to AccessKit. This may briefly differ from
+	// RmlUi's native selection while an accessibility action is being applied.
+	bool text_selection_initialised = false;
+	int text_selection_anchor = 0;
+	int text_selection_focus = 0;
+	// When an action changes selection, retain the native pre-action value so a
+	// following RmlUi update can be recognised as stale and safely re-applied.
+	bool text_selection_override = false;
+	int selection_override_native_anchor = 0;
+	int selection_override_native_focus = 0;
 	DirtyLink dirty_link;
 	AccessibilityRelation* relations_head = nullptr;
 	AccessibilityRelation** relations_tail_next = &relations_head;

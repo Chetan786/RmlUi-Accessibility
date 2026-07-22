@@ -62,11 +62,22 @@ void AccessibleElementFormControlInput::OnUpdate()
 	int selection_start = 0;
 	int selection_end = 0;
 	GetSelection(&selection_start, &selection_end, nullptr);
-	if (!selection_initialised || observed_selection_start != selection_start || observed_selection_end != selection_end)
+	const bool selection_changed = !selection_initialised || observed_selection_start != selection_start ||
+		observed_selection_end != selection_end;
+	// An accessibility selection action may temporarily disagree with the native
+	// widget while RmlUi processes its next update. Reapply only when the native
+	// value is still the pre-action selection; otherwise accept the new native
+	// selection as the authoritative user-driven change.
+	const bool reapply_selection = accessibility_state.ReapplyTextSelectionOverride(selection_start, selection_end);
+	if (selection_changed || reapply_selection)
 	{
 		observed_selection_start = selection_start;
 		observed_selection_end = selection_end;
 		selection_initialised = true;
+		if (!reapply_selection)
+			accessibility_state.SetNativeTextSelection(selection_start, selection_end);
+		if (reapply_selection)
+			SetSelectionRange(accessibility_state.GetTextSelectionAnchor(), accessibility_state.GetTextSelectionFocus());
 		accessibility_state.MarkDirty(AccessibilityDirtyFlag::Semantics);
 	}
 }

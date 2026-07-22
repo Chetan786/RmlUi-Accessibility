@@ -99,6 +99,8 @@ public:
 	[[nodiscard]] bool Announce(StringView message,
 		AccessibilityAnnouncementPriority priority = AccessibilityAnnouncementPriority::Polite);
 	/// Execute and remove all pending AccessKit actions. Must be called on the RmlUi thread.
+	// Drain actions queued by AccessKit. Call this on the host's UI thread after
+	// normal RmlUi input/update processing and before Update() publishes a tree.
 	bool ProcessPendingActions();
 	void Update();
 
@@ -167,6 +169,8 @@ private:
 		PendingActionType type = PendingActionType::Focus;
 		double numeric_value = 0;
 		String text;
+		AccessibilityNodeId selection_anchor_node = 0;
+		AccessibilityNodeId selection_focus_node = 0;
 		std::size_t selection_anchor = 0;
 		std::size_t selection_focus = 0;
 	};

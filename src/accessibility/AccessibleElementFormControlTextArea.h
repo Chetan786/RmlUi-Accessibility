@@ -25,6 +25,12 @@ public:
 	ElementAccessibilityState& GetAccessibilityState() { return accessibility_state; }
 	const ElementAccessibilityState& GetAccessibilityState() const { return accessibility_state; }
 
+	// RmlUi's widget currently loses vertical cursor movement for some short,
+	// explicit-newline layouts. Keep the accessibility-facing caret usable by
+	// applying the same line/column movement to the textarea's canonical value.
+	bool HandleVerticalNavigation(int direction, bool extend_selection);
+	bool HandleLineBoundaryNavigation(bool to_end, bool extend_selection, bool whole_document);
+
 protected:
 	void OnUpdate() override;
 	void OnResize() override;

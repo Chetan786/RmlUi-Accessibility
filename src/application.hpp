@@ -37,7 +37,6 @@ public:
 private:
     void ProcessEvent(Rml::Event& event) override;
     static void WakeAccessibility(void* userdata);
-    static void SDLCALL ProcessAccessibilityActions(void* userdata);
     [[nodiscard]] bool CreateWindowAndGpuDevice();
     [[nodiscard]] bool InitialiseRmlUi();
     [[nodiscard]] bool LoadPrototypeDocument();

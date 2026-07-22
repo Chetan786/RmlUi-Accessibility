@@ -1,4 +1,5 @@
 #include "application.hpp"
+#include "accessibility/AccessibleElementFormControlTextArea.h"
 
 #include <RmlUi/Core/ElementText.h>
 
@@ -451,9 +452,10 @@ bool Application::IsReady() const noexcept {
 
 SDL_AppResult Application::OnEvent(SDL_Event& event) {
     if (event.type == accessibility_event_type_) {
-        if (!SDL_RunOnMainThread(ProcessAccessibilityActions, this, false)) {
-            SDL_Log("Could not schedule accessibility action processing: %s", SDL_GetError());
-        }
+        // The wake event only brings the application back to its iterate loop.
+        // Actions are drained after all input has been dispatched and RmlUi has
+        // updated its controls, immediately before the accessibility snapshot
+        // is published.
         return SDL_APP_CONTINUE;
     }
 
@@ -531,6 +533,30 @@ SDL_AppResult Application::OnEvent(SDL_Event& event) {
         }
     }
 
+    // RmlUi normally handles these keys itself. Its multiline widget can,
+    // however, temporarily have an incomplete formatted-line cache after text
+    // input, causing vertical movement to clamp to the document start. Use the
+    // accessibility element's canonical text state for this narrow fallback.
+    if (event.type == SDL_EVENT_KEY_DOWN && document_ && context_->GetFocusElement())
+    {
+        if (auto* text_area = rmlui_dynamic_cast<Rml::AccessibleElementFormControlTextArea*>(context_->GetFocusElement()))
+        {
+            const bool extend_selection = (event.key.mod & SDL_KMOD_SHIFT) != 0;
+            if (event.key.key == SDLK_UP || event.key.key == SDLK_DOWN)
+            {
+                const int direction = event.key.key == SDLK_UP ? -1 : 1;
+                if (text_area->HandleVerticalNavigation(direction, extend_selection))
+                    return SDL_APP_CONTINUE;
+            }
+            else if (event.key.key == SDLK_HOME || event.key.key == SDLK_END)
+            {
+                const bool to_end = event.key.key == SDLK_END;
+                const bool whole_document = (event.key.mod & SDL_KMOD_CTRL) != 0;
+                if (text_area->HandleLineBoundaryNavigation(to_end, extend_selection, whole_document))
+                    return SDL_APP_CONTINUE;
+            }
+        }
+    }
     RmlSDL::InputEventHandler(context_, window_, event);
     return SDL_APP_CONTINUE;
 }
@@ -541,6 +567,17 @@ SDL_AppResult Application::OnUpdate() {
     }
 
     context_->Update();
+    // AccessKit actions are queued from callbacks that may run outside the
+    // application loop. Drain them only after native input and RmlUi's normal
+    // update have completed, so a requested caret or value cannot be overwritten
+    // by that update. This is the main-thread handoff for the prototype.
+    const bool actions_handled = accessibility_bridge_->ProcessPendingActions();
+    if (actions_handled) {
+        // Clicks, text replacement, and value changes can mutate RmlUi state.
+        // Run one more update pass before publishing the accessibility snapshot
+        // so those mutations are reflected immediately in the same frame.
+        context_->Update();
+    }
     accessibility_bridge_->Update();
     return SDL_APP_CONTINUE;
 }
@@ -718,13 +755,6 @@ void Application::WakeAccessibility(void* userdata) {
     event.type = application.accessibility_event_type_;
     if (!SDL_PushEvent(&event)) {
         SDL_Log("Could not push the accessibility wake event: %s", SDL_GetError());
-    }
-}
-
-void SDLCALL Application::ProcessAccessibilityActions(void* userdata) {
-    auto& application = *static_cast<Application*>(userdata);
-    if (application.accessibility_bridge_) {
-        application.accessibility_bridge_->ProcessPendingActions();
     }
 }
 

@@ -11,7 +11,9 @@ import gi
 import pytest
 
 gi.require_version("Atspi", "2.0")
+gi.require_version("Gdk", "3.0")
 from gi.repository import Atspi, GLib  # noqa: E402
+from gi.repository import Gdk  # noqa: E402
 
 
 XK_F2 = 0xFFBF
@@ -25,6 +27,17 @@ XK_UP = 0xFF52
 XK_RIGHT = 0xFF53
 XK_DOWN = 0xFF54
 XK_RETURN = 0xFF0D
+
+
+def synthesize_physical_key(keysym: int) -> None:
+    found, entries = Gdk.Keymap.get_default().get_entries_for_keyval(keysym)
+    assert found and entries
+    keycode = entries[0].keycode
+    assert Atspi.generate_keyboard_event(keycode, None, Atspi.KeySynthType.PRESS)
+    time.sleep(0.15)
+    assert Atspi.generate_keyboard_event(keycode, None, Atspi.KeySynthType.RELEASE)
+
+
 
 
 def find_application(pid: int, timeout: float = 15) -> Atspi.Accessible:
@@ -170,6 +183,7 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
     )
     text_field = find_node(lege_application, Atspi.Role.ENTRY, "Player name")
     notes = find_node(lege_application, Atspi.Role.ENTRY, "Notes")
+    assert notes.get_state_set().contains(Atspi.StateType.EDITABLE)
     difficulty = find_node(lege_application, Atspi.Role.COMBO_BOX, "Difficulty")
     master_volume = find_node(
         lege_application, Atspi.Role.SLIDER, "Master volume"
@@ -294,6 +308,11 @@ def test_text_area_exposes_multiline_text_and_selection(
     assert (first_line.content, first_line.start_offset, first_line.end_offset) == ("Line one\n", 0, 9)
     assert (second_line.content, second_line.start_offset, second_line.end_offset) == ("Line two", 9, 17)
 
+    second_line_at_caret = Atspi.Text.get_string_at_offset(notes, 13, Atspi.TextGranularity.LINE)
+    assert (second_line_at_caret.content, second_line_at_caret.start_offset, second_line_at_caret.end_offset) == (
+        "Line two", 9, 17
+    )
+
     assert Atspi.Text.set_selection(notes, 0, 0, 4)
     wait_for(lambda: (
         Atspi.Text.get_selection(notes, 0).start_offset == 0
@@ -301,6 +320,22 @@ def test_text_area_exposes_multiline_text_and_selection(
     ))
     assert Atspi.Text.set_caret_offset(notes, 8)
     wait_for(lambda: Atspi.Text.get_caret_offset(notes) == 8)
+    assert Atspi.Text.set_caret_offset(notes, 13)
+    wait_for(lambda: Atspi.Text.get_caret_offset(notes) == 13)
+    assert Atspi.Text.set_selection(notes, 0, 9, 17)
+    wait_for(lambda: (
+        Atspi.Text.get_selection(notes, 0).start_offset == 9
+        and Atspi.Text.get_selection(notes, 0).end_offset == 17
+    ))
+    assert Atspi.Text.set_caret_offset(notes, 13)
+    synthesize_physical_key(XK_UP)
+    wait_for(lambda: Atspi.Text.get_caret_offset(notes) == 4)
+    synthesize_physical_key(XK_DOWN)
+    wait_for(lambda: Atspi.Text.get_caret_offset(notes) == 13)
+    assert Atspi.generate_keyboard_event(XK_UP, None, Atspi.KeySynthType.SYM)
+    wait_for(lambda: Atspi.Text.get_caret_offset(notes) == 4)
+    assert Atspi.generate_keyboard_event(XK_DOWN, None, Atspi.KeySynthType.SYM)
+    wait_for(lambda: Atspi.Text.get_caret_offset(notes) == 13)
 
 
 def test_select_exposes_and_updates_its_options(
