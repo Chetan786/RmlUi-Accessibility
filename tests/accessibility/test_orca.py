@@ -216,6 +216,12 @@ def test_orca_presents_accessibility_updates(tmp_path: Path) -> None:
         assert Atspi.Action.do_action(button, 0)
         wait_for_speech(speech_log, "Direct game announcement")
 
+        heading = find_node(application, Atspi.Role.HEADING, "Hello world")
+        speech_start = len(speech_records(speech_log))
+        assert Atspi.Component.grab_focus(heading)
+        wait_for(lambda: heading.get_state_set().contains(Atspi.StateType.FOCUSED))
+        wait_for_speech(speech_log, "Hello world", speech_start)
+
         notes = next(
             node for node in walk(application)
             if node.get_role() == Atspi.Role.ENTRY and node.get_name() == "Notes"

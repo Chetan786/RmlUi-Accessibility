@@ -30,6 +30,7 @@ constexpr auto hello_world_document = R"RML(
             border: 2px #60a5fa;
             border-radius: 8px;
             font-size: 42px;
+            tab-index: auto;
         }
 
         button {
