@@ -51,6 +51,9 @@ def find_node(
 def wait_for(predicate: Callable[[], bool], timeout: float = 10) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
+        context = GLib.MainContext.default()
+        while context.pending():
+            context.iteration(False)
         try:
             if predicate():
                 return
@@ -58,6 +61,21 @@ def wait_for(predicate: Callable[[], bool], timeout: float = 10) -> None:
             pass
         time.sleep(0.05)
     raise TimeoutError("The accessible tree did not reach the expected state")
+
+
+def listen(
+    application: Atspi.Accessible, *event_types: str
+) -> tuple[Atspi.EventListener, list[Atspi.Event]]:
+    events: list[Atspi.Event] = []
+    listener = Atspi.EventListener.new(events.append)
+    for event_type in event_types:
+        listener.register_with_app(event_type, app=application)
+    return listener, events
+
+
+def stop_listening(listener: Atspi.EventListener, *event_types: str) -> None:
+    for event_type in event_types:
+        listener.deregister(event_type)
 
 
 def format_tree(root: Atspi.Accessible) -> str:
@@ -148,3 +166,53 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
         bounds = Atspi.Component.get_extents(node, Atspi.CoordType.SCREEN)
         assert bounds.width > 0
         assert bounds.height > 0
+
+
+def test_actions_update_the_accessible_tree(lege_application: Atspi.Accessible) -> None:
+    event_types = (
+        "object:children-changed",
+        "object:property-change:accessible-name",
+        "object:state-changed:checked",
+        "object:state-changed:focused",
+        "object:text-changed",
+        "object:text-caret-moved",
+    )
+    listener, events = listen(lege_application, *event_types)
+    try:
+        change_button = find_node(
+            lege_application, Atspi.Role.PUSH_BUTTON, "Change content"
+        )
+        assert Atspi.Action.do_action(change_button, 0)
+        wait_for(lambda: any(
+            node.get_role() == Atspi.Role.HEADING
+            and node.get_name() == "Hello from an incremental update"
+            for node in walk(lege_application)
+        ))
+        find_node(
+            lege_application,
+            Atspi.Role.PARAGRAPH,
+            "New paragraph added dynamically",
+        )
+        assert any(event.type.startswith("object:children-changed:add") for event in events)
+        assert any(
+            event.type == "object:property-change:accessible-name" for event in events
+        )
+
+        checkbox = find_node(
+            lege_application, Atspi.Role.CHECK_BOX, "Enable spatial audio"
+        )
+        assert not checkbox.get_state_set().contains(Atspi.StateType.CHECKED)
+        assert Atspi.Action.do_action(checkbox, 0)
+        wait_for(lambda: checkbox.get_state_set().contains(Atspi.StateType.CHECKED))
+        assert any(event.type == "object:state-changed:checked" for event in events)
+
+        text_field = find_node(lege_application, Atspi.Role.ENTRY, "Player name")
+        assert Atspi.Component.grab_focus(text_field)
+        wait_for(lambda: text_field.get_state_set().contains(Atspi.StateType.FOCUSED))
+        assert Atspi.generate_keyboard_event(0, "Mikey", Atspi.KeySynthType.STRING)
+        wait_for(lambda: Atspi.Text.get_text(text_field, 0, -1) == "Mikey")
+        assert Atspi.Text.get_caret_offset(text_field) == 5
+        assert any(event.type.startswith("object:text-changed:insert") for event in events)
+        assert any(event.type == "object:text-caret-moved" for event in events)
+    finally:
+        stop_listening(listener, *event_types)
