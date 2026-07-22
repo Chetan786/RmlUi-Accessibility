@@ -17,6 +17,7 @@ The observations were last checked against:
 | RmlUi | [Notify observers when text nodes change](rmlui-text-change-notifications.md) | Retain every live `ElementText` value and compare them after each context update. |
 | RmlUi | [Make native labels safely extensible](rmlui-extensible-label-elements.md) | Keep relation-source metadata in a bridge-owned sidecar map and reproduce label-target resolution. |
 | RmlUi | [Expose reliable geometry invalidation](rmlui-geometry-change-notifications.md) | Recalculate bounds for every bound accessible element after every context update. |
+| RmlUi | [Implement native radio-group keyboard navigation](rmlui-radio-keyboard-navigation.md) | Expose correct radio semantics while accepting that every radio remains a tab stop and arrow keys do not change the selection. |
 | AccessKit | [Map combo-box semantics completely to AT-SPI](accesskit-atspi-combobox-semantics.md) | Publish correct AccessKit data, use active descendants for expanded navigation, and accept that Orca cannot read the collapsed value on focus. |
 | AccessKit | [Map node levels to AT-SPI](accesskit-atspi-level-attributes.md) | Publish the AccessKit level even though it is currently lost by the Linux adapter. |
 | AccessKit C | [Provide conventional CMake package metadata](accesskit-c-cmake-package.md) | Probe an unversioned system package and repair the source target's include path locally. |
