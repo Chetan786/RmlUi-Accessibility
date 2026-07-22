@@ -1384,6 +1384,9 @@ String AccessibilityBridge::GetAccessibilityRole(const Element& element) const
 		return "document";
 	if (tag == "button")
 		return "button";
+	if (tag == "input" && (element.GetAttribute<String>("type", "text") == "button" ||
+		element.GetAttribute<String>("type", "text") == "submit"))
+		return "button";
 	if (tag == "input" && element.GetAttribute<String>("type", "text") == "checkbox")
 		return "checkbox";
 	if (tag == "input" && element.GetAttribute<String>("type", "text") == "radio")
@@ -1428,6 +1431,8 @@ String AccessibilityBridge::GetAccessibleName(const Element& element) const
 		return related_name;
 
 	const String role = GetAccessibilityRole(element);
+	if (role == "button" && element.GetTagName() == "input")
+		return element.GetAttribute<String>("value", "");
 	if (role != "heading" && role != "paragraph" && role != "button" && role != "status" && role != "alert" &&
 		role != "menu-list-option")
 		return {};

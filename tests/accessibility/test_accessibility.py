@@ -240,6 +240,8 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
         assert attributes["setsize"] == "3"
 
     for name in (
+        "Input button",
+        "Submit button",
         "Hide details",
         "Hide interface",
         "Nested action",

@@ -47,6 +47,22 @@ constexpr auto hello_world_document = R"RML(
             background-color: #374151;
         }
 
+        input.input-button {
+            margin: 8px;
+            padding: 14px 24px;
+            border: 2px #60a5fa;
+            border-radius: 6px;
+            background-color: #1f2937;
+            color: #f9fafb;
+            font-size: 22px;
+            tab-index: auto;
+        }
+
+        input.input-button:focus {
+            border-color: #fbbf24;
+            background-color: #374151;
+        }
+
         .button-grid {
             display: flex;
             max-width: 960px;
@@ -417,6 +433,8 @@ constexpr auto hello_world_document = R"RML(
         <button>Nested action</button>
     </div>
     <div class="button-grid">
+        <input id="input-button" type="button" class="input-button" value="Input button" />
+        <input id="submit-button" type="submit" class="input-button" value="Submit button" />
         <button id="visibility-button">Hide details</button>
         <button id="hide-document-button">Hide interface</button>
         <button id="status-button">Announce status</button>
@@ -870,6 +888,8 @@ bool Application::LoadPrototypeDocument() {
     radio_group_member_visible_ = true;
 
     for (const char* button_id : {
+             "input-button",
+             "submit-button",
              "visibility-button",
              "hide-document-button",
              "status-button",
