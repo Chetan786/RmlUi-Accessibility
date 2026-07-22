@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import subprocess
 import time
+from collections.abc import Callable, Iterator
 
 import gi
 import pytest
@@ -28,6 +29,60 @@ def find_application(pid: int, timeout: float = 15) -> Atspi.Accessible:
     raise TimeoutError("LEGE did not register with AT-SPI")
 
 
+def walk(root: Atspi.Accessible) -> Iterator[Atspi.Accessible]:
+    yield root
+    for index in range(root.get_child_count()):
+        yield from walk(root.get_child_at_index(index))
+
+
+def find_node(
+    root: Atspi.Accessible, role: Atspi.Role, name: str | None = None
+) -> Atspi.Accessible:
+    matches = [
+        node for node in walk(root)
+        if node.get_role() == role and (name is None or node.get_name() == name)
+    ]
+    assert len(matches) == 1, (
+        f"Expected one {role.value_name} named {name!r}, found {len(matches)}"
+    )
+    return matches[0]
+
+
+def wait_for(predicate: Callable[[], bool], timeout: float = 10) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            if predicate():
+                return
+        except GLib.GError:
+            pass
+        time.sleep(0.05)
+    raise TimeoutError("The accessible tree did not reach the expected state")
+
+
+def format_tree(root: Atspi.Accessible) -> str:
+    lines: list[str] = []
+
+    def append(node: Atspi.Accessible, depth: int) -> None:
+        bounds = (
+            Atspi.Component.get_extents(node, Atspi.CoordType.SCREEN)
+            if node.is_component() else None
+        )
+        bounds_text = (
+            f" bounds=({bounds.x}, {bounds.y}, {bounds.width}, {bounds.height})"
+            if bounds else ""
+        )
+        lines.append(
+            f"{'  ' * depth}{node.get_role_name()}: {node.get_name()!r} "
+            f"interfaces={list(node.get_interfaces())}{bounds_text}"
+        )
+        for index in range(node.get_child_count()):
+            append(node.get_child_at_index(index), depth + 1)
+
+    append(root, 0)
+    return "\n".join(lines)
+
+
 @pytest.fixture
 def lege_application():
     process = subprocess.Popen(
@@ -37,7 +92,14 @@ def lege_application():
         text=True,
     )
     try:
+        if process.poll() is not None:
+            pytest.fail(f"LEGE exited immediately with {process.returncode}")
         application = find_application(process.pid)
+        wait_for(lambda: any(
+            node.get_role() == Atspi.Role.HEADING and node.get_name() == "Hello world"
+            for node in walk(application)
+        ))
+        print("\n" + format_tree(application))
         yield application
     finally:
         process.terminate()
@@ -54,3 +116,35 @@ def test_application_is_exposed(lege_application: Atspi.Accessible) -> None:
     assert lege_application.get_name() == "lege"
     assert lege_application.get_role() == Atspi.Role.APPLICATION
     assert lege_application.get_child_count() == 1
+
+
+def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> None:
+    window = find_node(
+        lege_application, Atspi.Role.FRAME, "LEGE"
+    )
+    document = find_node(lege_application, Atspi.Role.DOCUMENT_FRAME)
+    heading = find_node(lege_application, Atspi.Role.HEADING, "Hello world")
+    checkbox = find_node(
+        lege_application, Atspi.Role.CHECK_BOX, "Enable spatial audio"
+    )
+    text_field = find_node(lege_application, Atspi.Role.ENTRY, "Player name")
+
+    assert document.get_parent() == window
+    assert heading.get_parent() == document
+    assert Atspi.Action.get_n_actions(checkbox) == 1
+    assert text_field.is_text()
+    assert Atspi.Text.get_text(text_field, 0, -1) == ""
+    assert Atspi.Text.get_caret_offset(text_field) == 0
+
+    for name in (
+        "Announce status",
+        "Direct announcement",
+        "Change content",
+    ):
+        button = find_node(lege_application, Atspi.Role.PUSH_BUTTON, name)
+        assert Atspi.Action.get_n_actions(button) == 1
+
+    for node in (document, heading, checkbox, text_field):
+        bounds = Atspi.Component.get_extents(node, Atspi.CoordType.SCREEN)
+        assert bounds.width > 0
+        assert bounds.height > 0
