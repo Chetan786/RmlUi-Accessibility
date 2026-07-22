@@ -1148,7 +1148,7 @@ std::vector<AccessibilityBridge::NodeSnapshot> AccessibilityBridge::BuildTextRun
 	std::size_t line_index = 0;
 	const char* character = value.data();
 	const char* const end = character + value.size();
-	while (character != end || line_index == 0)
+	while (line_index < node_ids.size())
 	{
 		std::size_t line_end_character = line_start_character;
 		const char* line_end = character;
