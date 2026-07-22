@@ -95,6 +95,8 @@ accesskit_role ToAccessKitRole(const String& role)
 		return ACCESSKIT_ROLE_RADIO_GROUP;
 	if (role == "slider")
 		return ACCESSKIT_ROLE_SLIDER;
+	if (role == "progress-indicator")
+		return ACCESSKIT_ROLE_PROGRESS_INDICATOR;
 	if (role == "text-input")
 		return ACCESSKIT_ROLE_TEXT_INPUT;
 	if (role == "text-run")
@@ -124,6 +126,8 @@ AccessibilityBridge::AccessibilityBridge(AccessibilityWakeCallback new_wake_call
 	Factory::RegisterElementInstancer("body", &document_instancer);
 	Factory::RegisterElementInstancer("input", &input_instancer);
 	Factory::RegisterElementInstancer("select", &select_instancer);
+	Factory::RegisterElementInstancer("progress", &progress_instancer);
+	Factory::RegisterElementInstancer("progressbar", &progress_instancer);
 	RegisterPlugin(this);
 	InitialiseAccessKit();
 }
@@ -913,6 +917,16 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 		else if (node.role == "text-input")
 			node.placeholder = element.GetAttribute<String>("placeholder", "");
 	}
+	else if (node.role == "progress-indicator")
+	{
+		if (auto* progress = rmlui_dynamic_cast<ElementProgress*>(&element))
+		{
+			node.has_numeric_value = true;
+			node.numeric_value = progress->GetValue();
+			node.min_numeric_value = 0;
+			node.max_numeric_value = progress->GetMax();
+		}
+	}
 	else if (node.role == "combo-box")
 	{
 		if (auto* select = rmlui_dynamic_cast<ElementFormControlSelect*>(&element))
@@ -1085,6 +1099,8 @@ String AccessibilityBridge::GetAccessibilityRole(const Element& element) const
 		return "slider";
 	if (tag == "input" && element.GetAttribute<String>("type", "text") == "text")
 		return "text-input";
+	if (tag == "progress" || tag == "progressbar")
+		return "progress-indicator";
 	if (tag == "select")
 		return "combo-box";
 	if (tag == "selectbox")
@@ -1242,6 +1258,9 @@ void AccessibilityBridge::LogUpdate(const std::vector<NodeSnapshot>& changed_nod
 			state = CreateString(" value=%g range=[%g, %g] step=%g orientation=%s disabled=%s", node.numeric_value,
 				node.min_numeric_value, node.max_numeric_value, node.numeric_value_step,
 				node.is_vertical ? "vertical" : "horizontal", node.is_disabled ? "true" : "false");
+		else if (node.role == "progress-indicator")
+			state = CreateString(" value=%g range=[%g, %g] read-only=true", node.numeric_value,
+				node.min_numeric_value, node.max_numeric_value);
 		else if (node.role == "text-input")
 			state = CreateString(" placeholder=\"%s\" disabled=%s selection=[%zu, %zu]", node.placeholder.c_str(),
 				node.is_disabled ? "true" : "false", node.text_selection_anchor_offset, node.text_selection_focus_offset);
@@ -1363,6 +1382,13 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 		accesskit_node_set_numeric_value_step(node, snapshot_node.numeric_value_step);
 		accesskit_node_set_orientation(node,
 			snapshot_node.is_vertical ? ACCESSKIT_ORIENTATION_VERTICAL : ACCESSKIT_ORIENTATION_HORIZONTAL);
+	}
+	if (snapshot_node.role == "progress-indicator" && snapshot_node.has_numeric_value)
+	{
+		accesskit_node_set_numeric_value(node, snapshot_node.numeric_value);
+		accesskit_node_set_min_numeric_value(node, snapshot_node.min_numeric_value);
+		accesskit_node_set_max_numeric_value(node, snapshot_node.max_numeric_value);
+		accesskit_node_set_read_only(node);
 	}
 	if (snapshot_node.role == "combo-box")
 	{

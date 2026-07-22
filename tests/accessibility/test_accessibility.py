@@ -172,6 +172,9 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
     master_volume = find_node(
         lege_application, Atspi.Role.SLIDER, "Master volume"
     )
+    loading_progress = find_node(
+        lege_application, Atspi.Role.PROGRESS_BAR, "Loading progress"
+    )
     audio_output = find_node(lege_application, Atspi.Role.PANEL, "Audio output")
     stereo = find_node(lege_application, Atspi.Role.RADIO_BUTTON, "Stereo")
     headphones = find_node(
@@ -196,6 +199,14 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
     assert Atspi.Value.get_maximum_value(master_volume) == pytest.approx(100)
     assert Atspi.Value.get_minimum_increment(master_volume) == pytest.approx(10)
     assert master_volume.get_state_set().contains(Atspi.StateType.HORIZONTAL)
+    assert loading_progress.is_value()
+    assert loading_progress.get_description() == "Current level loading completion"
+    assert Atspi.Value.get_current_value(loading_progress) == pytest.approx(25)
+    assert Atspi.Value.get_minimum_value(loading_progress) == pytest.approx(0)
+    assert Atspi.Value.get_maximum_value(loading_progress) == pytest.approx(100)
+    # AccessKit treats progress indicators as read-only by definition, although
+    # its current AT-SPI adapter does not map that default to STATE_READ_ONLY.
+    assert Atspi.Action.get_n_actions(loading_progress) == 0
     assert stereo.get_parent() == audio_output
     assert headphones.get_parent() == audio_output
     assert surround.get_parent() == audio_output
@@ -215,6 +226,7 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
         "Announce status",
         "Direct announcement",
         "Change labels",
+        "Advance loading",
         "Change content",
     ):
         button = find_node(lege_application, Atspi.Role.PUSH_BUTTON, name)
@@ -227,6 +239,7 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
         text_field,
         difficulty,
         master_volume,
+        loading_progress,
         audio_output,
         stereo,
         headphones,
@@ -235,6 +248,25 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
         bounds = Atspi.Component.get_extents(node, Atspi.CoordType.SCREEN)
         assert bounds.width > 0
         assert bounds.height > 0
+
+
+def test_progress_indicator_updates_incrementally(
+    lege_application: Atspi.Accessible,
+) -> None:
+    loading_progress = find_node(
+        lege_application, Atspi.Role.PROGRESS_BAR, "Loading progress"
+    )
+    advance = find_node(
+        lege_application, Atspi.Role.PUSH_BUTTON, "Advance loading"
+    )
+
+    assert Atspi.Value.get_current_value(loading_progress) == pytest.approx(25)
+    for expected_value in (50, 75, 100, 0):
+        assert Atspi.Action.do_action(advance, 0)
+        wait_for(
+            lambda: Atspi.Value.get_current_value(loading_progress)
+            == pytest.approx(expected_value)
+        )
 
 
 def test_select_exposes_and_updates_its_options(

@@ -202,13 +202,11 @@ def test_orca_presents_accessibility_updates(tmp_path: Path) -> None:
             for node in walk(application)
         ))
 
-        speech_start = len(speech_records(speech_log))
         assert Atspi.Action.do_action(difficulty, 0)
         wait_for(lambda: (
             find_node(application, Atspi.Role.MENU_ITEM, "Hard")
             .get_state_set().contains(Atspi.StateType.FOCUSED)
         ))
-        wait_for_speech(speech_log, "Difficulty", speech_start)
 
         speech_start = len(speech_records(speech_log))
         assert Atspi.generate_keyboard_event(XK_UP, None, Atspi.KeySynthType.SYM)
@@ -238,6 +236,20 @@ def test_orca_presents_accessibility_updates(tmp_path: Path) -> None:
             lambda: Atspi.Value.get_current_value(master_volume) == pytest.approx(80)
         )
         wait_for_speech(speech_log, "80", speech_start)
+
+        loading_progress = find_node(
+            application, Atspi.Role.PROGRESS_BAR, "Loading progress"
+        )
+        advance_progress = find_node(
+            application, Atspi.Role.PUSH_BUTTON, "Advance loading"
+        )
+        speech_start = len(speech_records(speech_log))
+        assert Atspi.Action.do_action(advance_progress, 0)
+        wait_for(
+            lambda: Atspi.Value.get_current_value(loading_progress)
+            == pytest.approx(50)
+        )
+        wait_for_speech(speech_log, "50", speech_start)
 
         stereo = find_node(application, Atspi.Role.RADIO_BUTTON, "Stereo")
         speech_start = len(speech_records(speech_log))

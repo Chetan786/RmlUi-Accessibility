@@ -3,6 +3,7 @@
 #include "AccessibleElement.h"
 #include "AccessibleElementFormControlInput.h"
 #include "AccessibleElementFormControlSelect.h"
+#include "AccessibleElementProgress.h"
 
 #if defined(__clang__) || defined(__GNUC__)
 	#pragma GCC diagnostic push
@@ -231,6 +232,7 @@ private:
 	ElementInstancerGeneric<AccessibleElementDocument> document_instancer;
 	ElementInstancerGeneric<AccessibleElementFormControlInput> input_instancer;
 	ElementInstancerGeneric<AccessibleElementFormControlSelect> select_instancer;
+	ElementInstancerGeneric<AccessibleElementProgress> progress_instancer;
 	ObserverPtr<Element> document;
 	ElementAccessibilityState* dirty_head = nullptr;
 	std::vector<ElementAccessibilityState*> bound_elements;

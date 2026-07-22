@@ -239,6 +239,29 @@ constexpr auto hello_world_document = R"RML(
             background-color: #2563eb;
         }
 
+        .progress-row {
+            display: flex;
+            align-items: center;
+            margin-top: 16px;
+            font-size: 22px;
+        }
+
+        .progress-label {
+            margin-right: 12px;
+        }
+
+        progress.loading-progress {
+            width: 320px;
+            height: 24px;
+            border: 2px #60a5fa;
+            border-radius: 6px;
+            background-color: #1f2937;
+        }
+
+        progress.loading-progress fill {
+            background-color: #2563eb;
+        }
+
         .radio-group {
             display: flex;
             align-items: center;
@@ -332,6 +355,12 @@ constexpr auto hello_world_document = R"RML(
                data-a11y-describedby="master-volume-description" />
         <span id="master-volume-description" class="field-description">Controls overall game volume</span>
     </div>
+    <div class="progress-row">
+        <label class="progress-label" for="loading-progress">Loading progress</label>
+        <progress id="loading-progress" class="loading-progress" value="25" max="100"
+                  data-a11y-describedby="loading-progress-description" />
+        <span id="loading-progress-description" class="field-description">Current level loading completion</span>
+    </div>
     <div class="radio-group" data-a11y-role="radio-group" data-a11y-labelledby="audio-output-label">
         <span id="audio-output-label" class="radio-group-title">Audio output</span>
         <label class="radio-option"><input id="audio-output-stereo" type="radio" class="radio"
@@ -352,6 +381,7 @@ constexpr auto hello_world_document = R"RML(
         <button id="status-button">Announce status</button>
         <button id="direct-announcement-button">Direct announcement</button>
         <button id="relation-button">Change labels</button>
+        <button id="progress-button">Advance loading</button>
         <button id="prototype-button">Change content</button>
     </div>
 </body>
@@ -611,6 +641,23 @@ void Application::ProcessEvent(Rml::Event& event) {
         return;
     }
 
+    if (event.GetTargetElement()->GetId() == "progress-button") {
+        auto* progress = document != nullptr
+            ? rmlui_dynamic_cast<Rml::ElementProgress*>(document->GetElementById("loading-progress"))
+            : nullptr;
+        if (progress == nullptr) {
+            SDL_Log("Could not find the accessibility prototype progress indicator");
+            return;
+        }
+
+        const float next_value = progress->GetValue() >= progress->GetMax()
+            ? 0.0f
+            : Rml::Math::Min(progress->GetValue() + 25.0f, progress->GetMax());
+        progress->SetValue(next_value);
+        SDL_Log("Accessibility prototype loading progress updated to %g", double(next_value));
+        return;
+    }
+
     if (event.GetTargetElement()->GetId() != "prototype-button") {
         return;
     }
@@ -758,6 +805,7 @@ bool Application::LoadPrototypeDocument() {
              "status-button",
              "direct-announcement-button",
              "relation-button",
+             "progress-button",
              "prototype-button",
          }) {
         Rml::Element* button = document->GetElementById(button_id);

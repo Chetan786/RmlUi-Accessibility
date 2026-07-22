@@ -144,6 +144,7 @@ target_sources(lege
         src/accessibility/AccessibleElement.cpp
         src/accessibility/AccessibleElementFormControlInput.cpp
         src/accessibility/AccessibleElementFormControlSelect.cpp
+        src/accessibility/AccessibleElementProgress.cpp
         src/accessibility/ElementAccessibilityState.cpp
         src/application.cpp
         src/main.cpp
