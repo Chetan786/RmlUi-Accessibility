@@ -77,6 +77,41 @@ Element* GetRadioGroupScope(ElementFormControlInput& input)
 	return ancestor ? ancestor : input.GetOwnerDocument();
 }
 
+template <typename TextControl>
+bool ReplaceSelectedText(TextControl& control, StringView replacement)
+{
+	if (control.IsDisabled() || !control.Focus(true))
+		return false;
+
+	int selection_start = 0;
+	int selection_end = 0;
+	control.GetSelection(&selection_start, &selection_end, nullptr);
+	if (selection_start > selection_end)
+		std::swap(selection_start, selection_end);
+
+	const String value = control.GetValue();
+	const int start_byte = StringUtilities::ConvertCharacterOffsetToByteOffset(value, selection_start);
+	const int end_byte = StringUtilities::ConvertCharacterOffsetToByteOffset(value, selection_end);
+	String updated_value = value;
+	updated_value.replace(static_cast<size_t>(start_byte), static_cast<size_t>(end_byte - start_byte), replacement.begin(), replacement.size());
+	control.SetValue(updated_value);
+	const int caret_position = selection_start + static_cast<int>(StringUtilities::LengthUTF8(replacement));
+	control.SetSelectionRange(caret_position, caret_position);
+	return true;
+}
+
+template <typename TextControl>
+bool SetTextSelection(TextControl& control, std::size_t anchor, std::size_t focus)
+{
+	if (control.IsDisabled() || !control.Focus(true))
+		return false;
+
+	const std::size_t start = std::min(anchor, focus);
+	const std::size_t end = std::max(anchor, focus);
+	control.SetSelectionRange(static_cast<int>(start), static_cast<int>(end));
+	return true;
+}
+
 accesskit_role ToAccessKitRole(const String& role)
 {
 	if (role == "document")
@@ -99,6 +134,8 @@ accesskit_role ToAccessKitRole(const String& role)
 		return ACCESSKIT_ROLE_PROGRESS_INDICATOR;
 	if (role == "text-input")
 		return ACCESSKIT_ROLE_TEXT_INPUT;
+	if (role == "multiline-text-input")
+		return ACCESSKIT_ROLE_MULTILINE_TEXT_INPUT;
 	if (role == "text-run")
 		return ACCESSKIT_ROLE_TEXT_RUN;
 	if (role == "status")
@@ -126,6 +163,7 @@ AccessibilityBridge::AccessibilityBridge(AccessibilityWakeCallback new_wake_call
 	Factory::RegisterElementInstancer("body", &document_instancer);
 	Factory::RegisterElementInstancer("input", &input_instancer);
 	Factory::RegisterElementInstancer("select", &select_instancer);
+	Factory::RegisterElementInstancer("textarea", &text_area_instancer);
 	Factory::RegisterElementInstancer("progress", &progress_instancer);
 	Factory::RegisterElementInstancer("progressbar", &progress_instancer);
 	RegisterPlugin(this);
@@ -288,6 +326,18 @@ bool AccessibilityBridge::ProcessPendingActions()
 					handled_action = true;
 				}
 			}
+			break;
+		case PendingActionType::ReplaceSelectedText:
+			if (auto* input = rmlui_dynamic_cast<ElementFormControlInput*>(target))
+				handled_action = ReplaceSelectedText(*input, action.text);
+			else if (auto* text_area = rmlui_dynamic_cast<ElementFormControlTextArea*>(target))
+				handled_action = ReplaceSelectedText(*text_area, action.text);
+			break;
+		case PendingActionType::SetTextSelection:
+			if (auto* input = rmlui_dynamic_cast<ElementFormControlInput*>(target))
+				handled_action = SetTextSelection(*input, action.selection_anchor, action.selection_focus);
+			else if (auto* text_area = rmlui_dynamic_cast<ElementFormControlTextArea*>(target))
+				handled_action = SetTextSelection(*text_area, action.selection_anchor, action.selection_focus);
 			break;
 		}
 	}
@@ -830,7 +880,7 @@ bool AccessibilityBridge::UpdateElementSnapshots(Element& element, std::vector<N
 		return false;
 
 	NodeSnapshot node = BuildNodeSnapshot(element);
-	const bool has_text_run = node.role == "text-input";
+	const bool has_text_run = node.role == "text-input" || node.role == "multiline-text-input";
 	const ElementAccessibilityState* state = GetElementAccessibilityState(&element);
 	const AccessibilityNodeId text_run_node_id = state ? state->text_run_node_id : 0;
 
@@ -839,6 +889,8 @@ bool AccessibilityBridge::UpdateElementSnapshots(Element& element, std::vector<N
 	{
 		if (auto* input = rmlui_dynamic_cast<ElementFormControlInput*>(&element))
 			changed |= UpdateNodeSnapshot(BuildTextRunSnapshot(*input, text_run_node_id), changed_nodes);
+		else if (auto* text_area = rmlui_dynamic_cast<ElementFormControlTextArea*>(&element))
+			changed |= UpdateNodeSnapshot(BuildTextRunSnapshot(*text_area, text_run_node_id), changed_nodes);
 	}
 	else if (text_run_node_id != 0)
 	{
@@ -879,7 +931,8 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 	if (node.role == "heading" && tag_name.size() == 2 && tag_name[0] == 'h' && tag_name[1] >= '1' &&
 		tag_name[1] <= '6')
 		node.level = std::size_t(tag_name[1] - '0');
-	if (node.role == "checkbox" || node.role == "radio-button" || node.role == "text-input" || node.role == "slider")
+	if (node.role == "checkbox" || node.role == "radio-button" || node.role == "text-input" ||
+		node.role == "slider")
 	{
 		if (auto* input = rmlui_dynamic_cast<ElementFormControlInput*>(&element))
 		{
@@ -916,6 +969,26 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 			node.is_checked = element.HasAttribute("checked");
 		else if (node.role == "text-input")
 			node.placeholder = element.GetAttribute<String>("placeholder", "");
+	}
+	else if (node.role == "multiline-text-input")
+	{
+		if (auto* text_area = rmlui_dynamic_cast<ElementFormControlTextArea*>(&element))
+		{
+			node.is_disabled = text_area->IsDisabled();
+			if (state && state->text_run_node_id == 0)
+				state->text_run_node_id = next_node_id++;
+
+			int selection_start = 0;
+			int selection_end = 0;
+			text_area->GetSelection(&selection_start, &selection_end, nullptr);
+			const std::size_t character_count = StringUtilities::LengthUTF8(text_area->GetValue());
+			node.has_text_selection = state && state->text_run_node_id != 0;
+			node.text_selection_anchor_node_id = state ? state->text_run_node_id : 0;
+			node.text_selection_focus_node_id = state ? state->text_run_node_id : 0;
+			node.text_selection_anchor_offset = std::min(std::size_t(std::max(selection_start, 0)), character_count);
+			node.text_selection_focus_offset = std::min(std::size_t(std::max(selection_end, 0)), character_count);
+			node.placeholder = text_area->GetAttribute<String>("placeholder", "");
+		}
 	}
 	else if (node.role == "progress-indicator")
 	{
@@ -967,7 +1040,7 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 				++node.size_of_set;
 		}
 	}
-	if (node.role == "text-input" && state && state->text_run_node_id != 0)
+	if ((node.role == "text-input" || node.role == "multiline-text-input") && state && state->text_run_node_id != 0)
 		node.children.push_back(state->text_run_node_id);
 	return node;
 }
@@ -1008,6 +1081,25 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildTextRunSnapshot(
 	node.id = node_id;
 	node.role = "text-run";
 	node.value = input.GetValue();
+
+	const char* character = node.value.data();
+	const char* const end = character + node.value.size();
+	while (character != end)
+	{
+		const char* const next = StringUtilities::SeekForwardUTF8(character + 1, end);
+		node.character_lengths.push_back(static_cast<std::uint8_t>(next - character));
+		character = next;
+	}
+	return node;
+}
+
+AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildTextRunSnapshot(
+	ElementFormControlTextArea& text_area, AccessibilityNodeId node_id) const
+{
+	NodeSnapshot node;
+	node.id = node_id;
+	node.role = "text-run";
+	node.value = text_area.GetValue();
 
 	const char* character = node.value.data();
 	const char* const end = character + node.value.size();
@@ -1099,6 +1191,8 @@ String AccessibilityBridge::GetAccessibilityRole(const Element& element) const
 		return "slider";
 	if (tag == "input" && element.GetAttribute<String>("type", "text") == "text")
 		return "text-input";
+	if (tag == "textarea")
+		return "multiline-text-input";
 	if (tag == "progress" || tag == "progressbar")
 		return "progress-indicator";
 	if (tag == "select")
@@ -1261,7 +1355,7 @@ void AccessibilityBridge::LogUpdate(const std::vector<NodeSnapshot>& changed_nod
 		else if (node.role == "progress-indicator")
 			state = CreateString(" value=%g range=[%g, %g] read-only=true", node.numeric_value,
 				node.min_numeric_value, node.max_numeric_value);
-		else if (node.role == "text-input")
+		else if (node.role == "text-input" || node.role == "multiline-text-input")
 			state = CreateString(" placeholder=\"%s\" disabled=%s selection=[%zu, %zu]", node.placeholder.c_str(),
 				node.is_disabled ? "true" : "false", node.text_selection_anchor_offset, node.text_selection_focus_offset);
 		else if (node.role == "text-run")
@@ -1402,7 +1496,7 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 	}
 	if (snapshot_node.role == "menu-list-option")
 		accesskit_node_set_selected(node, snapshot_node.is_selected);
-	if (snapshot_node.role == "text-input")
+	if (snapshot_node.role == "text-input" || snapshot_node.role == "multiline-text-input")
 	{
 		if (!snapshot_node.placeholder.empty())
 			accesskit_node_set_placeholder(node, snapshot_node.placeholder.c_str());
@@ -1439,8 +1533,13 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_FOCUS);
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_CLICK);
 	}
-	else if (snapshot_node.role == "text-input" && !snapshot_node.is_disabled)
+	else if ((snapshot_node.role == "text-input" || snapshot_node.role == "multiline-text-input") &&
+		!snapshot_node.is_disabled)
+	{
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_FOCUS);
+		accesskit_node_add_action(node, ACCESSKIT_ACTION_REPLACE_SELECTED_TEXT);
+		accesskit_node_add_action(node, ACCESSKIT_ACTION_SET_TEXT_SELECTION);
+	}
 	else if (snapshot_node.role == "slider" && !snapshot_node.is_disabled)
 	{
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_FOCUS);
@@ -1576,6 +1675,19 @@ void AccessibilityBridge::HandleAccessKitAction(accesskit_action_request* reques
 	{
 		pending_action.type = PendingActionType::SetValue;
 		pending_action.numeric_value = request->data.value.numeric_value;
+	}
+	else if (request->action == ACCESSKIT_ACTION_REPLACE_SELECTED_TEXT && request->data.has_value &&
+		request->data.value.tag == ACCESSKIT_ACTION_DATA_VALUE && request->data.value.value != nullptr)
+	{
+		pending_action.type = PendingActionType::ReplaceSelectedText;
+		pending_action.text = request->data.value.value;
+	}
+	else if (request->action == ACCESSKIT_ACTION_SET_TEXT_SELECTION && request->data.has_value &&
+		request->data.value.tag == ACCESSKIT_ACTION_DATA_SET_TEXT_SELECTION)
+	{
+		pending_action.type = PendingActionType::SetTextSelection;
+		pending_action.selection_anchor = request->data.value.set_text_selection.anchor.character_index;
+		pending_action.selection_focus = request->data.value.set_text_selection.focus.character_index;
 	}
 	else
 	{

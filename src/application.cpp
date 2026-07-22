@@ -114,6 +114,34 @@ constexpr auto hello_world_document = R"RML(
             background-color: #374151;
         }
 
+        .text-area-row {
+            display: flex;
+            align-items: flex-start;
+            margin-top: 20px;
+            font-size: 22px;
+        }
+
+        .text-area-label {
+            margin-top: 12px;
+            margin-right: 12px;
+        }
+
+        textarea.text-area {
+            width: 320px;
+            height: 96px;
+            padding: 12px 16px;
+            border: 2px #60a5fa;
+            border-radius: 6px;
+            background-color: #1f2937;
+            color: #f9fafb;
+            font-size: 22px;
+        }
+
+        textarea.text-area:focus {
+            border-color: #fbbf24;
+            background-color: #374151;
+        }
+
         .select-row {
             display: flex;
             align-items: center;
@@ -339,6 +367,12 @@ constexpr auto hello_world_document = R"RML(
         <input id="player-name" type="text" class="text-field" data-a11y-describedby="player-name-description"
                placeholder="Enter player name" />
         <span id="player-name-description" class="field-description">Used in multiplayer</span>
+    </div>
+    <div class="text-area-row">
+        <label id="notes-label" class="text-area-label" for="notes">Notes</label>
+        <textarea id="notes" class="text-area" rows="3" cols="24"
+                  data-a11y-describedby="notes-description" placeholder="Enter notes" />
+        <span id="notes-description" class="field-description">Optional gameplay notes</span>
     </div>
     <div class="select-row">
         <label class="select-label" for="difficulty">Difficulty</label>

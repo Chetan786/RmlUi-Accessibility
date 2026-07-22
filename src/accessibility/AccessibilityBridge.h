@@ -3,6 +3,7 @@
 #include "AccessibleElement.h"
 #include "AccessibleElementFormControlInput.h"
 #include "AccessibleElementFormControlSelect.h"
+#include "AccessibleElementFormControlTextArea.h"
 #include "AccessibleElementProgress.h"
 
 #if defined(__clang__) || defined(__GNUC__)
@@ -148,12 +149,25 @@ private:
 		std::vector<AccessibilityNodeId> children;
 	};
 
-	enum class PendingActionType { Focus, Click, Expand, Collapse, Decrement, Increment, SetValue };
+	enum class PendingActionType {
+		Focus,
+		Click,
+		Expand,
+		Collapse,
+		Decrement,
+		Increment,
+		SetValue,
+		ReplaceSelectedText,
+		SetTextSelection,
+	};
 
 	struct PendingAction {
 		AccessibilityNodeId target = 0;
 		PendingActionType type = PendingActionType::Focus;
 		double numeric_value = 0;
+		String text;
+		std::size_t selection_anchor = 0;
+		std::size_t selection_focus = 0;
 	};
 
 	struct TrackedTextElement {
@@ -202,6 +216,7 @@ private:
 	NodeSnapshot BuildNodeSnapshot(Element& element);
 	void AddRadioGroupMetadata(ElementFormControlInput& input, NodeSnapshot& node) const;
 	NodeSnapshot BuildTextRunSnapshot(ElementFormControlInput& input, AccessibilityNodeId node_id) const;
+	NodeSnapshot BuildTextRunSnapshot(ElementFormControlTextArea& text_area, AccessibilityNodeId node_id) const;
 	void AppendSnapshotChildren(Element& element, std::vector<AccessibilityNodeId>& children) const;
 	bool UpdateNodeSnapshot(NodeSnapshot node, std::vector<NodeSnapshot>& changed_nodes);
 	bool RemoveNodeSnapshot(AccessibilityNodeId node_id);
@@ -232,6 +247,7 @@ private:
 	ElementInstancerGeneric<AccessibleElementDocument> document_instancer;
 	ElementInstancerGeneric<AccessibleElementFormControlInput> input_instancer;
 	ElementInstancerGeneric<AccessibleElementFormControlSelect> select_instancer;
+	ElementInstancerGeneric<AccessibleElementFormControlTextArea> text_area_instancer;
 	ElementInstancerGeneric<AccessibleElementProgress> progress_instancer;
 	ObserverPtr<Element> document;
 	ElementAccessibilityState* dirty_head = nullptr;

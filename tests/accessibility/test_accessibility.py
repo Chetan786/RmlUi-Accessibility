@@ -24,6 +24,7 @@ XK_LEFT = 0xFF51
 XK_UP = 0xFF52
 XK_RIGHT = 0xFF53
 XK_DOWN = 0xFF54
+XK_RETURN = 0xFF0D
 
 
 def find_application(pid: int, timeout: float = 15) -> Atspi.Accessible:
@@ -168,6 +169,7 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
         lege_application, Atspi.Role.CHECK_BOX, "Enable spatial audio"
     )
     text_field = find_node(lege_application, Atspi.Role.ENTRY, "Player name")
+    notes = find_node(lege_application, Atspi.Role.ENTRY, "Notes")
     difficulty = find_node(lege_application, Atspi.Role.COMBO_BOX, "Difficulty")
     master_volume = find_node(
         lege_application, Atspi.Role.SLIDER, "Master volume"
@@ -190,6 +192,10 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
     assert text_field.get_description() == "Used in multiplayer"
     assert Atspi.Text.get_text(text_field, 0, -1) == ""
     assert Atspi.Text.get_caret_offset(text_field) == 0
+    assert notes.is_text()
+    assert notes.get_description() == "Optional gameplay notes"
+    assert notes.get_state_set().contains(Atspi.StateType.MULTI_LINE)
+    assert Atspi.Text.get_text(notes, 0, -1) == ""
     assert Atspi.Action.get_n_actions(difficulty) == 1
     assert difficulty.get_description() == "Changes enemy strength"
     assert master_volume.is_value()
@@ -237,6 +243,7 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
         heading,
         checkbox,
         text_field,
+        notes,
         difficulty,
         master_volume,
         loading_progress,
@@ -267,6 +274,28 @@ def test_progress_indicator_updates_incrementally(
             lambda: Atspi.Value.get_current_value(loading_progress)
             == pytest.approx(expected_value)
         )
+
+
+def test_text_area_exposes_multiline_text_and_selection(
+    lege_application: Atspi.Accessible,
+) -> None:
+    notes = find_node(lege_application, Atspi.Role.ENTRY, "Notes")
+
+    assert Atspi.Component.grab_focus(notes)
+    wait_for(lambda: notes.get_state_set().contains(Atspi.StateType.FOCUSED))
+    assert Atspi.generate_keyboard_event(0, "Line one", Atspi.KeySynthType.STRING)
+    wait_for(lambda: Atspi.Text.get_text(notes, 0, -1) == "Line one")
+    assert Atspi.generate_keyboard_event(XK_RETURN, None, Atspi.KeySynthType.SYM)
+    assert Atspi.generate_keyboard_event(0, "Line two", Atspi.KeySynthType.STRING)
+    wait_for(lambda: Atspi.Text.get_text(notes, 0, -1) == "Line one\nLine two")
+
+    assert Atspi.Text.set_selection(notes, 0, 0, 4)
+    wait_for(lambda: (
+        Atspi.Text.get_selection(notes, 0).start_offset == 0
+        and Atspi.Text.get_selection(notes, 0).end_offset == 4
+    ))
+    assert Atspi.Text.set_caret_offset(notes, 8)
+    wait_for(lambda: Atspi.Text.get_caret_offset(notes) == 8)
 
 
 def test_select_exposes_and_updates_its_options(
