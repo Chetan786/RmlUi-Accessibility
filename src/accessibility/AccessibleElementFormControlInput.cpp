@@ -15,6 +15,28 @@ AccessibleElementFormControlInput::AccessibleElementFormControlInput(const Strin
 
 AccessibleElementFormControlInput::~AccessibleElementFormControlInput() = default;
 
+void AccessibleElementFormControlInput::OnUpdate()
+{
+	ElementFormControlInput::OnUpdate();
+
+	if (GetAttribute<String>("type", "text") != "text")
+	{
+		selection_initialised = false;
+		return;
+	}
+
+	int selection_start = 0;
+	int selection_end = 0;
+	GetSelection(&selection_start, &selection_end, nullptr);
+	if (!selection_initialised || observed_selection_start != selection_start || observed_selection_end != selection_end)
+	{
+		observed_selection_start = selection_start;
+		observed_selection_end = selection_end;
+		selection_initialised = true;
+		accessibility_state.MarkDirty(AccessibilityDirtyFlag::Semantics);
+	}
+}
+
 void AccessibleElementFormControlInput::OnResize()
 {
 	ElementFormControlInput::OnResize();

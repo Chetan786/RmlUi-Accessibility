@@ -58,6 +58,12 @@ private:
 		bool has_bounds = false;
 		bool is_checked = false;
 		bool is_disabled = false;
+		bool has_text_selection = false;
+		AccessibilityNodeId text_selection_anchor_node_id = 0;
+		AccessibilityNodeId text_selection_focus_node_id = 0;
+		std::size_t text_selection_anchor_offset = 0;
+		std::size_t text_selection_focus_offset = 0;
+		std::vector<std::uint8_t> character_lengths;
 		std::vector<AccessibilityNodeId> children;
 	};
 
@@ -88,7 +94,9 @@ private:
 	void CollectAccessibleSubtree(Element& element, std::vector<Element*>& affected_elements) const;
 	bool GetElementBounds(Element& element, Rectanglef& bounds) const;
 	bool CollectChangedGeometry(std::vector<NodeSnapshot>& changed_nodes);
-	NodeSnapshot BuildNodeSnapshot(Element& element) const;
+	bool UpdateElementSnapshots(Element& element, std::vector<NodeSnapshot>& changed_nodes);
+	NodeSnapshot BuildNodeSnapshot(Element& element);
+	NodeSnapshot BuildTextRunSnapshot(ElementFormControlInput& input, AccessibilityNodeId node_id) const;
 	void AppendSnapshotChildren(Element& element, std::vector<AccessibilityNodeId>& children) const;
 	bool UpdateNodeSnapshot(NodeSnapshot node, std::vector<NodeSnapshot>& changed_nodes);
 	void RemoveNodeSnapshot(AccessibilityNodeId node_id);

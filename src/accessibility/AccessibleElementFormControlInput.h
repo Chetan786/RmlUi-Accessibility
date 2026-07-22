@@ -26,6 +26,7 @@ public:
 	const ElementAccessibilityState& GetAccessibilityState() const { return accessibility_state; }
 
 protected:
+	void OnUpdate() override;
 	void OnResize() override;
 	void OnLayout() override;
 	void OnAttributeChange(const ElementAttributes& changed_attributes) override;
@@ -36,6 +37,9 @@ protected:
 
 private:
 	ElementAccessibilityState accessibility_state;
+	int observed_selection_start = 0;
+	int observed_selection_end = 0;
+	bool selection_initialised = false;
 };
 
 } // namespace Rml

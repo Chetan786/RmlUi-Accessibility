@@ -59,6 +59,7 @@ private:
 	Element& element;
 	AccessibilityBridge* bridge = nullptr;
 	AccessibilityNodeId node_id = 0;
+	AccessibilityNodeId text_run_node_id = 0;
 	AccessibilityDirtyFlag dirty_flags = AccessibilityDirtyFlag::None;
 	DirtyLink dirty_link;
 };

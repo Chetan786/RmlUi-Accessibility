@@ -10,6 +10,7 @@
 #include <RmlUi/Core/ElementUtilities.h>
 #include <RmlUi/Core/Factory.h>
 #include <RmlUi/Core/Log.h>
+#include <RmlUi/Core/StringUtilities.h>
 
 #if defined(__clang__) || defined(__GNUC__)
 	#pragma GCC diagnostic pop
@@ -46,6 +47,8 @@ accesskit_role ToAccessKitRole(const String& role)
 		return ACCESSKIT_ROLE_CHECK_BOX;
 	if (role == "text-input")
 		return ACCESSKIT_ROLE_TEXT_INPUT;
+	if (role == "text-run")
+		return ACCESSKIT_ROLE_TEXT_RUN;
 
 	return ACCESSKIT_ROLE_GENERIC_CONTAINER;
 }
@@ -145,7 +148,11 @@ void AccessibilityBridge::Update()
 
 		if (HasAnyAccessibilityDirtyFlag(dirty_flags, AccessibilityDirtyFlag::Semantics) &&
 			GetAccessibilityRole(state.element).empty())
+		{
 			inaccessible_node_ids.push_back(state.node_id);
+			if (state.text_run_node_id != 0)
+				inaccessible_node_ids.push_back(state.text_run_node_id);
+		}
 	}
 
 	CollectChangedTextElements(affected_elements);
@@ -164,7 +171,7 @@ void AccessibilityBridge::Update()
 
 		pending_node_update.clear();
 		for (Element* element : affected_elements)
-			tree_changed |= UpdateNodeSnapshot(BuildNodeSnapshot(*element), pending_node_update);
+			tree_changed |= UpdateElementSnapshots(*element, pending_node_update);
 		tree_changed |= CollectChangedGeometry(pending_node_update);
 
 		if (tree_changed)
@@ -231,8 +238,11 @@ void AccessibilityBridge::UnbindElement(ElementAccessibilityState& state)
 	RemoveDirtyElement(state);
 	std::erase(bound_elements, &state);
 	removed_node_ids.push_back(state.node_id);
+	if (state.text_run_node_id != 0)
+		removed_node_ids.push_back(state.text_run_node_id);
 	state.dirty_flags = AccessibilityDirtyFlag::None;
 	state.node_id = 0;
+	state.text_run_node_id = 0;
 	state.bridge = nullptr;
 }
 
@@ -363,10 +373,31 @@ bool AccessibilityBridge::CollectChangedGeometry(std::vector<NodeSnapshot>& chan
 	return geometry_changed;
 }
 
-AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element& element) const
+bool AccessibilityBridge::UpdateElementSnapshots(Element& element, std::vector<NodeSnapshot>& changed_nodes)
+{
+	NodeSnapshot node = BuildNodeSnapshot(element);
+	const bool has_text_run = node.role == "text-input";
+	const ElementAccessibilityState* state = GetElementAccessibilityState(&element);
+	const AccessibilityNodeId text_run_node_id = state ? state->text_run_node_id : 0;
+
+	bool changed = UpdateNodeSnapshot(std::move(node), changed_nodes);
+	if (has_text_run && text_run_node_id != 0)
+	{
+		if (auto* input = rmlui_dynamic_cast<ElementFormControlInput*>(&element))
+			changed |= UpdateNodeSnapshot(BuildTextRunSnapshot(*input, text_run_node_id), changed_nodes);
+	}
+	else if (text_run_node_id != 0)
+	{
+		RemoveNodeSnapshot(text_run_node_id);
+	}
+	return changed;
+}
+
+AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element& element)
 {
 	NodeSnapshot node;
-	if (const ElementAccessibilityState* state = GetElementAccessibilityState(&element))
+	ElementAccessibilityState* state = GetElementAccessibilityState(&element);
+	if (state)
 		node.id = state->GetNodeId();
 	node.role = GetAccessibilityRole(element);
 	node.name = GetAccessibleName(element);
@@ -381,7 +412,20 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 		{
 			node.is_disabled = input->IsDisabled();
 			if (node.role == "text-input")
-				node.value = input->GetValue();
+			{
+				if (state && state->text_run_node_id == 0)
+					state->text_run_node_id = next_node_id++;
+
+				int selection_start = 0;
+				int selection_end = 0;
+				input->GetSelection(&selection_start, &selection_end, nullptr);
+				const std::size_t character_count = StringUtilities::LengthUTF8(input->GetValue());
+				node.has_text_selection = state && state->text_run_node_id != 0;
+				node.text_selection_anchor_node_id = state ? state->text_run_node_id : 0;
+				node.text_selection_focus_node_id = state ? state->text_run_node_id : 0;
+				node.text_selection_anchor_offset = std::min(std::size_t(std::max(selection_start, 0)), character_count);
+				node.text_selection_focus_offset = std::min(std::size_t(std::max(selection_end, 0)), character_count);
+			}
 		}
 		if (node.role == "checkbox")
 			node.is_checked = element.HasAttribute("checked");
@@ -391,6 +435,27 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 	node.has_bounds = GetElementBounds(element, node.bounds);
 
 	AppendSnapshotChildren(element, node.children);
+	if (node.role == "text-input" && state && state->text_run_node_id != 0)
+		node.children.push_back(state->text_run_node_id);
+	return node;
+}
+
+AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildTextRunSnapshot(
+	ElementFormControlInput& input, AccessibilityNodeId node_id) const
+{
+	NodeSnapshot node;
+	node.id = node_id;
+	node.role = "text-run";
+	node.value = input.GetValue();
+
+	const char* character = node.value.data();
+	const char* const end = character + node.value.size();
+	while (character != end)
+	{
+		const char* const next = StringUtilities::SeekForwardUTF8(character + 1, end);
+		node.character_lengths.push_back(static_cast<std::uint8_t>(next - character));
+		character = next;
+	}
 	return node;
 }
 
@@ -423,7 +488,12 @@ bool AccessibilityBridge::UpdateNodeSnapshot(NodeSnapshot node, std::vector<Node
 		iterator->value == node.value && iterator->placeholder == node.placeholder && iterator->level == node.level &&
 		iterator->has_bounds == node.has_bounds &&
 		(!node.has_bounds || iterator->bounds == node.bounds) && iterator->is_checked == node.is_checked &&
-		iterator->is_disabled == node.is_disabled && iterator->children == node.children)
+		iterator->is_disabled == node.is_disabled && iterator->has_text_selection == node.has_text_selection &&
+		iterator->text_selection_anchor_node_id == node.text_selection_anchor_node_id &&
+		iterator->text_selection_focus_node_id == node.text_selection_focus_node_id &&
+		iterator->text_selection_anchor_offset == node.text_selection_anchor_offset &&
+		iterator->text_selection_focus_offset == node.text_selection_focus_offset &&
+		iterator->character_lengths == node.character_lengths && iterator->children == node.children)
 		return false;
 
 	if (iterator == node_snapshot.end())
@@ -537,8 +607,10 @@ void AccessibilityBridge::LogUpdate(const std::vector<NodeSnapshot>& changed_nod
 		const String state = node.role == "checkbox" ?
 			CreateString(" checked=%s disabled=%s", node.is_checked ? "true" : "false", node.is_disabled ? "true" : "false") :
 			node.role == "text-input" ?
-			CreateString(" value=\"%s\" placeholder=\"%s\" disabled=%s", node.value.c_str(), node.placeholder.c_str(),
-				node.is_disabled ? "true" : "false") :
+			CreateString(" placeholder=\"%s\" disabled=%s selection=[%zu, %zu]", node.placeholder.c_str(),
+				node.is_disabled ? "true" : "false", node.text_selection_anchor_offset, node.text_selection_focus_offset) :
+			node.role == "text-run" ?
+			CreateString(" value=\"%s\" characters=%zu", node.value.c_str(), node.character_lengths.size()) :
 			"";
 		Log::Message(Log::LT_INFO, "  node=%llu role=%s name=\"%s\"%s bounds=%s children=[%s]",
 			static_cast<unsigned long long>(node.id), node.role.c_str(), node.name.c_str(), state.c_str(), bounds.c_str(),
@@ -625,9 +697,24 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 		accesskit_node_set_toggled(node, snapshot_node.is_checked ? ACCESSKIT_TOGGLED_TRUE : ACCESSKIT_TOGGLED_FALSE);
 	if (snapshot_node.role == "text-input")
 	{
-		accesskit_node_set_value(node, snapshot_node.value.c_str());
 		if (!snapshot_node.placeholder.empty())
 			accesskit_node_set_placeholder(node, snapshot_node.placeholder.c_str());
+		if (snapshot_node.has_text_selection)
+		{
+			const accesskit_text_selection selection = {
+				{snapshot_node.text_selection_anchor_node_id, snapshot_node.text_selection_anchor_offset},
+				{snapshot_node.text_selection_focus_node_id, snapshot_node.text_selection_focus_offset},
+			};
+			accesskit_node_set_text_selection(node, selection);
+		}
+	}
+	if (snapshot_node.role == "text-run")
+	{
+		accesskit_node_set_value(node, snapshot_node.value.c_str());
+		static constexpr std::uint8_t empty_character_lengths = 0;
+		const std::uint8_t* character_lengths = snapshot_node.character_lengths.empty() ?
+			&empty_character_lengths : snapshot_node.character_lengths.data();
+		accesskit_node_set_character_lengths(node, snapshot_node.character_lengths.size(), character_lengths);
 	}
 	if (snapshot_node.is_disabled)
 		accesskit_node_set_disabled(node);
