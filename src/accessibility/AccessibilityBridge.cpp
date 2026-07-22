@@ -7,6 +7,7 @@
 
 #include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/Core.h>
+#include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/ElementText.h>
 #include <RmlUi/Core/ElementUtilities.h>
 #include <RmlUi/Core/Elements/ElementForm.h>
@@ -272,6 +273,7 @@ void AccessibilityBridge::AttachDocument(ElementDocument& new_document)
 	DetachDocument();
 
 	document = new_document.GetObserverPtr();
+	observed_document_title = new_document.GetTitle();
 	BindSubtree(new_document);
 	accessibility_relations_dirty = true;
 	radio_groups_dirty = true;
@@ -285,7 +287,10 @@ int AccessibilityBridge::GetEventClasses()
 void AccessibilityBridge::OnDocumentUnload(ElementDocument* unloaded_document)
 {
 	if (document == unloaded_document)
+	{
 		DetachDocument();
+		observed_document_title.clear();
+	}
 }
 
 void AccessibilityBridge::OnElementDestroy(Element* destroyed_element)
@@ -464,6 +469,14 @@ void AccessibilityBridge::Update()
 {
 	std::vector<Element*> affected_elements;
 	std::vector<AccessibilityNodeId> inaccessible_node_ids;
+
+	const ElementDocument* current_document = document ? rmlui_dynamic_cast<const ElementDocument*>(document.get()) : nullptr;
+	if (current_document && observed_document_title != current_document->GetTitle())
+	{
+		observed_document_title = current_document->GetTitle();
+		if (ElementAccessibilityState* state = GetElementAccessibilityState(document.get()))
+			QueueDirtyElement(*state, AccessibilityDirtyFlag::Semantics);
+	}
 
 	++relation_propagation_generation;
 	if (relation_propagation_generation == 0)
@@ -1431,6 +1444,12 @@ String AccessibilityBridge::GetAccessibleName(const Element& element) const
 		return related_name;
 
 	const String role = GetAccessibilityRole(element);
+	if (role == "document")
+	{
+		if (const ElementDocument* owner_document = element.GetOwnerDocument())
+			return owner_document->GetTitle();
+		return {};
+	}
 	if (role == "button" && element.GetTagName() == "input")
 		return element.GetAttribute<String>("value", "");
 	if (role != "heading" && role != "paragraph" && role != "button" && role != "status" && role != "alert" &&

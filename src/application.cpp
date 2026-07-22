@@ -10,6 +10,7 @@ namespace {
 constexpr auto hello_world_document = R"RML(
 <rml>
 <head>
+    <title>LEGE Accessibility Prototype</title>
     <style>
         body {
             display: flex;

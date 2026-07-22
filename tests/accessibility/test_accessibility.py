@@ -177,6 +177,7 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
         lege_application, Atspi.Role.FRAME, "LEGE"
     )
     document = find_node(lege_application, Atspi.Role.DOCUMENT_FRAME)
+    assert document.get_name() == "LEGE Accessibility Prototype"
     heading = find_node(lege_application, Atspi.Role.HEADING, "Hello world")
     checkbox = find_node(
         lege_application, Atspi.Role.CHECK_BOX, "Enable spatial audio"

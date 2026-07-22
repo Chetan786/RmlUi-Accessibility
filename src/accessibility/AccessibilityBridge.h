@@ -256,6 +256,7 @@ private:
 	ElementInstancerGeneric<AccessibleElementFormControlTextArea> text_area_instancer;
 	ElementInstancerGeneric<AccessibleElementProgress> progress_instancer;
 	ObserverPtr<Element> document;
+	String observed_document_title;
 	ElementAccessibilityState* dirty_head = nullptr;
 	std::vector<ElementAccessibilityState*> bound_elements;
 	std::deque<AccessibilityRelationSlot> relation_slots;
