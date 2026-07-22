@@ -46,6 +46,7 @@ public:
 	AccessibilityBridge* GetBridge() const { return bridge; }
 
 	void MarkDirty(AccessibilityDirtyFlag flags);
+	void InvalidateRadioGroupMembership();
 	void OnChildAdd(Element* child);
 	void OnChildRemove(Element* child);
 

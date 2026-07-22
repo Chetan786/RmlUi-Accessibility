@@ -9,6 +9,7 @@
 #include <RmlUi/Core/Core.h>
 #include <RmlUi/Core/ElementText.h>
 #include <RmlUi/Core/ElementUtilities.h>
+#include <RmlUi/Core/Elements/ElementForm.h>
 #include <RmlUi/Core/Factory.h>
 #include <RmlUi/Core/Log.h>
 #include <RmlUi/Core/StringUtilities.h>
@@ -68,6 +69,14 @@ Element* FindFirstLabelableDescendant(Element& element)
 	return nullptr;
 }
 
+Element* GetRadioGroupScope(ElementFormControlInput& input)
+{
+	Element* ancestor = input.GetParentNode();
+	while (ancestor && !rmlui_dynamic_cast<ElementForm*>(ancestor))
+		ancestor = ancestor->GetParentNode();
+	return ancestor ? ancestor : input.GetOwnerDocument();
+}
+
 accesskit_role ToAccessKitRole(const String& role)
 {
 	if (role == "document")
@@ -80,6 +89,10 @@ accesskit_role ToAccessKitRole(const String& role)
 		return ACCESSKIT_ROLE_BUTTON;
 	if (role == "checkbox")
 		return ACCESSKIT_ROLE_CHECK_BOX;
+	if (role == "radio-button")
+		return ACCESSKIT_ROLE_RADIO_BUTTON;
+	if (role == "radio-group")
+		return ACCESSKIT_ROLE_RADIO_GROUP;
 	if (role == "slider")
 		return ACCESSKIT_ROLE_SLIDER;
 	if (role == "text-input")
@@ -139,6 +152,7 @@ void AccessibilityBridge::AttachDocument(ElementDocument& new_document)
 	document = new_document.GetObserverPtr();
 	BindSubtree(new_document);
 	accessibility_relations_dirty = true;
+	radio_groups_dirty = true;
 }
 
 int AccessibilityBridge::GetEventClasses()
@@ -295,6 +309,15 @@ void AccessibilityBridge::Update()
 
 	if (accessibility_relations_dirty)
 		RebuildAccessibilityRelations();
+	if (radio_groups_dirty)
+	{
+		for (ElementAccessibilityState* state : bound_elements)
+		{
+			if (state && GetAccessibilityRole(state->element) == "radio-button")
+				QueueDirtyElement(*state, AccessibilityDirtyFlag::Semantics);
+		}
+		radio_groups_dirty = false;
+	}
 
 	CollectChangedTextElements(affected_elements);
 	while (dirty_head)
@@ -365,6 +388,7 @@ void AccessibilityBridge::Update()
 void AccessibilityBridge::BindSubtree(Element& element)
 {
 	accessibility_relations_dirty = true;
+	radio_groups_dirty = true;
 
 	if (auto* text_element = rmlui_dynamic_cast<ElementText*>(&element))
 		TrackTextElement(*text_element);
@@ -380,6 +404,7 @@ void AccessibilityBridge::BindSubtree(Element& element)
 void AccessibilityBridge::UnbindSubtree(Element& element)
 {
 	accessibility_relations_dirty = true;
+	radio_groups_dirty = true;
 	RemoveAccessibilityRelationSource(&element, true);
 
 	const int num_children = GetNumAccessibilityChildren(element);
@@ -401,6 +426,7 @@ void AccessibilityBridge::DetachDocument()
 		UnbindSubtree(*document.get());
 	document = nullptr;
 	accessibility_relations_dirty = false;
+	radio_groups_dirty = false;
 
 	const std::lock_guard lock(pending_action_mutex);
 	pending_actions.clear();
@@ -442,7 +468,10 @@ void AccessibilityBridge::UnbindElement(ElementAccessibilityState& state)
 void AccessibilityBridge::QueueDirtyElement(ElementAccessibilityState& state, AccessibilityDirtyFlag dirty_flags)
 {
 	if (HasAnyAccessibilityDirtyFlag(dirty_flags, AccessibilityDirtyFlag::Subtree))
+	{
 		accessibility_relations_dirty = true;
+		radio_groups_dirty = true;
+	}
 
 	state.dirty_flags |= dirty_flags;
 	if (state.dirty_link.previous_next)
@@ -846,9 +875,9 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 	if (node.role == "heading" && tag_name.size() == 2 && tag_name[0] == 'h' && tag_name[1] >= '1' &&
 		tag_name[1] <= '6')
 		node.level = std::size_t(tag_name[1] - '0');
-	if (node.role == "checkbox" || node.role == "text-input" || node.role == "slider")
+	if (node.role == "checkbox" || node.role == "radio-button" || node.role == "text-input" || node.role == "slider")
 	{
-		if (const auto* input = rmlui_dynamic_cast<const ElementFormControlInput*>(&element))
+		if (auto* input = rmlui_dynamic_cast<ElementFormControlInput*>(&element))
 		{
 			node.is_disabled = input->IsDisabled();
 			if (node.role == "text-input")
@@ -876,8 +905,10 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 				node.numeric_value_step = step == 0 ? 1 : std::abs(step);
 				node.is_vertical = input->GetAttribute<String>("orientation", "horizontal") == "vertical";
 			}
+			else if (node.role == "radio-button")
+				AddRadioGroupMetadata(*input, node);
 		}
-		if (node.role == "checkbox")
+		if (node.role == "checkbox" || node.role == "radio-button")
 			node.is_checked = element.HasAttribute("checked");
 		else if (node.role == "text-input")
 			node.placeholder = element.GetAttribute<String>("placeholder", "");
@@ -913,9 +944,47 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 	node.has_bounds = GetElementBounds(element, node.bounds);
 
 	AppendSnapshotChildren(element, node.children);
+	if (node.role == "radio-group")
+	{
+		for (AccessibilityNodeId child_id : node.children)
+		{
+			Element* child = FindElementByNodeId(element, child_id);
+			if (child && GetAccessibilityRole(*child) == "radio-button")
+				++node.size_of_set;
+		}
+	}
 	if (node.role == "text-input" && state && state->text_run_node_id != 0)
 		node.children.push_back(state->text_run_node_id);
 	return node;
+}
+
+void AccessibilityBridge::AddRadioGroupMetadata(ElementFormControlInput& input, NodeSnapshot& node) const
+{
+	Element* const scope = GetRadioGroupScope(input);
+	if (!scope)
+		return;
+
+	ElementList inputs;
+	ElementUtilities::GetElementsByTagName(inputs, scope, "input");
+	const String& group_name = input.GetName();
+	for (Element* element : inputs)
+	{
+		auto* candidate = rmlui_dynamic_cast<ElementFormControlInput*>(element);
+		if (!candidate || candidate->GetAttribute<String>("type", "text") != "radio" ||
+			candidate->GetName() != group_name || GetRadioGroupScope(*candidate) != scope ||
+			!IsElementIncludedInAccessibilityTree(*candidate))
+		{
+			continue;
+		}
+
+		const ElementAccessibilityState* state = GetElementAccessibilityState(candidate);
+		if (!state || state->GetNodeId() == 0)
+			continue;
+		if (candidate == &input)
+			node.position_in_set = node.radio_group.size();
+		node.radio_group.push_back(state->GetNodeId());
+	}
+	node.size_of_set = node.radio_group.size();
 }
 
 AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildTextRunSnapshot(
@@ -979,7 +1048,9 @@ bool AccessibilityBridge::UpdateNodeSnapshot(NodeSnapshot node, std::vector<Node
 		iterator->text_selection_focus_node_id == node.text_selection_focus_node_id &&
 		iterator->text_selection_anchor_offset == node.text_selection_anchor_offset &&
 		iterator->text_selection_focus_offset == node.text_selection_focus_offset &&
-		iterator->character_lengths == node.character_lengths && iterator->children == node.children)
+		iterator->position_in_set == node.position_in_set && iterator->size_of_set == node.size_of_set &&
+		iterator->character_lengths == node.character_lengths && iterator->radio_group == node.radio_group &&
+		iterator->children == node.children)
 		return false;
 
 	if (iterator == node_snapshot.end())
@@ -1008,6 +1079,8 @@ String AccessibilityBridge::GetAccessibilityRole(const Element& element) const
 		return "button";
 	if (tag == "input" && element.GetAttribute<String>("type", "text") == "checkbox")
 		return "checkbox";
+	if (tag == "input" && element.GetAttribute<String>("type", "text") == "radio")
+		return "radio-button";
 	if (tag == "input" && element.GetAttribute<String>("type", "text") == "range")
 		return "slider";
 	if (tag == "input" && element.GetAttribute<String>("type", "text") == "text")
@@ -1147,6 +1220,13 @@ void AccessibilityBridge::LogUpdate(const std::vector<NodeSnapshot>& changed_nod
 				child_ids += ", ";
 			child_ids += CreateString("%llu", static_cast<unsigned long long>(child_id));
 		}
+		String radio_group_ids;
+		for (AccessibilityNodeId member_id : node.radio_group)
+		{
+			if (!radio_group_ids.empty())
+				radio_group_ids += ", ";
+			radio_group_ids += CreateString("%llu", static_cast<unsigned long long>(member_id));
+		}
 
 		const String bounds = node.has_bounds ?
 			CreateString("[%.1f, %.1f, %.1f, %.1f]", node.bounds.Left(), node.bounds.Top(), node.bounds.Right(),
@@ -1155,6 +1235,9 @@ void AccessibilityBridge::LogUpdate(const std::vector<NodeSnapshot>& changed_nod
 		String state;
 		if (node.role == "checkbox")
 			state = CreateString(" checked=%s disabled=%s", node.is_checked ? "true" : "false", node.is_disabled ? "true" : "false");
+		else if (node.role == "radio-button")
+			state = CreateString(" checked=%s disabled=%s position=%zu/%zu group=[%s]", node.is_checked ? "true" : "false",
+				node.is_disabled ? "true" : "false", node.position_in_set + 1, node.size_of_set, radio_group_ids.c_str());
 		else if (node.role == "slider")
 			state = CreateString(" value=%g range=[%g, %g] step=%g orientation=%s disabled=%s", node.numeric_value,
 				node.min_numeric_value, node.max_numeric_value, node.numeric_value_step,
@@ -1261,8 +1344,17 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 			double(snapshot_node.bounds.Right()), double(snapshot_node.bounds.Bottom())};
 		accesskit_node_set_bounds(node, bounds);
 	}
-	if (snapshot_node.role == "checkbox")
+	if (snapshot_node.role == "checkbox" || snapshot_node.role == "radio-button")
 		accesskit_node_set_toggled(node, snapshot_node.is_checked ? ACCESSKIT_TOGGLED_TRUE : ACCESSKIT_TOGGLED_FALSE);
+	if (snapshot_node.role == "radio-button")
+	{
+		if (!snapshot_node.radio_group.empty())
+			accesskit_node_set_radio_group(node, snapshot_node.radio_group.size(), snapshot_node.radio_group.data());
+		if (snapshot_node.size_of_set != 0)
+			accesskit_node_set_position_in_set(node, snapshot_node.position_in_set);
+	}
+	if (snapshot_node.role == "radio-group" && snapshot_node.size_of_set != 0)
+		accesskit_node_set_size_of_set(node, snapshot_node.size_of_set);
 	if (snapshot_node.role == "slider" && snapshot_node.has_numeric_value)
 	{
 		accesskit_node_set_numeric_value(node, snapshot_node.numeric_value);
@@ -1315,7 +1407,8 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 		accesskit_node_set_live_atomic(node);
 	if (snapshot_node.is_disabled)
 		accesskit_node_set_disabled(node);
-	if ((snapshot_node.role == "button" || snapshot_node.role == "checkbox") && !snapshot_node.is_disabled)
+	if ((snapshot_node.role == "button" || snapshot_node.role == "checkbox" || snapshot_node.role == "radio-button") &&
+		!snapshot_node.is_disabled)
 	{
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_FOCUS);
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_CLICK);

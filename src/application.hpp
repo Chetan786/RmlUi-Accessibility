@@ -53,6 +53,7 @@ private:
     std::optional<Rml::AccessibilityBridge> accessibility_bridge_;
     bool alternate_content_visible_ = false;
     bool visibility_content_visible_ = true;
+    bool radio_group_member_visible_ = true;
     bool relation_content_alternate_ = false;
     unsigned int status_update_count_ = 0;
     enum class State {

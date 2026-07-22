@@ -21,6 +21,7 @@ from gi.repository import Atspi, GLib  # noqa: E402
 XK_UP = 0xFF52
 XK_RIGHT = 0xFF53
 XK_DOWN = 0xFF54
+XK_SPACE = 0x0020
 
 
 def wait_for_application(pid: int) -> Atspi.Accessible:
@@ -237,6 +238,31 @@ def test_orca_presents_accessibility_updates(tmp_path: Path) -> None:
             lambda: Atspi.Value.get_current_value(master_volume) == pytest.approx(80)
         )
         wait_for_speech(speech_log, "80", speech_start)
+
+        stereo = find_node(application, Atspi.Role.RADIO_BUTTON, "Stereo")
+        speech_start = len(speech_records(speech_log))
+        assert Atspi.Component.grab_focus(stereo)
+        wait_for(lambda: stereo.get_state_set().contains(Atspi.StateType.FOCUSED))
+        wait_for_speech(speech_log, "Stereo", speech_start)
+        wait_for_speech(speech_log, "Audio output", speech_start)
+
+        headphones = find_node(
+            application, Atspi.Role.RADIO_BUTTON, "Headphones"
+        )
+        speech_start = len(speech_records(speech_log))
+        assert Atspi.Component.grab_focus(headphones)
+        wait_for(
+            lambda: headphones.get_state_set().contains(Atspi.StateType.FOCUSED)
+        )
+        wait_for_speech(speech_log, "Headphones", speech_start)
+        wait_for_speech(speech_log, "not selected", speech_start)
+
+        speech_start = len(speech_records(speech_log))
+        assert Atspi.generate_keyboard_event(XK_SPACE, None, Atspi.KeySynthType.SYM)
+        wait_for(
+            lambda: headphones.get_state_set().contains(Atspi.StateType.CHECKED)
+        )
+        wait_for_speech(speech_log, "selected", speech_start)
     finally:
         for process in (orca, app):
             if process is not None and process.poll() is None:

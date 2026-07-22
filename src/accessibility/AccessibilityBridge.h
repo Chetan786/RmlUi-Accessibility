@@ -140,7 +140,10 @@ private:
 		AccessibilityNodeId text_selection_focus_node_id = 0;
 		std::size_t text_selection_anchor_offset = 0;
 		std::size_t text_selection_focus_offset = 0;
+		std::size_t position_in_set = 0;
+		std::size_t size_of_set = 0;
 		std::vector<std::uint8_t> character_lengths;
+		std::vector<AccessibilityNodeId> radio_group;
 		std::vector<AccessibilityNodeId> children;
 	};
 
@@ -196,6 +199,7 @@ private:
 	bool CollectChangedGeometry(std::vector<NodeSnapshot>& changed_nodes);
 	bool UpdateElementSnapshots(Element& element, std::vector<NodeSnapshot>& changed_nodes);
 	NodeSnapshot BuildNodeSnapshot(Element& element);
+	void AddRadioGroupMetadata(ElementFormControlInput& input, NodeSnapshot& node) const;
 	NodeSnapshot BuildTextRunSnapshot(ElementFormControlInput& input, AccessibilityNodeId node_id) const;
 	void AppendSnapshotChildren(Element& element, std::vector<AccessibilityNodeId>& children) const;
 	bool UpdateNodeSnapshot(NodeSnapshot node, std::vector<NodeSnapshot>& changed_nodes);
@@ -235,6 +239,7 @@ private:
 	std::size_t first_free_relation_slot = std::numeric_limits<std::size_t>::max();
 	std::uint64_t relation_propagation_generation = 0;
 	bool accessibility_relations_dirty = false;
+	bool radio_groups_dirty = false;
 	AccessibilityNodeId next_node_id = 1;
 	mutable std::mutex snapshot_mutex;
 	std::vector<NodeSnapshot> node_snapshot;

@@ -20,6 +20,12 @@ void ElementAccessibilityState::MarkDirty(AccessibilityDirtyFlag flags)
 		bridge->QueueDirtyElement(*this, flags);
 }
 
+void ElementAccessibilityState::InvalidateRadioGroupMembership()
+{
+	if (bridge)
+		bridge->radio_groups_dirty = true;
+}
+
 void ElementAccessibilityState::OnChildAdd(Element* child)
 {
 	if (!bridge || !child || child == &element || !element.Contains(child))

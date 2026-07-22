@@ -18,6 +18,8 @@ XK_F2 = 0xFFBF
 XK_F3 = 0xFFC0
 XK_F4 = 0xFFC1
 XK_F5 = 0xFFC2
+XK_F6 = 0xFFC3
+XK_SPACE = 0x0020
 XK_LEFT = 0xFF51
 XK_UP = 0xFF52
 XK_RIGHT = 0xFF53
@@ -170,6 +172,12 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
     master_volume = find_node(
         lege_application, Atspi.Role.SLIDER, "Master volume"
     )
+    audio_output = find_node(lege_application, Atspi.Role.PANEL, "Audio output")
+    stereo = find_node(lege_application, Atspi.Role.RADIO_BUTTON, "Stereo")
+    headphones = find_node(
+        lege_application, Atspi.Role.RADIO_BUTTON, "Headphones"
+    )
+    surround = find_node(lege_application, Atspi.Role.RADIO_BUTTON, "Surround")
 
     assert document.get_parent() == window
     assert heading.get_parent() == document
@@ -188,6 +196,17 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
     assert Atspi.Value.get_maximum_value(master_volume) == pytest.approx(100)
     assert Atspi.Value.get_minimum_increment(master_volume) == pytest.approx(10)
     assert master_volume.get_state_set().contains(Atspi.StateType.HORIZONTAL)
+    assert stereo.get_parent() == audio_output
+    assert headphones.get_parent() == audio_output
+    assert surround.get_parent() == audio_output
+    assert stereo.get_state_set().contains(Atspi.StateType.CHECKED)
+    assert not headphones.get_state_set().contains(Atspi.StateType.CHECKED)
+    assert not surround.get_state_set().contains(Atspi.StateType.CHECKED)
+    for position, radio in enumerate((stereo, headphones, surround), 1):
+        assert Atspi.Action.get_n_actions(radio) == 1
+        attributes = radio.get_attributes()
+        assert attributes["posinset"] == str(position)
+        assert attributes["setsize"] == "3"
 
     for name in (
         "Hide details",
@@ -201,7 +220,18 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
         button = find_node(lege_application, Atspi.Role.PUSH_BUTTON, name)
         assert Atspi.Action.get_n_actions(button) == 1
 
-    for node in (document, heading, checkbox, text_field, difficulty, master_volume):
+    for node in (
+        document,
+        heading,
+        checkbox,
+        text_field,
+        difficulty,
+        master_volume,
+        audio_output,
+        stereo,
+        headphones,
+        surround,
+    ):
         bounds = Atspi.Component.get_extents(node, Atspi.CoordType.SCREEN)
         assert bounds.width > 0
         assert bounds.height > 0
@@ -314,6 +344,66 @@ def test_slider_exposes_and_updates_its_numeric_value(
     wait_for(
         lambda: Atspi.Value.get_current_value(master_volume) == pytest.approx(0)
     )
+
+
+def test_radio_buttons_expose_mutually_exclusive_state(
+    lege_application: Atspi.Accessible,
+) -> None:
+    stereo = find_node(lege_application, Atspi.Role.RADIO_BUTTON, "Stereo")
+    headphones = find_node(
+        lege_application, Atspi.Role.RADIO_BUTTON, "Headphones"
+    )
+    surround = find_node(lege_application, Atspi.Role.RADIO_BUTTON, "Surround")
+
+    assert Atspi.Action.do_action(headphones, 0)
+    wait_for(
+        lambda: headphones.get_state_set().contains(Atspi.StateType.CHECKED)
+    )
+    wait_for(lambda: not stereo.get_state_set().contains(Atspi.StateType.CHECKED))
+
+    assert Atspi.Component.grab_focus(surround)
+    wait_for(lambda: surround.get_state_set().contains(Atspi.StateType.FOCUSED))
+    assert Atspi.generate_keyboard_event(XK_SPACE, None, Atspi.KeySynthType.SYM)
+    wait_for(lambda: surround.get_state_set().contains(Atspi.StateType.CHECKED))
+    wait_for(
+        lambda: not headphones.get_state_set().contains(Atspi.StateType.CHECKED)
+    )
+
+    assert Atspi.Action.do_action(surround, 0)
+    time.sleep(0.1)
+    assert surround.get_state_set().contains(Atspi.StateType.CHECKED)
+
+
+def test_radio_group_metadata_tracks_visible_members(
+    lege_application: Atspi.Accessible,
+) -> None:
+    assert Atspi.generate_keyboard_event(XK_F6, None, Atspi.KeySynthType.SYM)
+    wait_for(lambda: not any(
+        node.get_role() == Atspi.Role.RADIO_BUTTON
+        and node.get_name() == "Surround"
+        for node in walk(lege_application)
+    ))
+
+    stereo = find_node(lege_application, Atspi.Role.RADIO_BUTTON, "Stereo")
+    headphones = find_node(
+        lege_application, Atspi.Role.RADIO_BUTTON, "Headphones"
+    )
+    assert stereo.get_attributes()["posinset"] == "1"
+    assert stereo.get_attributes()["setsize"] == "2"
+    assert headphones.get_attributes()["posinset"] == "2"
+    assert headphones.get_attributes()["setsize"] == "2"
+
+    assert Atspi.generate_keyboard_event(XK_F6, None, Atspi.KeySynthType.SYM)
+    wait_for(lambda: any(
+        node.get_role() == Atspi.Role.RADIO_BUTTON
+        and node.get_name() == "Surround"
+        for node in walk(lege_application)
+    ))
+    surround = find_node(lege_application, Atspi.Role.RADIO_BUTTON, "Surround")
+    assert stereo.get_attributes()["setsize"] == "3"
+    assert headphones.get_attributes()["setsize"] == "3"
+    assert surround.get_attributes()["posinset"] == "3"
+    assert surround.get_attributes()["setsize"] == "3"
 
 
 def test_related_names_and_descriptions_update_incrementally(

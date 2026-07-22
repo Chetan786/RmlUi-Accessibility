@@ -86,7 +86,18 @@ void AccessibleElementFormControlInput::OnLayout()
 void AccessibleElementFormControlInput::OnAttributeChange(const ElementAttributes& changed_attributes)
 {
 	ElementFormControlInput::OnAttributeChange(changed_attributes);
-	accessibility_state.MarkDirty(AccessibilityDirtyFlag::Semantics | AccessibilityDirtyFlag::Subtree);
+
+	AccessibilityDirtyFlag dirty_flags = AccessibilityDirtyFlag::Semantics;
+	if (changed_attributes.count("type") || changed_attributes.count("id") ||
+		changed_attributes.count("data-a11y-role") || changed_attributes.count("data-a11y-labelledby") ||
+		changed_attributes.count("data-a11y-describedby"))
+	{
+		dirty_flags |= AccessibilityDirtyFlag::Subtree;
+	}
+	if (changed_attributes.count("type") || changed_attributes.count("name"))
+		accessibility_state.InvalidateRadioGroupMembership();
+
+	accessibility_state.MarkDirty(dirty_flags);
 }
 
 void AccessibleElementFormControlInput::OnPropertyChange(const PropertyIdSet& changed_properties)

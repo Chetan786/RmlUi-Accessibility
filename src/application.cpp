@@ -61,7 +61,7 @@ constexpr auto hello_world_document = R"RML(
         .checkbox-row {
             display: flex;
             align-items: center;
-            margin-top: 24px;
+            margin-top: 20px;
             font-size: 22px;
         }
 
@@ -85,7 +85,7 @@ constexpr auto hello_world_document = R"RML(
         .text-field-row {
             display: flex;
             align-items: center;
-            margin-top: 24px;
+            margin-top: 20px;
             font-size: 22px;
         }
 
@@ -117,7 +117,7 @@ constexpr auto hello_world_document = R"RML(
         .select-row {
             display: flex;
             align-items: center;
-            margin-top: 24px;
+            margin-top: 20px;
             font-size: 22px;
         }
 
@@ -179,7 +179,7 @@ constexpr auto hello_world_document = R"RML(
         .range-row {
             display: flex;
             align-items: center;
-            margin-top: 24px;
+            margin-top: 20px;
             font-size: 22px;
         }
 
@@ -239,6 +239,42 @@ constexpr auto hello_world_document = R"RML(
             background-color: #2563eb;
         }
 
+        .radio-group {
+            display: flex;
+            align-items: center;
+            margin-top: 16px;
+            font-size: 22px;
+        }
+
+        .radio-group-title {
+            margin-right: 16px;
+        }
+
+        .radio-option {
+            display: flex;
+            align-items: center;
+            margin-right: 16px;
+        }
+
+        input.radio {
+            width: 24px;
+            height: 24px;
+            margin-right: 8px;
+            border: 2px #60a5fa;
+            border-radius: 12px;
+            background-color: #1f2937;
+            tab-index: auto;
+        }
+
+        input.radio:checked {
+            border-width: 6px;
+            background-color: #60a5fa;
+        }
+
+        input.radio:focus {
+            border-color: #fbbf24;
+        }
+
         p {
             margin-top: 16px;
             font-size: 24px;
@@ -295,6 +331,15 @@ constexpr auto hello_world_document = R"RML(
         <input id="master-volume" type="range" class="range" min="0" max="100" step="10" value="40"
                data-a11y-describedby="master-volume-description" />
         <span id="master-volume-description" class="field-description">Controls overall game volume</span>
+    </div>
+    <div class="radio-group" data-a11y-role="radio-group" data-a11y-labelledby="audio-output-label">
+        <span id="audio-output-label" class="radio-group-title">Audio output</span>
+        <label class="radio-option"><input id="audio-output-stereo" type="radio" class="radio"
+               name="audio-output" value="stereo" checked />Stereo</label>
+        <label class="radio-option"><input id="audio-output-headphones" type="radio" class="radio"
+               name="audio-output" value="headphones" />Headphones</label>
+        <label class="radio-option"><input id="audio-output-surround" type="radio" class="radio"
+               name="audio-output" value="surround" />Surround</label>
     </div>
     <div id="live-status" data-a11y-role="status" data-a11y-live="polite" data-a11y-atomic="true"></div>
     <div id="visibility-content">
@@ -376,6 +421,24 @@ SDL_AppResult Application::OnEvent(SDL_Event& event) {
                 return SDL_APP_FAILURE;
             }
             SDL_Log("Accessibility prototype replacement document loaded");
+            return SDL_APP_CONTINUE;
+        }
+
+        if (event.key.key == SDLK_F6 && document_) {
+            Rml::Element* surround = document_->GetElementById("audio-output-surround");
+            if (surround == nullptr) {
+                SDL_Log("Could not find the accessibility prototype radio-group member");
+                return SDL_APP_FAILURE;
+            }
+
+            radio_group_member_visible_ = !radio_group_member_visible_;
+            if (radio_group_member_visible_) {
+                surround->RemoveProperty("display");
+            } else {
+                surround->SetProperty("display", "none");
+            }
+            SDL_Log("Accessibility prototype radio-group member %s",
+                    radio_group_member_visible_ ? "shown" : "hidden");
             return SDL_APP_CONTINUE;
         }
 
@@ -687,6 +750,7 @@ bool Application::LoadPrototypeDocument() {
     alternate_content_visible_ = false;
     visibility_content_visible_ = true;
     relation_content_alternate_ = false;
+    radio_group_member_visible_ = true;
 
     for (const char* button_id : {
              "visibility-button",
