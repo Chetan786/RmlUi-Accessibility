@@ -93,6 +93,12 @@ constexpr auto hello_world_document = R"RML(
             margin-right: 12px;
         }
 
+        .field-description {
+            margin-left: 12px;
+            color: #bfdbfe;
+            font-size: 18px;
+        }
+
         input.text-field {
             width: 320px;
             padding: 12px 16px;
@@ -139,12 +145,16 @@ constexpr auto hello_world_document = R"RML(
     <h1 id="greeting">Hello world</h1>
     <div id="dynamic-content"></div>
     <div class="checkbox-row">
-        <input type="checkbox" class="checkbox" data-a11y-label="Enable spatial audio" />
-        <span>Enable spatial audio</span>
+        <input id="spatial-audio" type="checkbox" class="checkbox"
+               data-a11y-labelledby="spatial-audio-label" data-a11y-describedby="spatial-audio-description" />
+        <span id="spatial-audio-label">Enable spatial audio</span>
+        <span id="spatial-audio-description" class="field-description">Adds directional sound cues</span>
     </div>
     <div class="text-field-row">
-        <span class="text-field-label">Player name</span>
-        <input type="text" class="text-field" data-a11y-label="Player name" placeholder="Enter player name" />
+        <label id="player-name-label" class="text-field-label" for="player-name">Player name</label>
+        <input id="player-name" type="text" class="text-field" data-a11y-describedby="player-name-description"
+               placeholder="Enter player name" />
+        <span id="player-name-description" class="field-description">Used in multiplayer</span>
     </div>
     <div id="live-status" data-a11y-role="status" data-a11y-live="polite" data-a11y-atomic="true"></div>
     <div id="visibility-content">
@@ -156,6 +166,7 @@ constexpr auto hello_world_document = R"RML(
         <button id="hide-document-button">Hide interface</button>
         <button id="status-button">Announce status</button>
         <button id="direct-announcement-button">Direct announcement</button>
+        <button id="relation-button">Change labels</button>
         <button id="prototype-button">Change content</button>
     </div>
 </body>
@@ -352,6 +363,38 @@ void Application::ProcessEvent(Rml::Event& event) {
         return;
     }
 
+    if (event.GetTargetElement()->GetId() == "relation-button") {
+        const auto set_text = [document](const char* element_id, const char* text) {
+            Rml::Element* element = document != nullptr ? document->GetElementById(element_id) : nullptr;
+            auto* text_element = element != nullptr && element->GetNumChildren() > 0
+                ? rmlui_dynamic_cast<Rml::ElementText*>(element->GetChild(0))
+                : nullptr;
+            if (text_element == nullptr) {
+                return false;
+            }
+            text_element->SetText(text);
+            return true;
+        };
+
+        relation_content_alternate_ = !relation_content_alternate_;
+        const bool updated = relation_content_alternate_
+            ? set_text("spatial-audio-label", "Enable three-dimensional audio")
+                && set_text("spatial-audio-description", "Adds height and directional sound cues")
+                && set_text("player-name-label", "Character name")
+                && set_text("player-name-description", "Used by other players in multiplayer")
+            : set_text("spatial-audio-label", "Enable spatial audio")
+                && set_text("spatial-audio-description", "Adds directional sound cues")
+                && set_text("player-name-label", "Player name")
+                && set_text("player-name-description", "Used in multiplayer");
+        if (!updated) {
+            SDL_Log("Could not find the accessibility relation prototype text");
+            return;
+        }
+        SDL_Log("Accessibility prototype related labels and descriptions %s",
+            relation_content_alternate_ ? "changed" : "restored");
+        return;
+    }
+
     if (event.GetTargetElement()->GetId() == "status-button") {
         Rml::Element* live_status = document != nullptr ? document->GetElementById("live-status") : nullptr;
         if (live_status == nullptr) {
@@ -503,12 +546,14 @@ bool Application::LoadPrototypeDocument() {
 
     alternate_content_visible_ = false;
     visibility_content_visible_ = true;
+    relation_content_alternate_ = false;
 
     for (const char* button_id : {
              "visibility-button",
              "hide-document-button",
              "status-button",
              "direct-announcement-button",
+             "relation-button",
              "prototype-button",
          }) {
         Rml::Element* button = document->GetElementById(button_id);

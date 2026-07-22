@@ -18,8 +18,12 @@
 #endif
 
 #include <atomic>
+#include <deque>
+#include <limits>
 #include <mutex>
 #include <optional>
+#include <unordered_map>
+#include <variant>
 #include <vector>
 
 struct accesskit_action_request;
@@ -30,6 +34,44 @@ struct accesskit_unix_adapter;
 namespace Rml {
 
 class ElementText;
+
+enum class AccessibilityRelationType { LabelledBy, DescribedBy, Label };
+
+struct AccessibilityRelation;
+
+struct AccessibilityRelationLink {
+	AccessibilityRelation** previous_next = nullptr;
+	AccessibilityRelation* next = nullptr;
+};
+
+struct AccessibilityRelationSource {
+	explicit AccessibilityRelationSource(Element& source_element);
+
+	ObserverPtr<Element> element;
+	AccessibilityRelation* dependents_head = nullptr;
+	std::uint64_t propagation_generation = 0;
+};
+
+struct AccessibilityRelation {
+	AccessibilityRelation(AccessibilityRelationType relation_type, AccessibilityRelationSource* relation_source,
+		ElementAccessibilityState* relation_target, std::size_t relation_slot_index) :
+		type(relation_type), source(relation_source), target(relation_target), slot_index(relation_slot_index)
+	{}
+
+	AccessibilityRelation(const AccessibilityRelation&) = delete;
+	AccessibilityRelation& operator=(const AccessibilityRelation&) = delete;
+	AccessibilityRelation(AccessibilityRelation&&) = delete;
+	AccessibilityRelation& operator=(AccessibilityRelation&&) = delete;
+
+	AccessibilityRelationType type;
+	AccessibilityRelationSource* source = nullptr;
+	ElementAccessibilityState* target = nullptr;
+	AccessibilityRelationLink source_link;
+	AccessibilityRelationLink target_link;
+	std::size_t slot_index = 0;
+};
+
+using AccessibilityRelationSlot = std::variant<std::size_t, AccessibilityRelation>;
 
 enum class AccessibilityAnnouncementPriority { Polite, Assertive };
 
@@ -59,6 +101,7 @@ public:
 
 	int GetEventClasses() override;
 	void OnDocumentUnload(ElementDocument* unloaded_document) override;
+	void OnElementDestroy(Element* destroyed_element) override;
 	void OnShutdown() override;
 
 private:
@@ -70,6 +113,7 @@ private:
 		AccessibilityNodeId id = 0;
 		String role;
 		String name;
+		String description;
 		String value;
 		String placeholder;
 		std::size_t level = 0;
@@ -114,6 +158,18 @@ private:
 	void UnbindElement(ElementAccessibilityState& state);
 	void QueueDirtyElement(ElementAccessibilityState& state, AccessibilityDirtyFlag dirty_flags);
 	void RemoveDirtyElement(ElementAccessibilityState& state);
+	void RebuildAccessibilityRelations();
+	void ResolveAccessibilityRelations(ElementAccessibilityState& target);
+	void ResolveNativeLabelRelations(Element& element);
+	Element* FindNativeLabelTarget(Element& label) const;
+	void CreateAccessibilityRelation(
+		AccessibilityRelationType type, Element& source, ElementAccessibilityState& target);
+	void DestroyAccessibilityRelation(AccessibilityRelation& relation);
+	void DestroyAccessibilityRelations(ElementAccessibilityState& target);
+	void RemoveAccessibilityRelationSource(Element* source_element, bool invalidate_dependents);
+	void ClearAccessibilityRelations();
+	void InvalidateAccessibilityDependents(Element& changed_element, bool include_descendant_sources);
+	void InvalidateAccessibilityRelationSource(AccessibilityRelationSource& source);
 
 	void TrackTextElement(ElementText& element);
 	void UntrackTextElement(ElementText& element);
@@ -134,6 +190,9 @@ private:
 	bool RemoveNodeSnapshot(AccessibilityNodeId node_id);
 	String GetAccessibilityRole(const Element& element) const;
 	String GetAccessibleName(const Element& element) const;
+	String GetAccessibleDescription(const Element& element) const;
+	String GetAccessibilityRelationText(const Element& element, AccessibilityRelationType type, bool& has_relation) const;
+	String GetAccessibleText(const Element& element) const;
 	void AppendAccessibleText(const Element& element, const Element* name_root, String& text) const;
 	void LogUpdate(const std::vector<NodeSnapshot>& changed_nodes) const;
 	Element* FindElementByNodeId(Element& element, AccessibilityNodeId node_id) const;
@@ -158,6 +217,11 @@ private:
 	ObserverPtr<Element> document;
 	ElementAccessibilityState* dirty_head = nullptr;
 	std::vector<ElementAccessibilityState*> bound_elements;
+	std::deque<AccessibilityRelationSlot> relation_slots;
+	std::unordered_map<Element*, AccessibilityRelationSource> relation_sources;
+	std::size_t first_free_relation_slot = std::numeric_limits<std::size_t>::max();
+	std::uint64_t relation_propagation_generation = 0;
+	bool accessibility_relations_dirty = false;
 	AccessibilityNodeId next_node_id = 1;
 	mutable std::mutex snapshot_mutex;
 	std::vector<NodeSnapshot> node_snapshot;

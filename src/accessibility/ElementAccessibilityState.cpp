@@ -22,7 +22,7 @@ void ElementAccessibilityState::MarkDirty(AccessibilityDirtyFlag flags)
 
 void ElementAccessibilityState::OnChildAdd(Element* child)
 {
-	if (!bridge || !child || child->GetParentNode() != &element)
+	if (!bridge || !child || child == &element || !element.Contains(child))
 		return;
 
 	bridge->BindSubtree(*child);
@@ -31,7 +31,7 @@ void ElementAccessibilityState::OnChildAdd(Element* child)
 
 void ElementAccessibilityState::OnChildRemove(Element* child)
 {
-	if (!bridge || !child || child->GetParentNode() != &element)
+	if (!bridge || !child || child == &element || !element.Contains(child))
 		return;
 
 	bridge->UnbindSubtree(*child);

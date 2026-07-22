@@ -34,6 +34,31 @@ namespace Rml {
 namespace {
 
 constexpr accesskit_node_id accesskit_window_node_id = 0;
+constexpr std::size_t invalid_relation_slot = std::numeric_limits<std::size_t>::max();
+
+bool IsLabelableElement(const Element& element)
+{
+	const String& tag = element.GetTagName();
+	return tag == "button" || tag == "input" || tag == "textarea" || tag == "progress" || tag == "progressbar" ||
+		tag == "select";
+}
+
+Element* FindFirstLabelableDescendant(Element& element)
+{
+	const int num_children = element.GetNumChildren();
+	for (int i = 0; i < num_children; ++i)
+	{
+		Element* child = element.GetChild(i);
+		if (child && IsLabelableElement(*child))
+			return child;
+		if (child)
+		{
+			if (Element* result = FindFirstLabelableDescendant(*child))
+				return result;
+		}
+	}
+	return nullptr;
+}
 
 accesskit_role ToAccessKitRole(const String& role)
 {
@@ -60,6 +85,8 @@ accesskit_role ToAccessKitRole(const String& role)
 }
 
 } // namespace
+
+AccessibilityRelationSource::AccessibilityRelationSource(Element& source_element) : element(source_element.GetObserverPtr()) {}
 
 AccessibilityBridge::AccessibilityBridge(AccessibilityWakeCallback new_wake_callback, void* new_wake_callback_userdata) :
 	wake_callback(new_wake_callback), wake_callback_userdata(new_wake_callback_userdata)
@@ -94,17 +121,23 @@ void AccessibilityBridge::AttachDocument(ElementDocument& new_document)
 
 	document = new_document.GetObserverPtr();
 	BindSubtree(new_document);
+	accessibility_relations_dirty = true;
 }
 
 int AccessibilityBridge::GetEventClasses()
 {
-	return Plugin::EVT_BASIC | Plugin::EVT_DOCUMENT;
+	return Plugin::EVT_BASIC | Plugin::EVT_DOCUMENT | Plugin::EVT_ELEMENT;
 }
 
 void AccessibilityBridge::OnDocumentUnload(ElementDocument* unloaded_document)
 {
 	if (document == unloaded_document)
 		DetachDocument();
+}
+
+void AccessibilityBridge::OnElementDestroy(Element* destroyed_element)
+{
+	RemoveAccessibilityRelationSource(destroyed_element, true);
 }
 
 void AccessibilityBridge::OnShutdown()
@@ -194,12 +227,35 @@ void AccessibilityBridge::Update()
 {
 	std::vector<Element*> affected_elements;
 	std::vector<AccessibilityNodeId> inaccessible_node_ids;
+
+	++relation_propagation_generation;
+	if (relation_propagation_generation == 0)
+	{
+		relation_propagation_generation = 1;
+		for (auto& [element, source] : relation_sources)
+		{
+			(void)element;
+			source.propagation_generation = 0;
+		}
+	}
+
+	if (accessibility_relations_dirty)
+		RebuildAccessibilityRelations();
+
+	CollectChangedTextElements(affected_elements);
 	while (dirty_head)
 	{
 		ElementAccessibilityState& state = *dirty_head;
 		const AccessibilityDirtyFlag dirty_flags = state.dirty_flags;
 		RemoveDirtyElement(state);
 		state.dirty_flags = AccessibilityDirtyFlag::None;
+
+		if (HasAnyAccessibilityDirtyFlag(
+				dirty_flags, AccessibilityDirtyFlag::Semantics | AccessibilityDirtyFlag::Children | AccessibilityDirtyFlag::Subtree))
+		{
+			InvalidateAccessibilityDependents(
+				state.element, HasAnyAccessibilityDirtyFlag(dirty_flags, AccessibilityDirtyFlag::Subtree));
+		}
 
 		if (HasAnyAccessibilityDirtyFlag(dirty_flags, AccessibilityDirtyFlag::Semantics | AccessibilityDirtyFlag::Children))
 			AddAffectedElement(affected_elements, FindAccessibleAncestor(&state.element));
@@ -219,7 +275,6 @@ void AccessibilityBridge::Update()
 		}
 	}
 
-	CollectChangedTextElements(affected_elements);
 	std::sort(affected_elements.begin(), affected_elements.end(), std::less<>{});
 	affected_elements.erase(std::unique(affected_elements.begin(), affected_elements.end()), affected_elements.end());
 
@@ -255,6 +310,8 @@ void AccessibilityBridge::Update()
 
 void AccessibilityBridge::BindSubtree(Element& element)
 {
+	accessibility_relations_dirty = true;
+
 	if (auto* text_element = rmlui_dynamic_cast<ElementText*>(&element))
 		TrackTextElement(*text_element);
 
@@ -268,6 +325,9 @@ void AccessibilityBridge::BindSubtree(Element& element)
 
 void AccessibilityBridge::UnbindSubtree(Element& element)
 {
+	accessibility_relations_dirty = true;
+	RemoveAccessibilityRelationSource(&element, true);
+
 	const int num_children = element.GetNumChildren();
 	for (int i = 0; i < num_children; ++i)
 		UnbindSubtree(*element.GetChild(i));
@@ -281,9 +341,12 @@ void AccessibilityBridge::UnbindSubtree(Element& element)
 
 void AccessibilityBridge::DetachDocument()
 {
+	ClearAccessibilityRelations();
+
 	if (document)
 		UnbindSubtree(*document.get());
 	document = nullptr;
+	accessibility_relations_dirty = false;
 
 	const std::lock_guard lock(pending_action_mutex);
 	pending_actions.clear();
@@ -309,6 +372,8 @@ void AccessibilityBridge::UnbindElement(ElementAccessibilityState& state)
 	if (state.bridge != this)
 		return;
 
+	RemoveAccessibilityRelationSource(&state.element, true);
+	DestroyAccessibilityRelations(state);
 	RemoveDirtyElement(state);
 	std::erase(bound_elements, &state);
 	removed_node_ids.push_back(state.node_id);
@@ -322,6 +387,9 @@ void AccessibilityBridge::UnbindElement(ElementAccessibilityState& state)
 
 void AccessibilityBridge::QueueDirtyElement(ElementAccessibilityState& state, AccessibilityDirtyFlag dirty_flags)
 {
+	if (HasAnyAccessibilityDirtyFlag(dirty_flags, AccessibilityDirtyFlag::Subtree))
+		accessibility_relations_dirty = true;
+
 	state.dirty_flags |= dirty_flags;
 	if (state.dirty_link.previous_next)
 		return;
@@ -344,6 +412,204 @@ void AccessibilityBridge::RemoveDirtyElement(ElementAccessibilityState& state)
 
 	state.dirty_link.previous_next = nullptr;
 	state.dirty_link.next = nullptr;
+}
+
+void AccessibilityBridge::RebuildAccessibilityRelations()
+{
+	for (AccessibilityRelationSlot& slot : relation_slots)
+	{
+		if (auto* relation = std::get_if<AccessibilityRelation>(&slot))
+			QueueDirtyElement(*relation->target, AccessibilityDirtyFlag::Semantics);
+	}
+
+	ClearAccessibilityRelations();
+	if (!document)
+	{
+		accessibility_relations_dirty = false;
+		return;
+	}
+
+	for (ElementAccessibilityState* target : bound_elements)
+		ResolveAccessibilityRelations(*target);
+	ResolveNativeLabelRelations(*document.get());
+	accessibility_relations_dirty = false;
+}
+
+void AccessibilityBridge::ResolveAccessibilityRelations(ElementAccessibilityState& target)
+{
+	auto resolve_id_references = [this, &target](const char* attribute_name, AccessibilityRelationType type) {
+		const String references = target.element.GetAttribute<String>(attribute_name, "");
+		std::size_t offset = 0;
+		while (offset < references.size())
+		{
+			while (offset < references.size() && std::isspace(static_cast<unsigned char>(references[offset])))
+				++offset;
+			const std::size_t id_begin = offset;
+			while (offset < references.size() && !std::isspace(static_cast<unsigned char>(references[offset])))
+				++offset;
+			if (id_begin == offset)
+				continue;
+
+			const String id = references.substr(id_begin, offset - id_begin);
+			if (Element* source = document->GetElementById(id))
+				CreateAccessibilityRelation(type, *source, target);
+		}
+	};
+
+	resolve_id_references("data-a11y-labelledby", AccessibilityRelationType::LabelledBy);
+	resolve_id_references("data-a11y-describedby", AccessibilityRelationType::DescribedBy);
+}
+
+void AccessibilityBridge::ResolveNativeLabelRelations(Element& element)
+{
+	if (element.GetTagName() == "label")
+	{
+		if (Element* target_element = FindNativeLabelTarget(element))
+		{
+			if (ElementAccessibilityState* target = GetElementAccessibilityState(target_element); target && target->bridge == this)
+				CreateAccessibilityRelation(AccessibilityRelationType::Label, element, *target);
+		}
+	}
+
+	const int num_children = element.GetNumChildren();
+	for (int i = 0; i < num_children; ++i)
+		ResolveNativeLabelRelations(*element.GetChild(i));
+}
+
+Element* AccessibilityBridge::FindNativeLabelTarget(Element& label) const
+{
+	const String target_id = label.GetAttribute<String>("for", "");
+	if (!target_id.empty())
+	{
+		Element* target = label.GetElementById(target_id);
+		return target != &label ? target : nullptr;
+	}
+	return FindFirstLabelableDescendant(label);
+}
+
+void AccessibilityBridge::CreateAccessibilityRelation(
+	AccessibilityRelationType type, Element& source_element, ElementAccessibilityState& target)
+{
+	for (AccessibilityRelation* relation = target.relations_head; relation; relation = relation->target_link.next)
+	{
+		if (relation->type == type && relation->source->element.get() == &source_element)
+			return;
+	}
+
+	auto [source_iterator, inserted] = relation_sources.try_emplace(&source_element, source_element);
+	(void)inserted;
+	AccessibilityRelationSource& source = source_iterator->second;
+
+	std::size_t slot_index = 0;
+	if (first_free_relation_slot != invalid_relation_slot)
+	{
+		slot_index = first_free_relation_slot;
+		AccessibilityRelationSlot& slot = relation_slots[slot_index];
+		first_free_relation_slot = std::get<std::size_t>(slot);
+		slot.emplace<AccessibilityRelation>(type, &source, &target, slot_index);
+	}
+	else
+	{
+		slot_index = relation_slots.size();
+		relation_slots.emplace_back(std::in_place_type<std::size_t>, invalid_relation_slot);
+		relation_slots.back().emplace<AccessibilityRelation>(type, &source, &target, slot_index);
+	}
+
+	AccessibilityRelation& relation = std::get<AccessibilityRelation>(relation_slots[slot_index]);
+	relation.source_link.next = source.dependents_head;
+	if (source.dependents_head)
+		source.dependents_head->source_link.previous_next = &relation.source_link.next;
+	source.dependents_head = &relation;
+	relation.source_link.previous_next = &source.dependents_head;
+
+	relation.target_link.previous_next = target.relations_tail_next;
+	*target.relations_tail_next = &relation;
+	target.relations_tail_next = &relation.target_link.next;
+
+	QueueDirtyElement(target, AccessibilityDirtyFlag::Semantics);
+}
+
+void AccessibilityBridge::DestroyAccessibilityRelation(AccessibilityRelation& relation)
+{
+	*relation.source_link.previous_next = relation.source_link.next;
+	if (relation.source_link.next)
+		relation.source_link.next->source_link.previous_next = relation.source_link.previous_next;
+
+	*relation.target_link.previous_next = relation.target_link.next;
+	if (relation.target_link.next)
+		relation.target_link.next->target_link.previous_next = relation.target_link.previous_next;
+	else
+		relation.target->relations_tail_next = relation.target_link.previous_next;
+
+	const std::size_t slot_index = relation.slot_index;
+	relation_slots[slot_index].emplace<std::size_t>(first_free_relation_slot);
+	first_free_relation_slot = slot_index;
+}
+
+void AccessibilityBridge::DestroyAccessibilityRelations(ElementAccessibilityState& target)
+{
+	while (target.relations_head)
+		DestroyAccessibilityRelation(*target.relations_head);
+}
+
+void AccessibilityBridge::RemoveAccessibilityRelationSource(Element* source_element, bool invalidate_dependents)
+{
+	const auto source_iterator = relation_sources.find(source_element);
+	if (source_iterator == relation_sources.end())
+		return;
+
+	AccessibilityRelationSource& source = source_iterator->second;
+	while (source.dependents_head)
+	{
+		AccessibilityRelation& relation = *source.dependents_head;
+		if (invalidate_dependents && relation.target->bridge == this)
+			QueueDirtyElement(*relation.target, AccessibilityDirtyFlag::Semantics);
+		DestroyAccessibilityRelation(relation);
+	}
+	relation_sources.erase(source_iterator);
+	accessibility_relations_dirty = true;
+}
+
+void AccessibilityBridge::ClearAccessibilityRelations()
+{
+	for (AccessibilityRelationSlot& slot : relation_slots)
+	{
+		if (auto* relation = std::get_if<AccessibilityRelation>(&slot))
+			DestroyAccessibilityRelation(*relation);
+	}
+	relation_sources.clear();
+}
+
+void AccessibilityBridge::InvalidateAccessibilityDependents(Element& changed_element, bool include_descendant_sources)
+{
+	for (Element* element = &changed_element; element; element = element->GetParentNode())
+	{
+		const auto source_iterator = relation_sources.find(element);
+		if (source_iterator != relation_sources.end())
+			InvalidateAccessibilityRelationSource(source_iterator->second);
+	}
+
+	if (include_descendant_sources)
+	{
+		for (auto& [element, source] : relation_sources)
+		{
+			if (element != &changed_element && changed_element.Contains(element))
+				InvalidateAccessibilityRelationSource(source);
+		}
+	}
+}
+
+void AccessibilityBridge::InvalidateAccessibilityRelationSource(AccessibilityRelationSource& source)
+{
+	if (source.propagation_generation == relation_propagation_generation)
+		return;
+	source.propagation_generation = relation_propagation_generation;
+
+	for (AccessibilityRelation* relation = source.dependents_head; relation; relation = relation->source_link.next)
+	{
+		if (relation->target->bridge == this)
+			QueueDirtyElement(*relation->target, AccessibilityDirtyFlag::Semantics);
+	}
 }
 
 void AccessibilityBridge::TrackTextElement(ElementText& element)
@@ -374,7 +640,11 @@ void AccessibilityBridge::CollectChangedTextElements(std::vector<Element*>& affe
 		if (iterator->text != text_element->GetText())
 		{
 			iterator->text = text_element->GetText();
-			AddAffectedElement(affected_elements, FindAccessibleAncestor(text_element->GetParentNode()));
+			if (Element* parent = text_element->GetParentNode())
+			{
+				InvalidateAccessibilityDependents(*parent, false);
+				AddAffectedElement(affected_elements, FindAccessibleAncestor(parent));
+			}
 		}
 		++iterator;
 	}
@@ -498,6 +768,7 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 		node.id = state->GetNodeId();
 	node.role = GetAccessibilityRole(element);
 	node.name = GetAccessibleName(element);
+	node.description = GetAccessibleDescription(element);
 	const String live = element.GetAttribute<String>("data-a11y-live", "");
 	if (live == "off")
 	{
@@ -600,6 +871,7 @@ bool AccessibilityBridge::UpdateNodeSnapshot(NodeSnapshot node, std::vector<Node
 	auto iterator = std::find_if(node_snapshot.begin(), node_snapshot.end(),
 		[&node](const NodeSnapshot& existing) { return existing.id == node.id; });
 	if (iterator != node_snapshot.end() && iterator->role == node.role && iterator->name == node.name &&
+		iterator->description == node.description &&
 		iterator->value == node.value && iterator->placeholder == node.placeholder && iterator->level == node.level &&
 		iterator->has_bounds == node.has_bounds &&
 		(!node.has_bounds || iterator->bounds == node.bounds) && iterator->is_checked == node.is_checked &&
@@ -654,10 +926,62 @@ String AccessibilityBridge::GetAccessibleName(const Element& element) const
 	if (!explicit_name.empty())
 		return explicit_name;
 
+	bool has_relation = false;
+	String related_name = GetAccessibilityRelationText(element, AccessibilityRelationType::LabelledBy, has_relation);
+	if (has_relation)
+		return related_name;
+
+	related_name = GetAccessibilityRelationText(element, AccessibilityRelationType::Label, has_relation);
+	if (has_relation)
+		return related_name;
+
 	const String role = GetAccessibilityRole(element);
 	if (role != "heading" && role != "paragraph" && role != "button" && role != "status" && role != "alert")
 		return {};
+	return GetAccessibleText(element);
+}
 
+String AccessibilityBridge::GetAccessibleDescription(const Element& element) const
+{
+	const String explicit_description = element.GetAttribute<String>("data-a11y-description", "");
+	if (!explicit_description.empty())
+		return explicit_description;
+
+	bool has_relation = false;
+	String description = GetAccessibilityRelationText(element, AccessibilityRelationType::DescribedBy, has_relation);
+	return has_relation ? description : String{};
+}
+
+String AccessibilityBridge::GetAccessibilityRelationText(
+	const Element& element, AccessibilityRelationType type, bool& has_relation) const
+{
+	has_relation = false;
+	String result;
+	const ElementAccessibilityState* state = GetElementAccessibilityState(&element);
+	if (!state)
+		return result;
+
+	for (const AccessibilityRelation* relation = state->relations_head; relation; relation = relation->target_link.next)
+	{
+		if (relation->type != type)
+			continue;
+		has_relation = true;
+		Element* source_element = relation->source->element.get();
+		if (!source_element)
+			continue;
+
+		String source_text = GetAccessibleText(*source_element);
+		if (source_text.empty())
+			continue;
+		if (!result.empty())
+			result += ' ';
+		result += source_text;
+	}
+	return result;
+}
+
+String AccessibilityBridge::GetAccessibleText(const Element& element) const
+{
 	String raw_text;
 	AppendAccessibleText(element, &element, raw_text);
 
@@ -735,9 +1059,9 @@ void AccessibilityBridge::LogUpdate(const std::vector<NodeSnapshot>& changed_nod
 				node.live == LivePoliteness::Assertive ? "assertive" : "off";
 			state += CreateString(" live=%s atomic=%s", live, node.is_live_atomic ? "true" : "false");
 		}
-		Log::Message(Log::LT_INFO, "  node=%llu role=%s name=\"%s\"%s bounds=%s children=[%s]",
-			static_cast<unsigned long long>(node.id), node.role.c_str(), node.name.c_str(), state.c_str(), bounds.c_str(),
-			child_ids.c_str());
+		Log::Message(Log::LT_INFO, "  node=%llu role=%s name=\"%s\" description=\"%s\"%s bounds=%s children=[%s]",
+			static_cast<unsigned long long>(node.id), node.role.c_str(), node.name.c_str(), node.description.c_str(),
+			state.c_str(), bounds.c_str(), child_ids.c_str());
 	}
 }
 
@@ -808,6 +1132,8 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 	accesskit_node* node = accesskit_node_new(ToAccessKitRole(snapshot_node.role));
 	if (!snapshot_node.name.empty())
 		accesskit_node_set_label(node, snapshot_node.name.c_str());
+	if (!snapshot_node.description.empty())
+		accesskit_node_set_description(node, snapshot_node.description.c_str());
 	if (snapshot_node.level != 0)
 		accesskit_node_set_level(node, snapshot_node.level);
 	if (snapshot_node.has_bounds)

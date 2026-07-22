@@ -166,7 +166,9 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
     assert document.get_parent() == window
     assert heading.get_parent() == document
     assert Atspi.Action.get_n_actions(checkbox) == 1
+    assert checkbox.get_description() == "Adds directional sound cues"
     assert text_field.is_text()
+    assert text_field.get_description() == "Used in multiplayer"
     assert Atspi.Text.get_text(text_field, 0, -1) == ""
     assert Atspi.Text.get_caret_offset(text_field) == 0
 
@@ -176,6 +178,7 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
         "Nested action",
         "Announce status",
         "Direct announcement",
+        "Change labels",
         "Change content",
     ):
         button = find_node(lege_application, Atspi.Role.PUSH_BUTTON, name)
@@ -185,6 +188,33 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
         bounds = Atspi.Component.get_extents(node, Atspi.CoordType.SCREEN)
         assert bounds.width > 0
         assert bounds.height > 0
+
+
+def test_related_names_and_descriptions_update_incrementally(
+    lege_application: Atspi.Accessible,
+) -> None:
+    checkbox = find_node(
+        lege_application, Atspi.Role.CHECK_BOX, "Enable spatial audio"
+    )
+    text_field = find_node(lege_application, Atspi.Role.ENTRY, "Player name")
+    relation_button = find_node(
+        lege_application, Atspi.Role.PUSH_BUTTON, "Change labels"
+    )
+
+    assert checkbox.get_description() == "Adds directional sound cues"
+    assert text_field.get_description() == "Used in multiplayer"
+    assert Atspi.Action.do_action(relation_button, 0)
+
+    wait_for(lambda: checkbox.get_name() == "Enable three-dimensional audio")
+    wait_for(lambda: checkbox.get_description() == "Adds height and directional sound cues")
+    wait_for(lambda: text_field.get_name() == "Character name")
+    wait_for(lambda: text_field.get_description() == "Used by other players in multiplayer")
+
+    assert Atspi.Action.do_action(relation_button, 0)
+    wait_for(lambda: checkbox.get_name() == "Enable spatial audio")
+    wait_for(lambda: checkbox.get_description() == "Adds directional sound cues")
+    wait_for(lambda: text_field.get_name() == "Player name")
+    wait_for(lambda: text_field.get_description() == "Used in multiplayer")
 
 
 def test_hidden_elements_leave_the_accessible_tree(
@@ -278,6 +308,14 @@ def test_unloaded_document_is_replaced_without_stale_nodes(
     ))
     new_document = find_node(lege_application, Atspi.Role.DOCUMENT_FRAME)
     assert new_document != old_document
+    replacement_checkbox = find_node(
+        lege_application, Atspi.Role.CHECK_BOX, "Enable spatial audio"
+    )
+    replacement_text_field = find_node(
+        lege_application, Atspi.Role.ENTRY, "Player name"
+    )
+    assert replacement_checkbox.get_description() == "Adds directional sound cues"
+    assert replacement_text_field.get_description() == "Used in multiplayer"
 
     change_button = find_node(
         lege_application, Atspi.Role.PUSH_BUTTON, "Change content"

@@ -6,6 +6,7 @@ namespace Rml {
 
 class AccessibilityBridge;
 class Element;
+struct AccessibilityRelation;
 
 using AccessibilityNodeId = std::uint64_t;
 
@@ -62,6 +63,8 @@ private:
 	AccessibilityNodeId text_run_node_id = 0;
 	AccessibilityDirtyFlag dirty_flags = AccessibilityDirtyFlag::None;
 	DirtyLink dirty_link;
+	AccessibilityRelation* relations_head = nullptr;
+	AccessibilityRelation** relations_tail_next = &relations_head;
 };
 
 ElementAccessibilityState* GetElementAccessibilityState(Element* element);
