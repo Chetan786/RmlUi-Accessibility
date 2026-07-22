@@ -38,7 +38,22 @@ void AccessibleElementFormControlInput::OnUpdate()
 {
 	ElementFormControlInput::OnUpdate();
 
-	if (GetAttribute<String>("type", "text") != "text")
+	const String input_type = GetAttribute<String>("type", "text");
+	if (input_type == "range")
+	{
+		selection_initialised = false;
+		const String value = GetValue();
+		if (!range_value_initialised || observed_range_value != value)
+		{
+			observed_range_value = value;
+			range_value_initialised = true;
+			accessibility_state.MarkDirty(AccessibilityDirtyFlag::Semantics);
+		}
+		return;
+	}
+
+	range_value_initialised = false;
+	if (input_type != "text")
 	{
 		selection_initialised = false;
 		return;

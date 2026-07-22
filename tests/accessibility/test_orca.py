@@ -19,6 +19,7 @@ from gi.repository import Atspi, GLib  # noqa: E402
 
 
 XK_UP = 0xFF52
+XK_RIGHT = 0xFF53
 XK_DOWN = 0xFF54
 
 
@@ -211,6 +212,31 @@ def test_orca_presents_accessibility_updates(tmp_path: Path) -> None:
         speech_start = len(speech_records(speech_log))
         assert Atspi.generate_keyboard_event(XK_UP, None, Atspi.KeySynthType.SYM)
         wait_for_speech(speech_log, "Normal", speech_start)
+
+        master_volume = find_node(
+            application, Atspi.Role.SLIDER, "Master volume"
+        )
+        speech_start = len(speech_records(speech_log))
+        assert Atspi.Component.grab_focus(master_volume)
+        wait_for(
+            lambda: master_volume.get_state_set().contains(Atspi.StateType.FOCUSED)
+        )
+        wait_for_speech(speech_log, "Master volume", speech_start)
+        wait_for_speech(speech_log, "40", speech_start)
+
+        speech_start = len(speech_records(speech_log))
+        assert Atspi.Value.set_current_value(master_volume, 70)
+        wait_for(
+            lambda: Atspi.Value.get_current_value(master_volume) == pytest.approx(70)
+        )
+        wait_for_speech(speech_log, "70", speech_start)
+
+        speech_start = len(speech_records(speech_log))
+        assert Atspi.generate_keyboard_event(XK_RIGHT, None, Atspi.KeySynthType.SYM)
+        wait_for(
+            lambda: Atspi.Value.get_current_value(master_volume) == pytest.approx(80)
+        )
+        wait_for_speech(speech_log, "80", speech_start)
     finally:
         for process in (orca, app):
             if process is not None and process.poll() is None:

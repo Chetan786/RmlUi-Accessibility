@@ -37,9 +37,11 @@ protected:
 
 private:
 	ElementAccessibilityState accessibility_state;
+	String observed_range_value;
 	int observed_selection_start = 0;
 	int observed_selection_end = 0;
 	bool selection_initialised = false;
+	bool range_value_initialised = false;
 };
 
 } // namespace Rml

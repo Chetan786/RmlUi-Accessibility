@@ -18,7 +18,9 @@ XK_F2 = 0xFFBF
 XK_F3 = 0xFFC0
 XK_F4 = 0xFFC1
 XK_F5 = 0xFFC2
+XK_LEFT = 0xFF51
 XK_UP = 0xFF52
+XK_RIGHT = 0xFF53
 XK_DOWN = 0xFF54
 
 
@@ -165,6 +167,9 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
     )
     text_field = find_node(lege_application, Atspi.Role.ENTRY, "Player name")
     difficulty = find_node(lege_application, Atspi.Role.COMBO_BOX, "Difficulty")
+    master_volume = find_node(
+        lege_application, Atspi.Role.SLIDER, "Master volume"
+    )
 
     assert document.get_parent() == window
     assert heading.get_parent() == document
@@ -176,6 +181,13 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
     assert Atspi.Text.get_caret_offset(text_field) == 0
     assert Atspi.Action.get_n_actions(difficulty) == 1
     assert difficulty.get_description() == "Changes enemy strength"
+    assert master_volume.is_value()
+    assert master_volume.get_description() == "Controls overall game volume"
+    assert Atspi.Value.get_current_value(master_volume) == pytest.approx(40)
+    assert Atspi.Value.get_minimum_value(master_volume) == pytest.approx(0)
+    assert Atspi.Value.get_maximum_value(master_volume) == pytest.approx(100)
+    assert Atspi.Value.get_minimum_increment(master_volume) == pytest.approx(10)
+    assert master_volume.get_state_set().contains(Atspi.StateType.HORIZONTAL)
 
     for name in (
         "Hide details",
@@ -189,7 +201,7 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
         button = find_node(lege_application, Atspi.Role.PUSH_BUTTON, name)
         assert Atspi.Action.get_n_actions(button) == 1
 
-    for node in (document, heading, checkbox, text_field, difficulty):
+    for node in (document, heading, checkbox, text_field, difficulty, master_volume):
         bounds = Atspi.Component.get_extents(node, Atspi.CoordType.SCREEN)
         assert bounds.width > 0
         assert bounds.height > 0
@@ -267,6 +279,41 @@ def test_select_exposes_and_updates_its_options(
         for node in walk(lege_application)
     ))
     wait_for(lambda: difficulty.get_state_set().contains(Atspi.StateType.FOCUSED))
+
+
+def test_slider_exposes_and_updates_its_numeric_value(
+    lege_application: Atspi.Accessible,
+) -> None:
+    master_volume = find_node(
+        lege_application, Atspi.Role.SLIDER, "Master volume"
+    )
+
+    assert Atspi.Value.set_current_value(master_volume, 74)
+    wait_for(
+        lambda: Atspi.Value.get_current_value(master_volume) == pytest.approx(70)
+    )
+
+    assert Atspi.Component.grab_focus(master_volume)
+    wait_for(
+        lambda: master_volume.get_state_set().contains(Atspi.StateType.FOCUSED)
+    )
+    assert Atspi.generate_keyboard_event(XK_RIGHT, None, Atspi.KeySynthType.SYM)
+    wait_for(
+        lambda: Atspi.Value.get_current_value(master_volume) == pytest.approx(80)
+    )
+    assert Atspi.generate_keyboard_event(XK_LEFT, None, Atspi.KeySynthType.SYM)
+    wait_for(
+        lambda: Atspi.Value.get_current_value(master_volume) == pytest.approx(70)
+    )
+
+    assert Atspi.Value.set_current_value(master_volume, 200)
+    wait_for(
+        lambda: Atspi.Value.get_current_value(master_volume) == pytest.approx(100)
+    )
+    assert Atspi.Value.set_current_value(master_volume, -10)
+    wait_for(
+        lambda: Atspi.Value.get_current_value(master_volume) == pytest.approx(0)
+    )
 
 
 def test_related_names_and_descriptions_update_incrementally(

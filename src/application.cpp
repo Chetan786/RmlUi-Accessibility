@@ -176,6 +176,69 @@ constexpr auto hello_world_document = R"RML(
             background-color: #2563eb;
         }
 
+        .range-row {
+            display: flex;
+            align-items: center;
+            margin-top: 24px;
+            font-size: 22px;
+        }
+
+        .range-label {
+            margin-right: 12px;
+        }
+
+        input.range {
+            width: 320px;
+            height: 32px;
+            tab-index: auto;
+        }
+
+        input.range slidertrack {
+            height: 18px;
+            margin-top: 5px;
+            border: 2px #60a5fa;
+            border-radius: 9px;
+            background-color: #1f2937;
+        }
+
+        input.range:focus slidertrack {
+            border-color: #fbbf24;
+            background-color: #374151;
+        }
+
+        input.range sliderprogress {
+            height: 8px;
+            margin-top: 5px;
+            border-radius: 4px;
+            background-color: #2563eb;
+        }
+
+        input.range sliderbar {
+            width: 24px;
+            height: 24px;
+            margin-top: -3px;
+            margin-right: -10px;
+            margin-left: -10px;
+            border: 2px #f9fafb;
+            border-radius: 12px;
+            background-color: #2563eb;
+        }
+
+        input.range sliderarrowdec,
+        input.range sliderarrowinc {
+            width: 20px;
+            height: 20px;
+            margin-top: 6px;
+            border: 2px #60a5fa;
+            border-radius: 4px;
+            background-color: #1f2937;
+        }
+
+        input.range sliderarrowdec:active,
+        input.range sliderarrowinc:active {
+            background-color: #2563eb;
+        }
+
         p {
             margin-top: 16px;
             font-size: 24px;
@@ -226,6 +289,12 @@ constexpr auto hello_world_document = R"RML(
             <option value="hard">Hard</option>
         </select>
         <span id="difficulty-description" class="field-description">Changes enemy strength</span>
+    </div>
+    <div class="range-row">
+        <label class="range-label" for="master-volume">Master volume</label>
+        <input id="master-volume" type="range" class="range" min="0" max="100" step="10" value="40"
+               data-a11y-describedby="master-volume-description" />
+        <span id="master-volume-description" class="field-description">Controls overall game volume</span>
     </div>
     <div id="live-status" data-a11y-role="status" data-a11y-live="polite" data-a11y-atomic="true"></div>
     <div id="visibility-content">

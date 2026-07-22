@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <functional>
 #include <limits>
 #include <utility>
@@ -79,6 +80,8 @@ accesskit_role ToAccessKitRole(const String& role)
 		return ACCESSKIT_ROLE_BUTTON;
 	if (role == "checkbox")
 		return ACCESSKIT_ROLE_CHECK_BOX;
+	if (role == "slider")
+		return ACCESSKIT_ROLE_SLIDER;
 	if (role == "text-input")
 		return ACCESSKIT_ROLE_TEXT_INPUT;
 	if (role == "text-run")
@@ -243,6 +246,29 @@ bool AccessibilityBridge::ProcessPendingActions()
 			{
 				select->HideSelectBox();
 				handled_action = true;
+			}
+			break;
+		case PendingActionType::Decrement:
+		case PendingActionType::Increment:
+		case PendingActionType::SetValue:
+			if (auto* input = rmlui_dynamic_cast<ElementFormControlInput*>(target);
+				input && input->GetAttribute<String>("type", "text") == "range" && !input->IsDisabled())
+			{
+				double new_value = action.numeric_value;
+				if (action.type != PendingActionType::SetValue)
+				{
+					const double value = input->GetAttribute<float>("value", 0.f);
+					double step = input->GetAttribute<float>("step", 1.f);
+					if (step == 0)
+						step = 1;
+					new_value = value + (action.type == PendingActionType::Increment ? step : -step);
+				}
+
+				if (std::isfinite(new_value))
+				{
+					input->SetValue(CreateString("%.9g", new_value));
+					handled_action = true;
+				}
 			}
 			break;
 		}
@@ -820,7 +846,7 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 	if (node.role == "heading" && tag_name.size() == 2 && tag_name[0] == 'h' && tag_name[1] >= '1' &&
 		tag_name[1] <= '6')
 		node.level = std::size_t(tag_name[1] - '0');
-	if (node.role == "checkbox" || node.role == "text-input")
+	if (node.role == "checkbox" || node.role == "text-input" || node.role == "slider")
 	{
 		if (const auto* input = rmlui_dynamic_cast<const ElementFormControlInput*>(&element))
 		{
@@ -840,10 +866,20 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 				node.text_selection_anchor_offset = std::min(std::size_t(std::max(selection_start, 0)), character_count);
 				node.text_selection_focus_offset = std::min(std::size_t(std::max(selection_end, 0)), character_count);
 			}
+			else if (node.role == "slider")
+			{
+				node.has_numeric_value = true;
+				node.numeric_value = input->GetAttribute<float>("value", 0.f);
+				node.min_numeric_value = input->GetAttribute<float>("min", 0.f);
+				node.max_numeric_value = input->GetAttribute<float>("max", 100.f);
+				const double step = input->GetAttribute<float>("step", 1.f);
+				node.numeric_value_step = step == 0 ? 1 : std::abs(step);
+				node.is_vertical = input->GetAttribute<String>("orientation", "horizontal") == "vertical";
+			}
 		}
 		if (node.role == "checkbox")
 			node.is_checked = element.HasAttribute("checked");
-		else
+		else if (node.role == "text-input")
 			node.placeholder = element.GetAttribute<String>("placeholder", "");
 	}
 	else if (node.role == "combo-box")
@@ -929,6 +965,9 @@ bool AccessibilityBridge::UpdateNodeSnapshot(NodeSnapshot node, std::vector<Node
 	if (iterator != node_snapshot.end() && iterator->role == node.role && iterator->name == node.name &&
 		iterator->description == node.description &&
 		iterator->value == node.value && iterator->placeholder == node.placeholder && iterator->level == node.level &&
+		iterator->has_numeric_value == node.has_numeric_value && iterator->numeric_value == node.numeric_value &&
+		iterator->min_numeric_value == node.min_numeric_value && iterator->max_numeric_value == node.max_numeric_value &&
+		iterator->numeric_value_step == node.numeric_value_step && iterator->is_vertical == node.is_vertical &&
 		iterator->has_bounds == node.has_bounds &&
 		(!node.has_bounds || iterator->bounds == node.bounds) && iterator->is_checked == node.is_checked &&
 		iterator->is_disabled == node.is_disabled && iterator->has_expanded == node.has_expanded &&
@@ -969,6 +1008,8 @@ String AccessibilityBridge::GetAccessibilityRole(const Element& element) const
 		return "button";
 	if (tag == "input" && element.GetAttribute<String>("type", "text") == "checkbox")
 		return "checkbox";
+	if (tag == "input" && element.GetAttribute<String>("type", "text") == "range")
+		return "slider";
 	if (tag == "input" && element.GetAttribute<String>("type", "text") == "text")
 		return "text-input";
 	if (tag == "select")
@@ -1114,6 +1155,10 @@ void AccessibilityBridge::LogUpdate(const std::vector<NodeSnapshot>& changed_nod
 		String state;
 		if (node.role == "checkbox")
 			state = CreateString(" checked=%s disabled=%s", node.is_checked ? "true" : "false", node.is_disabled ? "true" : "false");
+		else if (node.role == "slider")
+			state = CreateString(" value=%g range=[%g, %g] step=%g orientation=%s disabled=%s", node.numeric_value,
+				node.min_numeric_value, node.max_numeric_value, node.numeric_value_step,
+				node.is_vertical ? "vertical" : "horizontal", node.is_disabled ? "true" : "false");
 		else if (node.role == "text-input")
 			state = CreateString(" placeholder=\"%s\" disabled=%s selection=[%zu, %zu]", node.placeholder.c_str(),
 				node.is_disabled ? "true" : "false", node.text_selection_anchor_offset, node.text_selection_focus_offset);
@@ -1218,6 +1263,15 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 	}
 	if (snapshot_node.role == "checkbox")
 		accesskit_node_set_toggled(node, snapshot_node.is_checked ? ACCESSKIT_TOGGLED_TRUE : ACCESSKIT_TOGGLED_FALSE);
+	if (snapshot_node.role == "slider" && snapshot_node.has_numeric_value)
+	{
+		accesskit_node_set_numeric_value(node, snapshot_node.numeric_value);
+		accesskit_node_set_min_numeric_value(node, snapshot_node.min_numeric_value);
+		accesskit_node_set_max_numeric_value(node, snapshot_node.max_numeric_value);
+		accesskit_node_set_numeric_value_step(node, snapshot_node.numeric_value_step);
+		accesskit_node_set_orientation(node,
+			snapshot_node.is_vertical ? ACCESSKIT_ORIENTATION_VERTICAL : ACCESSKIT_ORIENTATION_HORIZONTAL);
+	}
 	if (snapshot_node.role == "combo-box")
 	{
 		if (!snapshot_node.value.empty())
@@ -1268,6 +1322,13 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 	}
 	else if (snapshot_node.role == "text-input" && !snapshot_node.is_disabled)
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_FOCUS);
+	else if (snapshot_node.role == "slider" && !snapshot_node.is_disabled)
+	{
+		accesskit_node_add_action(node, ACCESSKIT_ACTION_FOCUS);
+		accesskit_node_add_action(node, ACCESSKIT_ACTION_DECREMENT);
+		accesskit_node_add_action(node, ACCESSKIT_ACTION_INCREMENT);
+		accesskit_node_add_action(node, ACCESSKIT_ACTION_SET_VALUE);
+	}
 	else if (snapshot_node.role == "combo-box" && !snapshot_node.is_disabled)
 	{
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_FOCUS);
@@ -1387,6 +1448,16 @@ void AccessibilityBridge::HandleAccessKitAction(accesskit_action_request* reques
 		pending_action.type = PendingActionType::Expand;
 	else if (request->action == ACCESSKIT_ACTION_COLLAPSE)
 		pending_action.type = PendingActionType::Collapse;
+	else if (request->action == ACCESSKIT_ACTION_DECREMENT)
+		pending_action.type = PendingActionType::Decrement;
+	else if (request->action == ACCESSKIT_ACTION_INCREMENT)
+		pending_action.type = PendingActionType::Increment;
+	else if (request->action == ACCESSKIT_ACTION_SET_VALUE && request->data.has_value &&
+		request->data.value.tag == ACCESSKIT_ACTION_DATA_NUMERIC_VALUE)
+	{
+		pending_action.type = PendingActionType::SetValue;
+		pending_action.numeric_value = request->data.value.numeric_value;
+	}
 	else
 	{
 		accesskit_action_request_free(request);

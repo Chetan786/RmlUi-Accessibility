@@ -119,7 +119,13 @@ private:
 		String placeholder;
 		std::size_t level = 0;
 		Rectanglef bounds;
+		double numeric_value = 0;
+		double min_numeric_value = 0;
+		double max_numeric_value = 0;
+		double numeric_value_step = 0;
 		bool has_bounds = false;
+		bool has_numeric_value = false;
+		bool is_vertical = false;
 		bool is_checked = false;
 		bool is_disabled = false;
 		bool has_expanded = false;
@@ -138,11 +144,12 @@ private:
 		std::vector<AccessibilityNodeId> children;
 	};
 
-	enum class PendingActionType { Focus, Click, Expand, Collapse };
+	enum class PendingActionType { Focus, Click, Expand, Collapse, Decrement, Increment, SetValue };
 
 	struct PendingAction {
 		AccessibilityNodeId target = 0;
 		PendingActionType type = PendingActionType::Focus;
+		double numeric_value = 0;
 	};
 
 	struct TrackedTextElement {
