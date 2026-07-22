@@ -10,12 +10,15 @@
 
 #include <RmlUi/Core/ElementInstancer.h>
 #include <RmlUi/Core/ObserverPtr.h>
+#include <RmlUi/Core/StringUtilities.h>
 
 #if defined(__clang__) || defined(__GNUC__)
 	#pragma GCC diagnostic pop
 #endif
 
+#include <atomic>
 #include <mutex>
+#include <optional>
 #include <vector>
 
 struct accesskit_action_request;
@@ -26,6 +29,8 @@ struct accesskit_unix_adapter;
 namespace Rml {
 
 class ElementText;
+
+enum class AccessibilityAnnouncementPriority { Polite, Assertive };
 
 /// Called from an AccessKit worker thread when pending actions need main-thread processing.
 using AccessibilityWakeCallback = void (*)(void* userdata);
@@ -40,6 +45,13 @@ public:
 
 	void AttachDocument(ElementDocument& document);
 	void SetWindowFocus(bool is_focused);
+	/// Returns true while the platform accessibility adapter is active for this application.
+	[[nodiscard]] bool IsActive() const { return accesskit_active.load(); }
+	/// Submit speech through an active AccessKit adapter without requiring a document node.
+	/// Must be called on the RmlUi thread. The message is copied by AccessKit before this function returns.
+	/// Returns false when no assistive technology is active.
+	[[nodiscard]] bool Announce(StringView message,
+		AccessibilityAnnouncementPriority priority = AccessibilityAnnouncementPriority::Polite);
 	/// Execute and remove all pending AccessKit actions. Must be called on the RmlUi thread.
 	bool ProcessPendingActions();
 	void Update();
@@ -84,6 +96,12 @@ private:
 		String text;
 	};
 
+	struct DirectAnnouncement {
+		AccessibilityNodeId node_id = 0;
+		StringView message;
+		AccessibilityAnnouncementPriority priority = AccessibilityAnnouncementPriority::Polite;
+	};
+
 	void BindSubtree(Element& element);
 	void UnbindSubtree(Element& element);
 	void BindElement(ElementAccessibilityState& state);
@@ -115,8 +133,11 @@ private:
 	void InitialiseAccessKit();
 	void PublishAccessKitUpdate();
 	accesskit_node* BuildAccessKitNode(const NodeSnapshot& snapshot_node) const;
-	accesskit_tree_update* BuildAccessKitInitialTree() const;
-	accesskit_tree_update* BuildAccessKitUpdate() const;
+	accesskit_node* BuildAccessKitWindowNode(
+		AccessibilityNodeId document_node_id, AccessibilityNodeId announcement_node_id) const;
+	accesskit_node* BuildAccessKitAnnouncementNode(const DirectAnnouncement& announcement) const;
+	accesskit_tree_update* BuildAccessKitInitialTree();
+	accesskit_tree_update* BuildAccessKitUpdate();
 	static accesskit_tree_update* HandleAccessKitActivation(void* userdata);
 	static accesskit_tree_update* HandleAccessKitUpdate(void* userdata);
 	static void HandleAccessKitAction(accesskit_action_request* request, void* userdata);
@@ -132,6 +153,10 @@ private:
 	mutable std::mutex snapshot_mutex;
 	std::vector<NodeSnapshot> node_snapshot;
 	std::vector<NodeSnapshot> pending_node_update;
+	std::optional<DirectAnnouncement> pending_direct_announcement;
+	AccessibilityNodeId published_document_node_id = 0;
+	AccessibilityNodeId published_direct_announcement_node_id = 0;
+	bool direct_announcement_update_built = false;
 	std::vector<AccessibilityNodeId> removed_node_ids;
 	std::vector<TrackedTextElement> tracked_text_elements;
 	std::mutex pending_action_mutex;
@@ -139,6 +164,7 @@ private:
 	AccessibilityWakeCallback wake_callback = nullptr;
 	void* wake_callback_userdata = nullptr;
 	accesskit_unix_adapter* accesskit_adapter = nullptr;
+	std::atomic_bool accesskit_active = false;
 	AccessibilityNodeId focused_node_id = 0;
 	bool window_focused = false;
 };

@@ -122,6 +122,7 @@ constexpr auto hello_world_document = R"RML(
     </div>
     <div id="live-status" data-a11y-role="status" data-a11y-live="polite" data-a11y-atomic="true"></div>
     <button id="status-button">Announce status</button>
+    <button id="direct-announcement-button">Direct announcement</button>
     <button id="prototype-button">Change content</button>
 </body>
 </rml>
@@ -241,6 +242,20 @@ void Application::ProcessEvent(Rml::Event& event) {
     }
 
     Rml::ElementDocument* document = event.GetTargetElement()->GetOwnerDocument();
+    if (event.GetTargetElement()->GetId() == "direct-announcement-button") {
+        const bool accessibility_active = accessibility_bridge_->IsActive();
+        const bool submitted = accessibility_bridge_->Announce(
+            "Direct game announcement",
+            Rml::AccessibilityAnnouncementPriority::Assertive
+        );
+        SDL_Log(
+            "Accessibility prototype direct announcement active=%s submitted=%s",
+            accessibility_active ? "true" : "false",
+            submitted ? "true" : "false"
+        );
+        return;
+    }
+
     if (event.GetTargetElement()->GetId() == "status-button") {
         Rml::Element* live_status = document != nullptr ? document->GetElementById("live-status") : nullptr;
         if (live_status == nullptr) {
@@ -381,7 +396,7 @@ bool Application::InitialiseRmlUi() {
     accessibility_bridge_->AttachDocument(*document);
     accessibility_bridge_->SetWindowFocus((SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) != 0);
 
-    for (const char* button_id : {"status-button", "prototype-button"}) {
+    for (const char* button_id : {"status-button", "direct-announcement-button", "prototype-button"}) {
         Rml::Element* button = document->GetElementById(button_id);
         if (button == nullptr) {
             SDL_Log("Could not find the accessibility prototype button '%s'", button_id);

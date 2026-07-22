@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <cctype>
 #include <functional>
+#include <limits>
 #include <utility>
 
 #if ((defined(__linux__) || defined(__DragonFly__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)) && !defined(__ANDROID__))
@@ -65,6 +66,7 @@ AccessibilityBridge::AccessibilityBridge(AccessibilityWakeCallback new_wake_call
 	Factory::RegisterElementInstancer("*", &element_instancer);
 	Factory::RegisterElementInstancer("body", &document_instancer);
 	Factory::RegisterElementInstancer("input", &input_instancer);
+	InitialiseAccessKit();
 }
 
 AccessibilityBridge::~AccessibilityBridge()
@@ -94,6 +96,41 @@ void AccessibilityBridge::SetWindowFocus(bool is_focused)
 #if defined(RMLUI_ACCESSKIT_UNIX)
 	if (accesskit_adapter)
 		accesskit_unix_adapter_update_window_focus_state(accesskit_adapter, is_focused);
+#endif
+}
+
+bool AccessibilityBridge::Announce(StringView message, AccessibilityAnnouncementPriority priority)
+{
+	if (message.empty())
+		return false;
+
+#if defined(RMLUI_ACCESSKIT_UNIX)
+	InitialiseAccessKit();
+	{
+		const std::lock_guard lock(snapshot_mutex);
+		pending_direct_announcement = DirectAnnouncement{next_node_id++, message, priority};
+		direct_announcement_update_built = false;
+	}
+
+	PublishAccessKitUpdate();
+
+	bool submitted = false;
+	{
+		const std::lock_guard lock(snapshot_mutex);
+		submitted = direct_announcement_update_built;
+		pending_direct_announcement.reset();
+		direct_announcement_update_built = false;
+	}
+
+	const int log_message_length = static_cast<int>(
+		std::min(message.size(), static_cast<std::size_t>(std::numeric_limits<int>::max())));
+	Log::Message(Log::LT_INFO, "Accessibility direct announcement (%s, submitted=%s): \"%.*s\"",
+		priority == AccessibilityAnnouncementPriority::Assertive ? "assertive" : "polite", submitted ? "true" : "false",
+		log_message_length, message.begin());
+	return submitted;
+#else
+	(void)priority;
+	return false;
 #endif
 }
 
@@ -693,7 +730,7 @@ bool AccessibilityBridge::UpdateFocusedNodeId()
 void AccessibilityBridge::InitialiseAccessKit()
 {
 #if defined(RMLUI_ACCESSKIT_UNIX)
-	if (accesskit_adapter || node_snapshot.empty())
+	if (accesskit_adapter)
 		return;
 
 	accesskit_adapter = accesskit_unix_adapter_new(
@@ -768,7 +805,29 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 	return node;
 }
 
-accesskit_tree_update* AccessibilityBridge::BuildAccessKitInitialTree() const
+accesskit_node* AccessibilityBridge::BuildAccessKitWindowNode(
+	AccessibilityNodeId document_node_id, AccessibilityNodeId announcement_node_id) const
+{
+	accesskit_node* node = accesskit_node_new(ACCESSKIT_ROLE_WINDOW);
+	accesskit_node_set_label(node, "LEGE");
+	if (document_node_id != 0)
+		accesskit_node_push_child(node, document_node_id);
+	if (announcement_node_id != 0)
+		accesskit_node_push_child(node, announcement_node_id);
+	return node;
+}
+
+accesskit_node* AccessibilityBridge::BuildAccessKitAnnouncementNode(const DirectAnnouncement& announcement) const
+{
+	const bool assertive = announcement.priority == AccessibilityAnnouncementPriority::Assertive;
+	accesskit_node* node = accesskit_node_new(assertive ? ACCESSKIT_ROLE_ALERT : ACCESSKIT_ROLE_STATUS);
+	accesskit_node_set_label_with_length(node, announcement.message.begin(), announcement.message.size());
+	accesskit_node_set_live(node, assertive ? ACCESSKIT_LIVE_ASSERTIVE : ACCESSKIT_LIVE_POLITE);
+	accesskit_node_set_live_atomic(node);
+	return node;
+}
+
+accesskit_tree_update* AccessibilityBridge::BuildAccessKitInitialTree()
 {
 	const std::lock_guard lock(snapshot_mutex);
 	const std::size_t node_count = node_snapshot.size() + 1;
@@ -778,13 +837,12 @@ accesskit_tree_update* AccessibilityBridge::BuildAccessKitInitialTree() const
 	accesskit_tree_set_toolkit_name(tree, "RmlUi");
 	accesskit_tree_update_set_tree(update, tree);
 
-	accesskit_node* window_node = accesskit_node_new(ACCESSKIT_ROLE_WINDOW);
-	accesskit_node_set_label(window_node, "LEGE");
 	const auto document_iterator = std::find_if(node_snapshot.begin(), node_snapshot.end(),
 		[](const NodeSnapshot& node) { return node.role == "document"; });
-	if (document_iterator != node_snapshot.end())
-		accesskit_node_push_child(window_node, document_iterator->id);
-	accesskit_tree_update_push_node(update, accesskit_window_node_id, window_node);
+	published_document_node_id = document_iterator != node_snapshot.end() ? document_iterator->id : 0;
+	published_direct_announcement_node_id = 0;
+	accesskit_tree_update_push_node(
+		update, accesskit_window_node_id, BuildAccessKitWindowNode(published_document_node_id, 0));
 
 	for (const NodeSnapshot& snapshot_node : node_snapshot)
 		accesskit_tree_update_push_node(update, snapshot_node.id, BuildAccessKitNode(snapshot_node));
@@ -792,18 +850,45 @@ accesskit_tree_update* AccessibilityBridge::BuildAccessKitInitialTree() const
 	return update;
 }
 
-accesskit_tree_update* AccessibilityBridge::BuildAccessKitUpdate() const
+accesskit_tree_update* AccessibilityBridge::BuildAccessKitUpdate()
 {
 	const std::lock_guard lock(snapshot_mutex);
-	accesskit_tree_update* update = accesskit_tree_update_with_capacity_and_focus(pending_node_update.size(), focused_node_id);
+	const std::size_t announcement_node_count = pending_direct_announcement ? 1 : 0;
+	const auto document_iterator = std::find_if(node_snapshot.begin(), node_snapshot.end(),
+		[](const NodeSnapshot& node) { return node.role == "document"; });
+	const AccessibilityNodeId document_node_id = document_iterator != node_snapshot.end() ? document_iterator->id : 0;
+	const AccessibilityNodeId announcement_node_id = pending_direct_announcement ? pending_direct_announcement->node_id :
+		published_direct_announcement_node_id;
+	const bool window_node_changed = document_node_id != published_document_node_id ||
+		announcement_node_id != published_direct_announcement_node_id;
+	accesskit_tree_update* update =
+		accesskit_tree_update_with_capacity_and_focus(
+			pending_node_update.size() + announcement_node_count + std::size_t(window_node_changed), focused_node_id);
 	for (const NodeSnapshot& snapshot_node : pending_node_update)
 		accesskit_tree_update_push_node(update, snapshot_node.id, BuildAccessKitNode(snapshot_node));
+
+	if (window_node_changed)
+	{
+		accesskit_tree_update_push_node(
+			update, accesskit_window_node_id, BuildAccessKitWindowNode(document_node_id, announcement_node_id));
+		published_document_node_id = document_node_id;
+		published_direct_announcement_node_id = announcement_node_id;
+	}
+	if (pending_direct_announcement)
+	{
+		accesskit_tree_update_push_node(update, pending_direct_announcement->node_id,
+			BuildAccessKitAnnouncementNode(*pending_direct_announcement));
+		direct_announcement_update_built = true;
+	}
 	return update;
 }
 
 accesskit_tree_update* AccessibilityBridge::HandleAccessKitActivation(void* userdata)
 {
-	return static_cast<AccessibilityBridge*>(userdata)->BuildAccessKitInitialTree();
+	AccessibilityBridge& bridge = *static_cast<AccessibilityBridge*>(userdata);
+	accesskit_tree_update* initial_tree = bridge.BuildAccessKitInitialTree();
+	bridge.accesskit_active.store(true);
+	return initial_tree;
 }
 
 accesskit_tree_update* AccessibilityBridge::HandleAccessKitUpdate(void* userdata)
@@ -848,7 +933,11 @@ void AccessibilityBridge::HandleAccessKitAction(accesskit_action_request* reques
 
 void AccessibilityBridge::HandleAccessKitDeactivation(void* userdata)
 {
-	(void)userdata;
+	AccessibilityBridge& bridge = *static_cast<AccessibilityBridge*>(userdata);
+	bridge.accesskit_active.store(false);
+	const std::lock_guard lock(bridge.snapshot_mutex);
+	bridge.published_document_node_id = 0;
+	bridge.published_direct_announcement_node_id = 0;
 }
 
 } // namespace Rml
