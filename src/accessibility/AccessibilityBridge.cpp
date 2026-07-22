@@ -44,6 +44,8 @@ accesskit_role ToAccessKitRole(const String& role)
 		return ACCESSKIT_ROLE_BUTTON;
 	if (role == "checkbox")
 		return ACCESSKIT_ROLE_CHECK_BOX;
+	if (role == "text-input")
+		return ACCESSKIT_ROLE_TEXT_INPUT;
 
 	return ACCESSKIT_ROLE_GENERIC_CONTAINER;
 }
@@ -373,11 +375,18 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 	if (node.role == "heading" && tag_name.size() == 2 && tag_name[0] == 'h' && tag_name[1] >= '1' &&
 		tag_name[1] <= '6')
 		node.level = std::size_t(tag_name[1] - '0');
-	if (node.role == "checkbox")
+	if (node.role == "checkbox" || node.role == "text-input")
 	{
-		node.is_checked = element.HasAttribute("checked");
 		if (const auto* input = rmlui_dynamic_cast<const ElementFormControlInput*>(&element))
+		{
 			node.is_disabled = input->IsDisabled();
+			if (node.role == "text-input")
+				node.value = input->GetValue();
+		}
+		if (node.role == "checkbox")
+			node.is_checked = element.HasAttribute("checked");
+		else
+			node.placeholder = element.GetAttribute<String>("placeholder", "");
 	}
 	node.has_bounds = GetElementBounds(element, node.bounds);
 
@@ -411,7 +420,8 @@ bool AccessibilityBridge::UpdateNodeSnapshot(NodeSnapshot node, std::vector<Node
 	auto iterator = std::find_if(node_snapshot.begin(), node_snapshot.end(),
 		[&node](const NodeSnapshot& existing) { return existing.id == node.id; });
 	if (iterator != node_snapshot.end() && iterator->role == node.role && iterator->name == node.name &&
-		iterator->level == node.level && iterator->has_bounds == node.has_bounds &&
+		iterator->value == node.value && iterator->placeholder == node.placeholder && iterator->level == node.level &&
+		iterator->has_bounds == node.has_bounds &&
 		(!node.has_bounds || iterator->bounds == node.bounds) && iterator->is_checked == node.is_checked &&
 		iterator->is_disabled == node.is_disabled && iterator->children == node.children)
 		return false;
@@ -442,6 +452,8 @@ String AccessibilityBridge::GetAccessibilityRole(const Element& element) const
 		return "button";
 	if (tag == "input" && element.GetAttribute<String>("type", "text") == "checkbox")
 		return "checkbox";
+	if (tag == "input" && element.GetAttribute<String>("type", "text") == "text")
+		return "text-input";
 	if (tag == "p")
 		return "paragraph";
 	if (tag.size() == 2 && tag[0] == 'h' && tag[1] >= '1' && tag[1] <= '6')
@@ -524,6 +536,9 @@ void AccessibilityBridge::LogUpdate(const std::vector<NodeSnapshot>& changed_nod
 			"none";
 		const String state = node.role == "checkbox" ?
 			CreateString(" checked=%s disabled=%s", node.is_checked ? "true" : "false", node.is_disabled ? "true" : "false") :
+			node.role == "text-input" ?
+			CreateString(" value=\"%s\" placeholder=\"%s\" disabled=%s", node.value.c_str(), node.placeholder.c_str(),
+				node.is_disabled ? "true" : "false") :
 			"";
 		Log::Message(Log::LT_INFO, "  node=%llu role=%s name=\"%s\"%s bounds=%s children=[%s]",
 			static_cast<unsigned long long>(node.id), node.role.c_str(), node.name.c_str(), state.c_str(), bounds.c_str(),
@@ -608,6 +623,12 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 	}
 	if (snapshot_node.role == "checkbox")
 		accesskit_node_set_toggled(node, snapshot_node.is_checked ? ACCESSKIT_TOGGLED_TRUE : ACCESSKIT_TOGGLED_FALSE);
+	if (snapshot_node.role == "text-input")
+	{
+		accesskit_node_set_value(node, snapshot_node.value.c_str());
+		if (!snapshot_node.placeholder.empty())
+			accesskit_node_set_placeholder(node, snapshot_node.placeholder.c_str());
+	}
 	if (snapshot_node.is_disabled)
 		accesskit_node_set_disabled(node);
 	if ((snapshot_node.role == "button" || snapshot_node.role == "checkbox") && !snapshot_node.is_disabled)
@@ -615,6 +636,8 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_FOCUS);
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_CLICK);
 	}
+	else if (snapshot_node.role == "text-input" && !snapshot_node.is_disabled)
+		accesskit_node_add_action(node, ACCESSKIT_ACTION_FOCUS);
 	for (const AccessibilityNodeId child_id : snapshot_node.children)
 		accesskit_node_push_child(node, child_id);
 	return node;

@@ -70,6 +70,32 @@ constexpr auto hello_world_document = R"RML(
             border-color: #fbbf24;
         }
 
+        .text-field-row {
+            display: flex;
+            align-items: center;
+            margin-top: 24px;
+            font-size: 22px;
+        }
+
+        .text-field-label {
+            margin-right: 12px;
+        }
+
+        input.text-field {
+            width: 320px;
+            padding: 12px 16px;
+            border: 2px #60a5fa;
+            border-radius: 6px;
+            background-color: #1f2937;
+            color: #f9fafb;
+            font-size: 22px;
+        }
+
+        input.text-field:focus {
+            border-color: #fbbf24;
+            background-color: #374151;
+        }
+
         p {
             margin-top: 16px;
             font-size: 24px;
@@ -82,6 +108,10 @@ constexpr auto hello_world_document = R"RML(
     <div class="checkbox-row">
         <input type="checkbox" class="checkbox" data-a11y-label="Enable spatial audio" />
         <span>Enable spatial audio</span>
+    </div>
+    <div class="text-field-row">
+        <span class="text-field-label">Player name</span>
+        <input type="text" class="text-field" data-a11y-label="Player name" placeholder="Enter player name" />
     </div>
     <button id="prototype-button">Change content</button>
 </body>

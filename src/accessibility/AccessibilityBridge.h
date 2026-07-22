@@ -51,6 +51,8 @@ private:
 		AccessibilityNodeId id = 0;
 		String role;
 		String name;
+		String value;
+		String placeholder;
 		std::size_t level = 0;
 		Rectanglef bounds;
 		bool has_bounds = false;
