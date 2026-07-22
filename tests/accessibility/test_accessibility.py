@@ -16,6 +16,8 @@ from gi.repository import Atspi, GLib  # noqa: E402
 
 XK_F2 = 0xFFBF
 XK_F3 = 0xFFC0
+XK_F4 = 0xFFC1
+XK_F5 = 0xFFC2
 
 
 def find_application(pid: int, timeout: float = 15) -> Atspi.Accessible:
@@ -35,8 +37,18 @@ def find_application(pid: int, timeout: float = 15) -> Atspi.Accessible:
 
 def walk(root: Atspi.Accessible) -> Iterator[Atspi.Accessible]:
     yield root
-    for index in range(root.get_child_count()):
-        yield from walk(root.get_child_at_index(index))
+    try:
+        child_count = root.get_child_count()
+    except GLib.GError:
+        return
+
+    for index in range(child_count):
+        try:
+            child = root.get_child_at_index(index)
+        except GLib.GError:
+            continue
+        if child is not None:
+            yield from walk(child)
 
 
 def find_node(
@@ -244,6 +256,38 @@ def test_hidden_document_leaves_the_window_and_can_announce(
         find_node(lege_application, Atspi.Role.DOCUMENT_FRAME)
     finally:
         stop_listening(listener, event_type)
+
+
+def test_unloaded_document_is_replaced_without_stale_nodes(
+    lege_application: Atspi.Accessible,
+) -> None:
+    old_document = find_node(lege_application, Atspi.Role.DOCUMENT_FRAME)
+
+    assert Atspi.generate_keyboard_event(XK_F4, None, Atspi.KeySynthType.SYM)
+    wait_for(lambda: not any(
+        node.get_role() == Atspi.Role.DOCUMENT_FRAME
+        for node in walk(lege_application)
+    ))
+    window = find_node(lege_application, Atspi.Role.FRAME, "LEGE")
+    assert window.get_child_count() == 0
+
+    assert Atspi.generate_keyboard_event(XK_F5, None, Atspi.KeySynthType.SYM)
+    wait_for(lambda: any(
+        node.get_role() == Atspi.Role.HEADING and node.get_name() == "Hello world"
+        for node in walk(lege_application)
+    ))
+    new_document = find_node(lege_application, Atspi.Role.DOCUMENT_FRAME)
+    assert new_document != old_document
+
+    change_button = find_node(
+        lege_application, Atspi.Role.PUSH_BUTTON, "Change content"
+    )
+    assert Atspi.Action.do_action(change_button, 0)
+    wait_for(lambda: any(
+        node.get_role() == Atspi.Role.HEADING
+        and node.get_name() == "Hello from an incremental update"
+        for node in walk(lege_application)
+    ))
 
 
 def test_actions_update_the_accessible_tree(lege_application: Atspi.Accessible) -> None:

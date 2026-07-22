@@ -6,6 +6,7 @@
 #endif
 
 #include <RmlUi/Core/Context.h>
+#include <RmlUi/Core/Core.h>
 #include <RmlUi/Core/ElementText.h>
 #include <RmlUi/Core/ElementUtilities.h>
 #include <RmlUi/Core/Factory.h>
@@ -66,11 +67,15 @@ AccessibilityBridge::AccessibilityBridge(AccessibilityWakeCallback new_wake_call
 	Factory::RegisterElementInstancer("*", &element_instancer);
 	Factory::RegisterElementInstancer("body", &document_instancer);
 	Factory::RegisterElementInstancer("input", &input_instancer);
+	RegisterPlugin(this);
 	InitialiseAccessKit();
 }
 
 AccessibilityBridge::~AccessibilityBridge()
 {
+	UnregisterPlugin(this);
+	DetachDocument();
+
 #if defined(RMLUI_ACCESSKIT_UNIX)
 	if (accesskit_adapter)
 		accesskit_unix_adapter_free(accesskit_adapter);
@@ -82,11 +87,29 @@ AccessibilityBridge::~AccessibilityBridge()
 
 void AccessibilityBridge::AttachDocument(ElementDocument& new_document)
 {
-	if (document)
-		UnbindSubtree(*document.get());
+	if (document == &new_document)
+		return;
+
+	DetachDocument();
 
 	document = new_document.GetObserverPtr();
 	BindSubtree(new_document);
+}
+
+int AccessibilityBridge::GetEventClasses()
+{
+	return Plugin::EVT_BASIC | Plugin::EVT_DOCUMENT;
+}
+
+void AccessibilityBridge::OnDocumentUnload(ElementDocument* unloaded_document)
+{
+	if (document == unloaded_document)
+		DetachDocument();
+}
+
+void AccessibilityBridge::OnShutdown()
+{
+	DetachDocument();
 }
 
 void AccessibilityBridge::SetWindowFocus(bool is_focused)
@@ -254,6 +277,16 @@ void AccessibilityBridge::UnbindSubtree(Element& element)
 
 	if (ElementAccessibilityState* state = GetElementAccessibilityState(&element))
 		UnbindElement(*state);
+}
+
+void AccessibilityBridge::DetachDocument()
+{
+	if (document)
+		UnbindSubtree(*document.get());
+	document = nullptr;
+
+	const std::lock_guard lock(pending_action_mutex);
+	pending_actions.clear();
 }
 
 void AccessibilityBridge::BindElement(ElementAccessibilityState& state)

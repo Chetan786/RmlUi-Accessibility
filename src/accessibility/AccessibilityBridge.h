@@ -10,6 +10,7 @@
 
 #include <RmlUi/Core/ElementInstancer.h>
 #include <RmlUi/Core/ObserverPtr.h>
+#include <RmlUi/Core/Plugin.h>
 #include <RmlUi/Core/StringUtilities.h>
 
 #if defined(__clang__) || defined(__GNUC__)
@@ -35,10 +36,10 @@ enum class AccessibilityAnnouncementPriority { Polite, Assertive };
 /// Called from an AccessKit worker thread when pending actions need main-thread processing.
 using AccessibilityWakeCallback = void (*)(void* userdata);
 
-class AccessibilityBridge {
+class AccessibilityBridge : public Plugin {
 public:
 	explicit AccessibilityBridge(AccessibilityWakeCallback wake_callback = nullptr, void* wake_callback_userdata = nullptr);
-	~AccessibilityBridge();
+	~AccessibilityBridge() override;
 
 	AccessibilityBridge(const AccessibilityBridge&) = delete;
 	AccessibilityBridge& operator=(const AccessibilityBridge&) = delete;
@@ -55,6 +56,10 @@ public:
 	/// Execute and remove all pending AccessKit actions. Must be called on the RmlUi thread.
 	bool ProcessPendingActions();
 	void Update();
+
+	int GetEventClasses() override;
+	void OnDocumentUnload(ElementDocument* unloaded_document) override;
+	void OnShutdown() override;
 
 private:
 	friend class ElementAccessibilityState;
@@ -104,6 +109,7 @@ private:
 
 	void BindSubtree(Element& element);
 	void UnbindSubtree(Element& element);
+	void DetachDocument();
 	void BindElement(ElementAccessibilityState& state);
 	void UnbindElement(ElementAccessibilityState& state);
 	void QueueDirtyElement(ElementAccessibilityState& state, AccessibilityDirtyFlag dirty_flags);

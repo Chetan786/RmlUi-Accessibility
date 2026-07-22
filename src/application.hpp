@@ -40,6 +40,7 @@ private:
     static void SDLCALL ProcessAccessibilityActions(void* userdata);
     [[nodiscard]] bool CreateWindowAndGpuDevice();
     [[nodiscard]] bool InitialiseRmlUi();
+    [[nodiscard]] bool LoadPrototypeDocument();
     void Shutdown();
 
     SDL_Window* window_ = nullptr;

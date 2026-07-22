@@ -212,6 +212,22 @@ SDL_AppResult Application::OnEvent(SDL_Event& event) {
     }
 
     if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+        if (event.key.key == SDLK_F4 && document_) {
+            auto* document = rmlui_dynamic_cast<Rml::ElementDocument*>(document_.get());
+            document_ = nullptr;
+            document->Close();
+            SDL_Log("Accessibility prototype document unloaded; press F5 to load a replacement");
+            return SDL_APP_CONTINUE;
+        }
+
+        if (event.key.key == SDLK_F5 && !document_) {
+            if (!LoadPrototypeDocument()) {
+                return SDL_APP_FAILURE;
+            }
+            SDL_Log("Accessibility prototype replacement document loaded");
+            return SDL_APP_CONTINUE;
+        }
+
         if (event.key.key == SDLK_F2 && document_) {
             auto* document = rmlui_dynamic_cast<Rml::ElementDocument*>(document_.get());
             if (document->IsVisible()) {
@@ -467,6 +483,15 @@ bool Application::InitialiseRmlUi() {
         return false;
     }
 
+    if (!LoadPrototypeDocument()) {
+        return false;
+    }
+    accessibility_bridge_->SetWindowFocus((SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) != 0);
+
+    return true;
+}
+
+bool Application::LoadPrototypeDocument() {
     Rml::ElementDocument* document = context_->LoadDocumentFromMemory(hello_world_document, "hello.rml");
     if (document == nullptr) {
         SDL_Log("Could not load RmlUi hello-world document");
@@ -475,7 +500,9 @@ bool Application::InitialiseRmlUi() {
     document_ = document->GetObserverPtr();
     document->Show();
     accessibility_bridge_->AttachDocument(*document);
-    accessibility_bridge_->SetWindowFocus((SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) != 0);
+
+    alternate_content_visible_ = false;
+    visibility_content_visible_ = true;
 
     for (const char* button_id : {
              "visibility-button",
@@ -487,6 +514,8 @@ bool Application::InitialiseRmlUi() {
         Rml::Element* button = document->GetElementById(button_id);
         if (button == nullptr) {
             SDL_Log("Could not find the accessibility prototype button '%s'", button_id);
+            document_ = nullptr;
+            document->Close();
             return false;
         }
         button->AddEventListener(Rml::EventId::Click, this);
