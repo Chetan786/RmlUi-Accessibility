@@ -37,6 +37,8 @@ struct accesskit_unix_adapter;
 
 namespace Rml {
 
+enum class AccessibilityPresentationMode { Application, Document };
+
 class ElementText;
 
 enum class AccessibilityRelationType { LabelledBy, DescribedBy, Label };
@@ -91,6 +93,11 @@ public:
 	AccessibilityBridge& operator=(const AccessibilityBridge&) = delete;
 
 	void AttachDocument(ElementDocument& document);
+	/// Set a runtime presentation-mode override for the attached document.
+	void SetPresentationMode(AccessibilityPresentationMode mode);
+	/// Clear the runtime override and use the document's data-a11y-presentation attribute.
+	void ClearPresentationModeOverride();
+	[[nodiscard]] AccessibilityPresentationMode GetPresentationMode() const;
 	void SetWindowFocus(bool is_focused);
 	/// Returns true while the platform accessibility adapter is active for this application.
 	[[nodiscard]] bool IsActive() const { return accesskit_active.load(); }
@@ -272,6 +279,7 @@ private:
 	std::vector<NodeSnapshot> node_snapshot;
 	std::vector<NodeSnapshot> pending_node_update;
 	std::optional<DirectAnnouncement> pending_direct_announcement;
+	std::optional<AccessibilityPresentationMode> presentation_mode_override;
 	AccessibilityNodeId published_document_node_id = 0;
 	AccessibilityNodeId published_direct_announcement_node_id = 0;
 	bool direct_announcement_update_built = false;

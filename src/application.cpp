@@ -397,7 +397,7 @@ constexpr auto hello_world_document = R"RML(
         }
     </style>
 </head>
-<body>
+<body data-a11y-presentation="application">
     <h1 id="greeting">Hello world</h1>
     <div id="dynamic-content"></div>
     <div class="checkbox-row">
@@ -468,6 +468,7 @@ constexpr auto hello_world_document = R"RML(
     <div class="button-grid">
         <input id="input-button" type="button" class="input-button" value="Input button" />
         <input id="submit-button" type="submit" class="input-button" value="Submit button" />
+        <button id="toggle-presentation-button">Use document mode</button>
         <button id="visibility-button">Hide details</button>
         <button id="hide-document-button">Hide interface</button>
         <button id="status-button">Announce status</button>
@@ -693,6 +694,16 @@ void Application::ProcessEvent(Rml::Event& event) {
     if (event.GetTargetElement()->GetId() == "hide-document-button") {
         document->Hide();
         SDL_Log("Accessibility prototype document hidden; press F2 to show it");
+        return;
+    }
+
+    if (event.GetTargetElement()->GetId() == "toggle-presentation-button") {
+        const auto mode = accessibility_bridge_->GetPresentationMode();
+        accessibility_bridge_->SetPresentationMode(
+            mode == Rml::AccessibilityPresentationMode::Application ?
+                Rml::AccessibilityPresentationMode::Document : Rml::AccessibilityPresentationMode::Application);
+        event.GetTargetElement()->SetInnerRML(
+            mode == Rml::AccessibilityPresentationMode::Application ? "Use application mode" : "Use document mode");
         return;
     }
 
@@ -923,6 +934,7 @@ bool Application::LoadPrototypeDocument() {
     for (const char* button_id : {
              "input-button",
              "submit-button",
+             "toggle-presentation-button",
              "visibility-button",
              "hide-document-button",
              "status-button",

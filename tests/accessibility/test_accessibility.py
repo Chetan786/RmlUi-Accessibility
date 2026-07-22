@@ -84,6 +84,26 @@ def find_node(
     return matches[0]
 
 
+def find_content_root(root: Atspi.Accessible) -> Atspi.Accessible:
+    matches = [
+        node for node in walk(root)
+        if node.get_role() in (Atspi.Role.APPLICATION, Atspi.Role.EMBEDDED, Atspi.Role.DOCUMENT_FRAME)
+        and node.get_parent() is not None
+        and node.get_parent().get_role() == Atspi.Role.FRAME
+    ]
+    assert len(matches) == 1
+    return matches[0]
+
+
+def is_content_root(node: Atspi.Accessible) -> bool:
+    parent = node.get_parent()
+    return (
+        node.get_role() in (Atspi.Role.APPLICATION, Atspi.Role.EMBEDDED, Atspi.Role.DOCUMENT_FRAME)
+        and parent is not None
+        and parent.get_role() == Atspi.Role.FRAME
+    )
+
+
 def wait_for(predicate: Callable[[], bool], timeout: float = 10) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -176,7 +196,7 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
     window = find_node(
         lege_application, Atspi.Role.FRAME, "LEGE"
     )
-    document = find_node(lege_application, Atspi.Role.DOCUMENT_FRAME)
+    document = find_content_root(lege_application)
     assert document.get_name() == "LEGE Accessibility Prototype"
     heading = find_node(lege_application, Atspi.Role.HEADING, "Hello world")
     checkbox = find_node(
@@ -243,6 +263,7 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
     for name in (
         "Input button",
         "Submit button",
+        "Use document mode",
         "Hide details",
         "Hide interface",
         "Nested action",
@@ -254,7 +275,6 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
     ):
         button = find_node(lege_application, Atspi.Role.PUSH_BUTTON, name)
         assert Atspi.Action.get_n_actions(button) == 1
-
     for node in (
         document,
         heading,
@@ -272,6 +292,18 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
         bounds = Atspi.Component.get_extents(node, Atspi.CoordType.SCREEN)
         assert bounds.width > 0
         assert bounds.height > 0
+
+
+def test_presentation_mode_can_switch_document_root(
+    lege_application: Atspi.Accessible,
+) -> None:
+    toggle = find_node(lege_application, Atspi.Role.PUSH_BUTTON, "Use document mode")
+    assert find_content_root(lege_application).get_role() == Atspi.Role.EMBEDDED
+    assert Atspi.Action.do_action(toggle, 0)
+    wait_for(lambda: find_content_root(lege_application).get_role() == Atspi.Role.DOCUMENT_FRAME)
+    toggle = find_node(lege_application, Atspi.Role.PUSH_BUTTON, "Use application mode")
+    assert Atspi.Action.do_action(toggle, 0)
+    wait_for(lambda: find_content_root(lege_application).get_role() == Atspi.Role.EMBEDDED)
 
 
 def test_progress_indicator_updates_incrementally(
@@ -617,7 +649,7 @@ def test_hidden_document_leaves_the_window_and_can_announce(
         )
         assert Atspi.Action.do_action(hide_button, 0)
         wait_for(lambda: not any(
-            node.get_role() == Atspi.Role.DOCUMENT_FRAME
+            is_content_root(node)
             for node in walk(lege_application)
         ))
 
@@ -645,7 +677,7 @@ def test_hidden_document_leaves_the_window_and_can_announce(
             and node.get_name() == "Hello world"
             for node in walk(lege_application)
         ))
-        find_node(lege_application, Atspi.Role.DOCUMENT_FRAME)
+        find_content_root(lege_application)
     finally:
         stop_listening(listener, event_type)
 
@@ -653,11 +685,11 @@ def test_hidden_document_leaves_the_window_and_can_announce(
 def test_unloaded_document_is_replaced_without_stale_nodes(
     lege_application: Atspi.Accessible,
 ) -> None:
-    old_document = find_node(lege_application, Atspi.Role.DOCUMENT_FRAME)
+    old_document = find_content_root(lege_application)
 
     assert Atspi.generate_keyboard_event(XK_F4, None, Atspi.KeySynthType.SYM)
     wait_for(lambda: not any(
-        node.get_role() == Atspi.Role.DOCUMENT_FRAME
+            is_content_root(node)
         for node in walk(lege_application)
     ))
     window = find_node(lege_application, Atspi.Role.FRAME, "LEGE")
@@ -668,7 +700,7 @@ def test_unloaded_document_is_replaced_without_stale_nodes(
         node.get_role() == Atspi.Role.HEADING and node.get_name() == "Hello world"
         for node in walk(lege_application)
     ))
-    new_document = find_node(lege_application, Atspi.Role.DOCUMENT_FRAME)
+    new_document = find_content_root(lege_application)
     assert new_document != old_document
     replacement_checkbox = find_node(
         lege_application, Atspi.Role.CHECK_BOX, "Enable spatial audio"

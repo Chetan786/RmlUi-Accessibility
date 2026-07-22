@@ -195,6 +195,8 @@ accesskit_role ToAccessKitRole(const String& role)
 {
 	if (role == "document")
 		return ACCESSKIT_ROLE_DOCUMENT;
+	if (role == "application")
+		return ACCESSKIT_ROLE_APPLICATION;
 	if (role == "heading")
 		return ACCESSKIT_ROLE_HEADING;
 	if (role == "paragraph")
@@ -284,6 +286,37 @@ void AccessibilityBridge::AttachDocument(ElementDocument& new_document)
 	BindSubtree(new_document);
 	accessibility_relations_dirty = true;
 	radio_groups_dirty = true;
+}
+
+void AccessibilityBridge::SetPresentationMode(AccessibilityPresentationMode mode)
+{
+	presentation_mode_override = mode;
+	if (document)
+	{
+		if (ElementAccessibilityState* state = GetElementAccessibilityState(document.get()))
+			QueueDirtyElement(*state, AccessibilityDirtyFlag::Semantics | AccessibilityDirtyFlag::Subtree);
+	}
+}
+
+void AccessibilityBridge::ClearPresentationModeOverride()
+{
+	if (!presentation_mode_override)
+		return;
+	presentation_mode_override.reset();
+	if (document)
+	{
+		if (ElementAccessibilityState* state = GetElementAccessibilityState(document.get()))
+			QueueDirtyElement(*state, AccessibilityDirtyFlag::Semantics | AccessibilityDirtyFlag::Subtree);
+	}
+}
+
+AccessibilityPresentationMode AccessibilityBridge::GetPresentationMode() const
+{
+	if (presentation_mode_override)
+		return *presentation_mode_override;
+	if (document && document->GetAttribute<String>("data-a11y-presentation", "application") == "document")
+		return AccessibilityPresentationMode::Document;
+	return AccessibilityPresentationMode::Application;
 }
 
 int AccessibilityBridge::GetEventClasses()
@@ -1401,7 +1434,7 @@ String AccessibilityBridge::GetAccessibilityRole(const Element& element) const
 
 	const String& tag = element.GetTagName();
 	if (tag == "body")
-		return "document";
+		return GetPresentationMode() == AccessibilityPresentationMode::Document ? "document" : "application";
 	if (tag == "button")
 		return "button";
 	if (tag == "input" && (element.GetAttribute<String>("type", "text") == "button" ||
@@ -1457,7 +1490,7 @@ String AccessibilityBridge::GetAccessibleName(const Element& element) const
 		return related_name;
 
 	const String role = GetAccessibilityRole(element);
-	if (role == "document")
+	if (role == "document" || role == "application")
 	{
 		if (const ElementDocument* owner_document = element.GetOwnerDocument())
 			return owner_document->GetTitle();
@@ -1845,7 +1878,7 @@ accesskit_tree_update* AccessibilityBridge::BuildAccessKitInitialTree()
 	accesskit_tree_update_set_tree(update, tree);
 
 	const auto document_iterator = std::find_if(node_snapshot.begin(), node_snapshot.end(),
-		[](const NodeSnapshot& node) { return node.role == "document"; });
+		[](const NodeSnapshot& node) { return node.role == "document" || node.role == "application"; });
 	published_document_node_id = document_iterator != node_snapshot.end() ? document_iterator->id : 0;
 	published_direct_announcement_node_id = 0;
 	accesskit_tree_update_push_node(
@@ -1862,7 +1895,7 @@ accesskit_tree_update* AccessibilityBridge::BuildAccessKitUpdate()
 	const std::lock_guard lock(snapshot_mutex);
 	const std::size_t announcement_node_count = pending_direct_announcement ? 1 : 0;
 	const auto document_iterator = std::find_if(node_snapshot.begin(), node_snapshot.end(),
-		[](const NodeSnapshot& node) { return node.role == "document"; });
+		[](const NodeSnapshot& node) { return node.role == "document" || node.role == "application"; });
 	const AccessibilityNodeId document_node_id = document_iterator != node_snapshot.end() ? document_iterator->id : 0;
 	const AccessibilityNodeId announcement_node_id = pending_direct_announcement ? pending_direct_announcement->node_id :
 		published_direct_announcement_node_id;
