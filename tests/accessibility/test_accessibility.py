@@ -14,6 +14,10 @@ gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi, GLib  # noqa: E402
 
 
+XK_F2 = 0xFFBF
+XK_F3 = 0xFFC0
+
+
 def find_application(pid: int, timeout: float = 15) -> Atspi.Accessible:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -156,6 +160,7 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
 
     for name in (
         "Hide details",
+        "Hide interface",
         "Nested action",
         "Announce status",
         "Direct announcement",
@@ -195,6 +200,50 @@ def test_hidden_elements_leave_the_accessible_tree(
         for node in walk(lege_application)
     ))
     find_node(lege_application, Atspi.Role.PUSH_BUTTON, "Nested action")
+
+
+def test_hidden_document_leaves_the_window_and_can_announce(
+    lege_application: Atspi.Accessible,
+) -> None:
+    event_type = "object:announcement"
+    listener, events = listen(lege_application, event_type)
+    try:
+        hide_button = find_node(
+            lege_application, Atspi.Role.PUSH_BUTTON, "Hide interface"
+        )
+        assert Atspi.Action.do_action(hide_button, 0)
+        wait_for(lambda: not any(
+            node.get_role() == Atspi.Role.DOCUMENT_FRAME
+            for node in walk(lege_application)
+        ))
+
+        window = find_node(lege_application, Atspi.Role.FRAME, "LEGE")
+        assert window.get_child_count() == 0
+
+        assert Atspi.generate_keyboard_event(
+            XK_F3, None, Atspi.KeySynthType.SYM
+        )
+        wait_for(lambda: any(
+            event.any_data == "Hidden document announcement" for event in events
+        ))
+        announcement_events = [
+            event for event in events
+            if event.any_data == "Hidden document announcement"
+        ]
+        assert len(announcement_events) == 1
+        assert announcement_events[0].detail1 == Atspi.Live.ASSERTIVE
+
+        assert Atspi.generate_keyboard_event(
+            XK_F2, None, Atspi.KeySynthType.SYM
+        )
+        wait_for(lambda: any(
+            node.get_role() == Atspi.Role.HEADING
+            and node.get_name() == "Hello world"
+            for node in walk(lege_application)
+        ))
+        find_node(lege_application, Atspi.Role.DOCUMENT_FRAME)
+    finally:
+        stop_listening(listener, event_type)
 
 
 def test_actions_update_the_accessible_tree(lege_application: Atspi.Accessible) -> None:

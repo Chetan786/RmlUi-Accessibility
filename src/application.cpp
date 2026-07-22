@@ -153,6 +153,7 @@ constexpr auto hello_world_document = R"RML(
     </div>
     <div class="button-grid">
         <button id="visibility-button">Hide details</button>
+        <button id="hide-document-button">Hide interface</button>
         <button id="status-button">Announce status</button>
         <button id="direct-announcement-button">Direct announcement</button>
         <button id="prototype-button">Change content</button>
@@ -208,6 +209,32 @@ SDL_AppResult Application::OnEvent(SDL_Event& event) {
         accessibility_bridge_->SetWindowFocus(true);
     } else if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
         accessibility_bridge_->SetWindowFocus(false);
+    }
+
+    if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
+        if (event.key.key == SDLK_F2 && document_) {
+            auto* document = rmlui_dynamic_cast<Rml::ElementDocument*>(document_.get());
+            if (document->IsVisible()) {
+                document->Hide();
+                SDL_Log("Accessibility prototype document hidden; press F2 to show it");
+            } else {
+                document->Show();
+                SDL_Log("Accessibility prototype document shown");
+            }
+            return SDL_APP_CONTINUE;
+        }
+
+        if (event.key.key == SDLK_F3) {
+            const bool submitted = accessibility_bridge_->Announce(
+                "Hidden document announcement",
+                Rml::AccessibilityAnnouncementPriority::Assertive
+            );
+            SDL_Log(
+                "Accessibility prototype hidden-document announcement submitted=%s",
+                submitted ? "true" : "false"
+            );
+            return SDL_APP_CONTINUE;
+        }
     }
 
     RmlSDL::InputEventHandler(context_, window_, event);
@@ -275,6 +302,12 @@ void Application::ProcessEvent(Rml::Event& event) {
     }
 
     Rml::ElementDocument* document = event.GetTargetElement()->GetOwnerDocument();
+    if (event.GetTargetElement()->GetId() == "hide-document-button") {
+        document->Hide();
+        SDL_Log("Accessibility prototype document hidden; press F2 to show it");
+        return;
+    }
+
     if (event.GetTargetElement()->GetId() == "visibility-button") {
         Rml::Element* visibility_content = document != nullptr ? document->GetElementById("visibility-content") : nullptr;
         if (visibility_content == nullptr) {
@@ -439,11 +472,18 @@ bool Application::InitialiseRmlUi() {
         SDL_Log("Could not load RmlUi hello-world document");
         return false;
     }
+    document_ = document->GetObserverPtr();
     document->Show();
     accessibility_bridge_->AttachDocument(*document);
     accessibility_bridge_->SetWindowFocus((SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) != 0);
 
-    for (const char* button_id : {"visibility-button", "status-button", "direct-announcement-button", "prototype-button"}) {
+    for (const char* button_id : {
+             "visibility-button",
+             "hide-document-button",
+             "status-button",
+             "direct-announcement-button",
+             "prototype-button",
+         }) {
         Rml::Element* button = document->GetElementById(button_id);
         if (button == nullptr) {
             SDL_Log("Could not find the accessibility prototype button '%s'", button_id);
@@ -459,6 +499,7 @@ void Application::Shutdown() {
     switch (state_) {
     case State::Ready:
     case State::RmlUiInitialised:
+        document_ = nullptr;
         Rml::Shutdown();
         context_ = nullptr;
         accessibility_bridge_.reset();
