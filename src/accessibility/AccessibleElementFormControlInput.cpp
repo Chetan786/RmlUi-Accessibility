@@ -53,7 +53,7 @@ void AccessibleElementFormControlInput::OnUpdate()
 	}
 
 	range_value_initialised = false;
-	if (input_type != "text")
+	if (input_type != "text" && input_type != "password")
 	{
 		selection_initialised = false;
 		return;

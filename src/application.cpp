@@ -369,6 +369,12 @@ constexpr auto hello_world_document = R"RML(
                placeholder="Enter player name" />
         <span id="player-name-description" class="field-description">Used in multiplayer</span>
     </div>
+    <div class="text-field-row">
+        <label id="player-password-label" class="text-field-label" for="player-password">Password</label>
+        <input id="player-password" type="password" class="text-field"
+               data-a11y-describedby="player-password-description" placeholder="Enter password" />
+        <span id="player-password-description" class="field-description">Used to sign in</span>
+    </div>
     <div class="text-area-row">
         <label id="notes-label" class="text-area-label" for="notes">Notes</label>
         <textarea id="notes" class="text-area" rows="3" cols="24"

@@ -338,6 +338,24 @@ def test_text_area_exposes_multiline_text_and_selection(
     wait_for(lambda: Atspi.Text.get_caret_offset(notes) == 13)
 
 
+def test_password_input_exposes_single_line_text_editing(
+    lege_application: Atspi.Accessible,
+) -> None:
+    password = find_node(lege_application, Atspi.Role.PASSWORD_TEXT, "Password")
+
+    assert Atspi.Component.grab_focus(password)
+    wait_for(lambda: password.get_state_set().contains(Atspi.StateType.FOCUSED))
+    assert Atspi.Text.get_text(password, 0, -1) == ""
+    assert Atspi.generate_keyboard_event(0, "secret", Atspi.KeySynthType.STRING)
+    wait_for(lambda: Atspi.Text.get_text(password, 0, -1) == "******")
+    assert "secret" not in Atspi.Text.get_text(password, 0, -1)
+    assert Atspi.Text.set_selection(password, 0, 0, 6)
+    wait_for(lambda: (
+        Atspi.Text.get_selection(password, 0).start_offset == 0
+        and Atspi.Text.get_selection(password, 0).end_offset == 6
+    ))
+
+
 def test_select_exposes_and_updates_its_options(
     lege_application: Atspi.Accessible,
 ) -> None:

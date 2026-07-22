@@ -77,6 +77,36 @@ Element* GetRadioGroupScope(ElementFormControlInput& input)
 	return ancestor ? ancestor : input.GetOwnerDocument();
 }
 
+bool IsSingleLineTextInputRole(const String& role)
+{
+	return role == "text-input" || role == "password-input";
+}
+
+bool IsTextInputRole(const String& role)
+{
+	return IsSingleLineTextInputRole(role) || role == "multiline-text-input";
+}
+
+String GetAccessibleTextValue(const ElementFormControlInput& input)
+{
+	const String& value = input.GetValue();
+	if (input.GetAttribute<String>("type", "text") != "password")
+		return value;
+
+	// Password input uses AccessKit's password role, but some AT-SPI clients
+	// still expose the text-run value. Preserve its character count and UTF-8
+	// boundaries while ensuring that the underlying password is never exported.
+	String obscured_value;
+	const char* character = value.data();
+	const char* const end = character + value.size();
+	while (character != end)
+	{
+		obscured_value.push_back('*');
+		character = StringUtilities::SeekForwardUTF8(character + 1, end);
+	}
+	return obscured_value;
+}
+
 template <typename TextControl>
 bool ReplaceSelectedText(TextControl& control, StringView replacement)
 {
@@ -182,6 +212,8 @@ accesskit_role ToAccessKitRole(const String& role)
 		return ACCESSKIT_ROLE_PROGRESS_INDICATOR;
 	if (role == "text-input")
 		return ACCESSKIT_ROLE_TEXT_INPUT;
+	if (role == "password-input")
+		return ACCESSKIT_ROLE_PASSWORD_INPUT;
 	if (role == "multiline-text-input")
 		return ACCESSKIT_ROLE_MULTILINE_TEXT_INPUT;
 	if (role == "text-run")
@@ -963,7 +995,7 @@ bool AccessibilityBridge::UpdateElementSnapshots(Element& element, std::vector<N
 		return false;
 
 	NodeSnapshot node = BuildNodeSnapshot(element);
-	const bool has_text_run = node.role == "text-input" || node.role == "multiline-text-input";
+	const bool has_text_run = IsTextInputRole(node.role);
 	const ElementAccessibilityState* state = GetElementAccessibilityState(&element);
 	const std::vector<AccessibilityNodeId> old_text_run_node_ids = state ? state->text_run_node_ids : std::vector<AccessibilityNodeId>{};
 
@@ -1023,13 +1055,13 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 	if (node.role == "heading" && tag_name.size() == 2 && tag_name[0] == 'h' && tag_name[1] >= '1' &&
 		tag_name[1] <= '6')
 		node.level = std::size_t(tag_name[1] - '0');
-	if (node.role == "checkbox" || node.role == "radio-button" || node.role == "text-input" ||
+	if (node.role == "checkbox" || node.role == "radio-button" || IsSingleLineTextInputRole(node.role) ||
 		node.role == "slider")
 	{
 		if (auto* input = rmlui_dynamic_cast<ElementFormControlInput*>(&element))
 		{
 			node.is_disabled = input->IsDisabled();
-			if (node.role == "text-input")
+			if (IsSingleLineTextInputRole(node.role))
 			{
 				if (state && state->text_run_node_ids.empty())
 					state->text_run_node_ids.push_back(next_node_id++);
@@ -1064,7 +1096,7 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 		}
 		if (node.role == "checkbox" || node.role == "radio-button")
 			node.is_checked = element.HasAttribute("checked");
-		else if (node.role == "text-input")
+		else if (IsSingleLineTextInputRole(node.role))
 			node.placeholder = element.GetAttribute<String>("placeholder", "");
 	}
 	else if (node.role == "multiline-text-input")
@@ -1182,7 +1214,7 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 				++node.size_of_set;
 		}
 	}
-	if ((node.role == "text-input" || node.role == "multiline-text-input") && state)
+	if (IsTextInputRole(node.role) && state)
 	{
 		node.text_run_node_ids = state->text_run_node_ids;
 		node.children.insert(node.children.end(), state->text_run_node_ids.begin(), state->text_run_node_ids.end());
@@ -1225,7 +1257,7 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildTextRunSnapshot(
 	NodeSnapshot node;
 	node.id = node_id;
 	node.role = "text-run";
-	node.value = input.GetValue();
+	node.value = GetAccessibleTextValue(input);
 
 	const char* character = node.value.data();
 	const char* const end = character + node.value.size();
@@ -1360,6 +1392,8 @@ String AccessibilityBridge::GetAccessibilityRole(const Element& element) const
 		return "slider";
 	if (tag == "input" && element.GetAttribute<String>("type", "text") == "text")
 		return "text-input";
+	if (tag == "input" && element.GetAttribute<String>("type", "text") == "password")
+		return "password-input";
 	if (tag == "textarea")
 		return "multiline-text-input";
 	if (tag == "progress" || tag == "progressbar")
@@ -1524,7 +1558,7 @@ void AccessibilityBridge::LogUpdate(const std::vector<NodeSnapshot>& changed_nod
 		else if (node.role == "progress-indicator")
 			state = CreateString(" value=%g range=[%g, %g] read-only=true", node.numeric_value,
 				node.min_numeric_value, node.max_numeric_value);
-		else if (node.role == "text-input" || node.role == "multiline-text-input")
+		else if (IsTextInputRole(node.role))
 			state = CreateString(" placeholder=\"%s\" disabled=%s selection=[%zu, %zu]", node.placeholder.c_str(),
 				node.is_disabled ? "true" : "false", node.text_selection_anchor_offset, node.text_selection_focus_offset);
 		else if (node.role == "text-run")
@@ -1673,7 +1707,7 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 	}
 	if (snapshot_node.role == "menu-list-option")
 		accesskit_node_set_selected(node, snapshot_node.is_selected);
-	if (snapshot_node.role == "text-input" || snapshot_node.role == "multiline-text-input")
+	if (IsTextInputRole(snapshot_node.role))
 	{
 		accesskit_node_set_text_direction(node, ACCESSKIT_TEXT_DIRECTION_LEFT_TO_RIGHT);
 		if (!snapshot_node.placeholder.empty())
@@ -1712,7 +1746,7 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_FOCUS);
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_CLICK);
 	}
-	else if ((snapshot_node.role == "text-input" || snapshot_node.role == "multiline-text-input") &&
+	else if (IsTextInputRole(snapshot_node.role) &&
 		!snapshot_node.is_disabled)
 	{
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_FOCUS);
