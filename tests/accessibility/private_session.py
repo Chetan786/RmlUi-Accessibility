@@ -131,7 +131,12 @@ def run_inside_session(binary: str) -> int:
         if not wait_for_bus_name("org.a11y.atspi.Registry", address):
             raise RuntimeError("The AT-SPI registry did not start")
 
-        test_file = Path(__file__).with_name("test_accessibility.py")
+        test_name = (
+            "test_orca.py"
+            if environment.get("LEGE_ACCESSIBILITY_TEST") == "orca"
+            else "test_accessibility.py"
+        )
+        test_file = Path(__file__).with_name(test_name)
         return subprocess.run(
             [sys.executable, "-m", "pytest", "-v", str(test_file)],
             env=environment,

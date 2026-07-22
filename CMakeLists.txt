@@ -188,4 +188,18 @@ if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
         SKIP_RETURN_CODE 77
         TIMEOUT 60
     )
+
+    add_test(
+        NAME lege-accessibility-orca
+        COMMAND
+            "${CMAKE_COMMAND}" -E env "LEGE_ACCESSIBILITY_TEST=orca"
+            "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/accessibility/private_session.py"
+            "$<TARGET_FILE:lege>"
+    )
+    set_tests_properties(lege-accessibility-orca PROPERTIES
+        LABELS "accessibility;accessibility-orca"
+        SKIP_RETURN_CODE 77
+        TIMEOUT 90
+    )
 endif()
