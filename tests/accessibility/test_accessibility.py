@@ -288,6 +288,10 @@ def test_text_area_exposes_multiline_text_and_selection(
     assert Atspi.generate_keyboard_event(XK_RETURN, None, Atspi.KeySynthType.SYM)
     assert Atspi.generate_keyboard_event(0, "Line two", Atspi.KeySynthType.STRING)
     wait_for(lambda: Atspi.Text.get_text(notes, 0, -1) == "Line one\nLine two")
+    first_line = Atspi.Text.get_string_at_offset(notes, 0, Atspi.TextGranularity.LINE)
+    second_line = Atspi.Text.get_string_at_offset(notes, 9, Atspi.TextGranularity.LINE)
+    assert (first_line.content, first_line.start_offset, first_line.end_offset) == ("Line one\n", 0, 9)
+    assert (second_line.content, second_line.start_offset, second_line.end_offset) == ("Line two", 9, 17)
 
     assert Atspi.Text.set_selection(notes, 0, 0, 4)
     wait_for(lambda: (

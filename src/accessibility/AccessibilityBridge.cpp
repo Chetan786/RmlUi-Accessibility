@@ -401,8 +401,8 @@ void AccessibilityBridge::Update()
 			!IsElementIncludedInAccessibilityTree(state.element))
 		{
 			inaccessible_node_ids.push_back(state.node_id);
-			if (state.text_run_node_id != 0)
-				inaccessible_node_ids.push_back(state.text_run_node_id);
+			for (const AccessibilityNodeId text_run_node_id : state.text_run_node_ids)
+				inaccessible_node_ids.push_back(text_run_node_id);
 		}
 	}
 
@@ -511,11 +511,11 @@ void AccessibilityBridge::UnbindElement(ElementAccessibilityState& state)
 	RemoveDirtyElement(state);
 	std::erase(bound_elements, &state);
 	removed_node_ids.push_back(state.node_id);
-	if (state.text_run_node_id != 0)
-		removed_node_ids.push_back(state.text_run_node_id);
+	for (const AccessibilityNodeId text_run_node_id : state.text_run_node_ids)
+		removed_node_ids.push_back(text_run_node_id);
 	state.dirty_flags = AccessibilityDirtyFlag::None;
 	state.node_id = 0;
-	state.text_run_node_id = 0;
+	state.text_run_node_ids.clear();
 	state.bridge = nullptr;
 }
 
@@ -826,8 +826,8 @@ void AccessibilityBridge::ReconcileAccessibleSubtree(Element& element, std::vect
 		else if (!GetAccessibilityRole(element).empty())
 		{
 			inaccessible_node_ids.push_back(state->node_id);
-			if (state->text_run_node_id != 0)
-				inaccessible_node_ids.push_back(state->text_run_node_id);
+			for (const AccessibilityNodeId text_run_node_id : state->text_run_node_ids)
+				inaccessible_node_ids.push_back(text_run_node_id);
 		}
 	}
 
@@ -882,19 +882,28 @@ bool AccessibilityBridge::UpdateElementSnapshots(Element& element, std::vector<N
 	NodeSnapshot node = BuildNodeSnapshot(element);
 	const bool has_text_run = node.role == "text-input" || node.role == "multiline-text-input";
 	const ElementAccessibilityState* state = GetElementAccessibilityState(&element);
-	const AccessibilityNodeId text_run_node_id = state ? state->text_run_node_id : 0;
+	const std::vector<AccessibilityNodeId> old_text_run_node_ids = state ? state->text_run_node_ids : std::vector<AccessibilityNodeId>{};
 
 	bool changed = UpdateNodeSnapshot(std::move(node), changed_nodes);
-	if (has_text_run && text_run_node_id != 0)
+	if (has_text_run && state)
 	{
 		if (auto* input = rmlui_dynamic_cast<ElementFormControlInput*>(&element))
-			changed |= UpdateNodeSnapshot(BuildTextRunSnapshot(*input, text_run_node_id), changed_nodes);
+		{
+			if (!state->text_run_node_ids.empty())
+				changed |= UpdateNodeSnapshot(BuildTextRunSnapshot(*input, state->text_run_node_ids.front()), changed_nodes);
+		}
 		else if (auto* text_area = rmlui_dynamic_cast<ElementFormControlTextArea*>(&element))
-			changed |= UpdateNodeSnapshot(BuildTextRunSnapshot(*text_area, text_run_node_id), changed_nodes);
+		{
+			for (NodeSnapshot text_run : BuildTextRunSnapshots(*text_area, state->text_run_node_ids))
+				changed |= UpdateNodeSnapshot(std::move(text_run), changed_nodes);
+		}
 	}
-	else if (text_run_node_id != 0)
+	const auto& current_text_run_node_ids = state ? state->text_run_node_ids : old_text_run_node_ids;
+	for (const AccessibilityNodeId old_id : old_text_run_node_ids)
 	{
-		changed |= RemoveNodeSnapshot(text_run_node_id);
+		if (std::find(current_text_run_node_ids.begin(), current_text_run_node_ids.end(), old_id) ==
+			current_text_run_node_ids.end())
+			changed |= RemoveNodeSnapshot(old_id);
 	}
 	return changed;
 }
@@ -939,16 +948,16 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 			node.is_disabled = input->IsDisabled();
 			if (node.role == "text-input")
 			{
-				if (state && state->text_run_node_id == 0)
-					state->text_run_node_id = next_node_id++;
+				if (state && state->text_run_node_ids.empty())
+					state->text_run_node_ids.push_back(next_node_id++);
 
 				int selection_start = 0;
 				int selection_end = 0;
 				input->GetSelection(&selection_start, &selection_end, nullptr);
 				const std::size_t character_count = StringUtilities::LengthUTF8(input->GetValue());
-				node.has_text_selection = state && state->text_run_node_id != 0;
-				node.text_selection_anchor_node_id = state ? state->text_run_node_id : 0;
-				node.text_selection_focus_node_id = state ? state->text_run_node_id : 0;
+				node.has_text_selection = state && !state->text_run_node_ids.empty();
+				node.text_selection_anchor_node_id = node.has_text_selection ? state->text_run_node_ids.front() : 0;
+				node.text_selection_focus_node_id = node.text_selection_anchor_node_id;
 				node.text_selection_anchor_offset = std::min(std::size_t(std::max(selection_start, 0)), character_count);
 				node.text_selection_focus_offset = std::min(std::size_t(std::max(selection_end, 0)), character_count);
 			}
@@ -975,18 +984,52 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 		if (auto* text_area = rmlui_dynamic_cast<ElementFormControlTextArea*>(&element))
 		{
 			node.is_disabled = text_area->IsDisabled();
-			if (state && state->text_run_node_id == 0)
-				state->text_run_node_id = next_node_id++;
+			if (state)
+			{
+				const String& value = text_area->GetValue();
+				const std::size_t line_count = std::count(value.begin(), value.end(), '\n') + 1;
+				while (state->text_run_node_ids.size() < line_count)
+					state->text_run_node_ids.push_back(next_node_id++);
+				state->text_run_node_ids.resize(line_count);
+			}
 
 			int selection_start = 0;
 			int selection_end = 0;
 			text_area->GetSelection(&selection_start, &selection_end, nullptr);
 			const std::size_t character_count = StringUtilities::LengthUTF8(text_area->GetValue());
-			node.has_text_selection = state && state->text_run_node_id != 0;
-			node.text_selection_anchor_node_id = state ? state->text_run_node_id : 0;
-			node.text_selection_focus_node_id = state ? state->text_run_node_id : 0;
+			node.has_text_selection = state && !state->text_run_node_ids.empty();
 			node.text_selection_anchor_offset = std::min(std::size_t(std::max(selection_start, 0)), character_count);
 			node.text_selection_focus_offset = std::min(std::size_t(std::max(selection_end, 0)), character_count);
+			if (node.has_text_selection)
+			{
+				const auto get_position = [&](std::size_t offset) {
+					std::size_t line = 0;
+					std::size_t line_start = 0;
+					const char* character = text_area->GetValue().data();
+					const char* const end = character + text_area->GetValue().size();
+					std::size_t index = 0;
+					while (character != end && index < offset)
+					{
+						const char* next = StringUtilities::SeekForwardUTF8(character + 1, end);
+						if (*character == '\n')
+						{
+							++line;
+							line_start = index + 1;
+						}
+						character = next;
+						++index;
+					}
+					return std::pair{line, offset - line_start};
+				};
+				auto [anchor_line, anchor_offset] = get_position(node.text_selection_anchor_offset);
+				auto [focus_line, focus_offset] = get_position(node.text_selection_focus_offset);
+				anchor_line = std::min(anchor_line, state->text_run_node_ids.size() - 1);
+				focus_line = std::min(focus_line, state->text_run_node_ids.size() - 1);
+				node.text_selection_anchor_node_id = state->text_run_node_ids[anchor_line];
+				node.text_selection_focus_node_id = state->text_run_node_ids[focus_line];
+				node.text_selection_anchor_offset = anchor_offset;
+				node.text_selection_focus_offset = focus_offset;
+			}
 			node.placeholder = text_area->GetAttribute<String>("placeholder", "");
 		}
 	}
@@ -1040,8 +1083,11 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 				++node.size_of_set;
 		}
 	}
-	if ((node.role == "text-input" || node.role == "multiline-text-input") && state && state->text_run_node_id != 0)
-		node.children.push_back(state->text_run_node_id);
+	if ((node.role == "text-input" || node.role == "multiline-text-input") && state)
+	{
+		node.text_run_node_ids = state->text_run_node_ids;
+		node.children.insert(node.children.end(), state->text_run_node_ids.begin(), state->text_run_node_ids.end());
+	}
 	return node;
 }
 
@@ -1093,23 +1139,47 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildTextRunSnapshot(
 	return node;
 }
 
-AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildTextRunSnapshot(
-	ElementFormControlTextArea& text_area, AccessibilityNodeId node_id) const
+std::vector<AccessibilityBridge::NodeSnapshot> AccessibilityBridge::BuildTextRunSnapshots(
+	ElementFormControlTextArea& text_area, const std::vector<AccessibilityNodeId>& node_ids) const
 {
-	NodeSnapshot node;
-	node.id = node_id;
-	node.role = "text-run";
-	node.value = text_area.GetValue();
-
-	const char* character = node.value.data();
-	const char* const end = character + node.value.size();
-	while (character != end)
+	std::vector<NodeSnapshot> result;
+	const String& value = text_area.GetValue();
+	std::size_t line_start_character = 0;
+	std::size_t line_index = 0;
+	const char* character = value.data();
+	const char* const end = character + value.size();
+	while (character != end || line_index == 0)
 	{
-		const char* const next = StringUtilities::SeekForwardUTF8(character + 1, end);
-		node.character_lengths.push_back(static_cast<std::uint8_t>(next - character));
-		character = next;
+		std::size_t line_end_character = line_start_character;
+		const char* line_end = character;
+		while (line_end != end)
+		{
+			const char* next = StringUtilities::SeekForwardUTF8(line_end + 1, end);
+			const bool ends_line = *line_end == '\n';
+			++line_end_character;
+			line_end = next;
+			if (ends_line)
+				break;
+		}
+		NodeSnapshot node;
+		node.id = node_ids[line_index++];
+		node.role = "text-run";
+		const int start_byte = StringUtilities::ConvertCharacterOffsetToByteOffset(value, int(line_start_character));
+		const int end_byte = StringUtilities::ConvertCharacterOffsetToByteOffset(value, int(line_end_character));
+		node.value = value.substr(std::size_t(start_byte), std::size_t(end_byte - start_byte));
+		const char* current = node.value.data();
+		const char* const node_end = current + node.value.size();
+		while (current != node_end)
+		{
+			const char* next = StringUtilities::SeekForwardUTF8(current + 1, node_end);
+			node.character_lengths.push_back(static_cast<std::uint8_t>(next - current));
+			current = next;
+		}
+		result.push_back(std::move(node));
+		line_start_character = line_end_character;
+		character = line_end;
 	}
-	return node;
+	return result;
 }
 
 void AccessibilityBridge::AppendSnapshotChildren(Element& element, std::vector<AccessibilityNodeId>& children) const

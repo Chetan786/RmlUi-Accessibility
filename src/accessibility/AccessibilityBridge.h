@@ -142,6 +142,7 @@ private:
 		AccessibilityNodeId text_selection_focus_node_id = 0;
 		std::size_t text_selection_anchor_offset = 0;
 		std::size_t text_selection_focus_offset = 0;
+		std::vector<AccessibilityNodeId> text_run_node_ids;
 		std::size_t position_in_set = 0;
 		std::size_t size_of_set = 0;
 		std::vector<std::uint8_t> character_lengths;
@@ -216,7 +217,8 @@ private:
 	NodeSnapshot BuildNodeSnapshot(Element& element);
 	void AddRadioGroupMetadata(ElementFormControlInput& input, NodeSnapshot& node) const;
 	NodeSnapshot BuildTextRunSnapshot(ElementFormControlInput& input, AccessibilityNodeId node_id) const;
-	NodeSnapshot BuildTextRunSnapshot(ElementFormControlTextArea& text_area, AccessibilityNodeId node_id) const;
+	std::vector<NodeSnapshot> BuildTextRunSnapshots(
+		ElementFormControlTextArea& text_area, const std::vector<AccessibilityNodeId>& node_ids) const;
 	void AppendSnapshotChildren(Element& element, std::vector<AccessibilityNodeId>& children) const;
 	bool UpdateNodeSnapshot(NodeSnapshot node, std::vector<NodeSnapshot>& changed_nodes);
 	bool RemoveNodeSnapshot(AccessibilityNodeId node_id);

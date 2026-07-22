@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <vector>
 
 namespace Rml {
 
@@ -61,7 +62,7 @@ private:
 	Element& element;
 	AccessibilityBridge* bridge = nullptr;
 	AccessibilityNodeId node_id = 0;
-	AccessibilityNodeId text_run_node_id = 0;
+	std::vector<AccessibilityNodeId> text_run_node_ids;
 	AccessibilityDirtyFlag dirty_flags = AccessibilityDirtyFlag::None;
 	DirtyLink dirty_link;
 	AccessibilityRelation* relations_head = nullptr;
