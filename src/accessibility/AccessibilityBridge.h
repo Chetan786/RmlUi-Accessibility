@@ -51,6 +51,8 @@ private:
 		String role;
 		String name;
 		std::size_t level = 0;
+		Rectanglef bounds;
+		bool has_bounds = false;
 		std::vector<AccessibilityNodeId> children;
 	};
 
@@ -79,6 +81,8 @@ private:
 	Element* FindAccessibleAncestor(Element* element) const;
 	void AddAffectedElement(std::vector<Element*>& affected_elements, Element* element) const;
 	void CollectAccessibleSubtree(Element& element, std::vector<Element*>& affected_elements) const;
+	bool GetElementBounds(Element& element, Rectanglef& bounds) const;
+	bool CollectChangedGeometry(std::vector<NodeSnapshot>& changed_nodes);
 	NodeSnapshot BuildNodeSnapshot(Element& element) const;
 	void AppendSnapshotChildren(Element& element, std::vector<AccessibilityNodeId>& children) const;
 	bool UpdateNodeSnapshot(NodeSnapshot node, std::vector<NodeSnapshot>& changed_nodes);
@@ -104,6 +108,7 @@ private:
 	ElementInstancerGeneric<AccessibleElementDocument> document_instancer;
 	ObserverPtr<Element> document;
 	ElementAccessibilityState* dirty_head = nullptr;
+	std::vector<ElementAccessibilityState*> bound_elements;
 	AccessibilityNodeId next_node_id = 1;
 	mutable std::mutex snapshot_mutex;
 	std::vector<NodeSnapshot> node_snapshot;

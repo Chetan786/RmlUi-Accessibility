@@ -7,6 +7,7 @@
 
 #include <RmlUi/Core/Context.h>
 #include <RmlUi/Core/ElementText.h>
+#include <RmlUi/Core/ElementUtilities.h>
 #include <RmlUi/Core/Factory.h>
 #include <RmlUi/Core/Log.h>
 
@@ -18,6 +19,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <functional>
 #include <utility>
 
 #if ((defined(__linux__) || defined(__DragonFly__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)) && !defined(__ANDROID__))
@@ -142,6 +144,8 @@ void AccessibilityBridge::Update()
 	}
 
 	CollectChangedTextElements(affected_elements);
+	std::sort(affected_elements.begin(), affected_elements.end(), std::less<>{});
+	affected_elements.erase(std::unique(affected_elements.begin(), affected_elements.end()), affected_elements.end());
 
 	bool tree_changed = false;
 	{
@@ -156,6 +160,7 @@ void AccessibilityBridge::Update()
 		pending_node_update.clear();
 		for (Element* element : affected_elements)
 			tree_changed |= UpdateNodeSnapshot(BuildNodeSnapshot(*element), pending_node_update);
+		tree_changed |= CollectChangedGeometry(pending_node_update);
 
 		if (tree_changed)
 			LogUpdate(pending_node_update);
@@ -208,6 +213,7 @@ void AccessibilityBridge::BindElement(ElementAccessibilityState& state)
 
 	state.bridge = this;
 	state.node_id = next_node_id++;
+	bound_elements.push_back(&state);
 	QueueDirtyElement(state,
 		AccessibilityDirtyFlag::Semantics | AccessibilityDirtyFlag::Geometry | AccessibilityDirtyFlag::Children);
 }
@@ -218,6 +224,7 @@ void AccessibilityBridge::UnbindElement(ElementAccessibilityState& state)
 		return;
 
 	RemoveDirtyElement(state);
+	std::erase(bound_elements, &state);
 	removed_node_ids.push_back(state.node_id);
 	state.dirty_flags = AccessibilityDirtyFlag::None;
 	state.node_id = 0;
@@ -298,9 +305,8 @@ Element* AccessibilityBridge::FindAccessibleAncestor(Element* element) const
 
 void AccessibilityBridge::AddAffectedElement(std::vector<Element*>& affected_elements, Element* element) const
 {
-	if (!element || std::find(affected_elements.begin(), affected_elements.end(), element) != affected_elements.end())
-		return;
-	affected_elements.push_back(element);
+	if (element)
+		affected_elements.push_back(element);
 }
 
 void AccessibilityBridge::CollectAccessibleSubtree(Element& element, std::vector<Element*>& affected_elements) const
@@ -312,6 +318,44 @@ void AccessibilityBridge::CollectAccessibleSubtree(Element& element, std::vector
 	const int num_children = element.GetNumChildren();
 	for (int i = 0; i < num_children; ++i)
 		CollectAccessibleSubtree(*element.GetChild(i), affected_elements);
+}
+
+bool AccessibilityBridge::GetElementBounds(Element& element, Rectanglef& bounds) const
+{
+	return ElementUtilities::GetBoundingBox(bounds, &element, BoxArea::Border);
+}
+
+bool AccessibilityBridge::CollectChangedGeometry(std::vector<NodeSnapshot>& changed_nodes)
+{
+	bool geometry_changed = false;
+	for (ElementAccessibilityState* state : bound_elements)
+	{
+		if (!state || state->GetNodeId() == 0 || GetAccessibilityRole(state->element).empty())
+			continue;
+
+		auto snapshot_iterator = std::find_if(node_snapshot.begin(), node_snapshot.end(),
+			[state](const NodeSnapshot& node) { return node.id == state->GetNodeId(); });
+		if (snapshot_iterator == node_snapshot.end())
+			continue;
+
+		Rectanglef bounds;
+		const bool has_bounds = GetElementBounds(state->element, bounds);
+		if (snapshot_iterator->has_bounds == has_bounds && (!has_bounds || snapshot_iterator->bounds == bounds))
+			continue;
+
+		snapshot_iterator->has_bounds = has_bounds;
+		if (has_bounds)
+			snapshot_iterator->bounds = bounds;
+
+		auto changed_iterator = std::find_if(changed_nodes.begin(), changed_nodes.end(),
+			[state](const NodeSnapshot& node) { return node.id == state->GetNodeId(); });
+		if (changed_iterator == changed_nodes.end())
+			changed_nodes.push_back(*snapshot_iterator);
+		else
+			*changed_iterator = *snapshot_iterator;
+		geometry_changed = true;
+	}
+	return geometry_changed;
 }
 
 AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element& element) const
@@ -326,6 +370,7 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 	if (node.role == "heading" && tag_name.size() == 2 && tag_name[0] == 'h' && tag_name[1] >= '1' &&
 		tag_name[1] <= '6')
 		node.level = std::size_t(tag_name[1] - '0');
+	node.has_bounds = GetElementBounds(element, node.bounds);
 
 	AppendSnapshotChildren(element, node.children);
 	return node;
@@ -357,7 +402,8 @@ bool AccessibilityBridge::UpdateNodeSnapshot(NodeSnapshot node, std::vector<Node
 	auto iterator = std::find_if(node_snapshot.begin(), node_snapshot.end(),
 		[&node](const NodeSnapshot& existing) { return existing.id == node.id; });
 	if (iterator != node_snapshot.end() && iterator->role == node.role && iterator->name == node.name &&
-		iterator->level == node.level && iterator->children == node.children)
+		iterator->level == node.level && iterator->has_bounds == node.has_bounds &&
+		(!node.has_bounds || iterator->bounds == node.bounds) && iterator->children == node.children)
 		return false;
 
 	if (iterator == node_snapshot.end())
@@ -456,8 +502,12 @@ void AccessibilityBridge::LogUpdate(const std::vector<NodeSnapshot>& changed_nod
 			child_ids += CreateString("%llu", static_cast<unsigned long long>(child_id));
 		}
 
-		Log::Message(Log::LT_INFO, "  node=%llu role=%s name=\"%s\" children=[%s]",
-			static_cast<unsigned long long>(node.id), node.role.c_str(), node.name.c_str(), child_ids.c_str());
+		const String bounds = node.has_bounds ?
+			CreateString("[%.1f, %.1f, %.1f, %.1f]", node.bounds.Left(), node.bounds.Top(), node.bounds.Right(),
+				node.bounds.Bottom()) :
+			"none";
+		Log::Message(Log::LT_INFO, "  node=%llu role=%s name=\"%s\" bounds=%s children=[%s]",
+			static_cast<unsigned long long>(node.id), node.role.c_str(), node.name.c_str(), bounds.c_str(), child_ids.c_str());
 	}
 }
 
@@ -530,6 +580,12 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 		accesskit_node_set_label(node, snapshot_node.name.c_str());
 	if (snapshot_node.level != 0)
 		accesskit_node_set_level(node, snapshot_node.level);
+	if (snapshot_node.has_bounds)
+	{
+		const accesskit_rect bounds = {double(snapshot_node.bounds.Left()), double(snapshot_node.bounds.Top()),
+			double(snapshot_node.bounds.Right()), double(snapshot_node.bounds.Bottom())};
+		accesskit_node_set_bounds(node, bounds);
+	}
 	if (snapshot_node.role == "button")
 	{
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_FOCUS);
