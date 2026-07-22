@@ -143,6 +143,7 @@ target_sources(lege
         src/accessibility/AccessibilityBridge.cpp
         src/accessibility/AccessibleElement.cpp
         src/accessibility/AccessibleElementFormControlInput.cpp
+        src/accessibility/AccessibleElementFormControlSelect.cpp
         src/accessibility/ElementAccessibilityState.cpp
         src/application.cpp
         src/main.cpp

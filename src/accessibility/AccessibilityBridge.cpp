@@ -36,6 +36,13 @@ namespace {
 constexpr accesskit_node_id accesskit_window_node_id = 0;
 constexpr std::size_t invalid_relation_slot = std::numeric_limits<std::size_t>::max();
 
+int GetNumAccessibilityChildren(const Element& element)
+{
+	// RmlUi's select popup is a non-DOM implementation child. It still represents
+	// the control's accessible options, unlike the implementation children of most controls.
+	return element.GetNumChildren(element.GetTagName() == "select");
+}
+
 bool IsLabelableElement(const Element& element)
 {
 	const String& tag = element.GetTagName();
@@ -80,6 +87,12 @@ accesskit_role ToAccessKitRole(const String& role)
 		return ACCESSKIT_ROLE_STATUS;
 	if (role == "alert")
 		return ACCESSKIT_ROLE_ALERT;
+	if (role == "combo-box")
+		return ACCESSKIT_ROLE_COMBO_BOX;
+	if (role == "menu-list-popup")
+		return ACCESSKIT_ROLE_MENU_LIST_POPUP;
+	if (role == "menu-list-option")
+		return ACCESSKIT_ROLE_MENU_LIST_OPTION;
 
 	return ACCESSKIT_ROLE_GENERIC_CONTAINER;
 }
@@ -94,6 +107,7 @@ AccessibilityBridge::AccessibilityBridge(AccessibilityWakeCallback new_wake_call
 	Factory::RegisterElementInstancer("*", &element_instancer);
 	Factory::RegisterElementInstancer("body", &document_instancer);
 	Factory::RegisterElementInstancer("input", &input_instancer);
+	Factory::RegisterElementInstancer("select", &select_instancer);
 	RegisterPlugin(this);
 	InitialiseAccessKit();
 }
@@ -217,6 +231,20 @@ bool AccessibilityBridge::ProcessPendingActions()
 			target->Click();
 			handled_action = true;
 			break;
+		case PendingActionType::Expand:
+			if (auto* select = rmlui_dynamic_cast<ElementFormControlSelect*>(target); select && !select->IsDisabled())
+			{
+				select->ShowSelectBox();
+				handled_action = true;
+			}
+			break;
+		case PendingActionType::Collapse:
+			if (auto* select = rmlui_dynamic_cast<ElementFormControlSelect*>(target); select && !select->IsDisabled())
+			{
+				select->HideSelectBox();
+				handled_action = true;
+			}
+			break;
 		}
 	}
 
@@ -318,7 +346,7 @@ void AccessibilityBridge::BindSubtree(Element& element)
 	if (ElementAccessibilityState* state = GetElementAccessibilityState(&element))
 		BindElement(*state);
 
-	const int num_children = element.GetNumChildren();
+	const int num_children = GetNumAccessibilityChildren(element);
 	for (int i = 0; i < num_children; ++i)
 		BindSubtree(*element.GetChild(i));
 }
@@ -328,7 +356,7 @@ void AccessibilityBridge::UnbindSubtree(Element& element)
 	accessibility_relations_dirty = true;
 	RemoveAccessibilityRelationSource(&element, true);
 
-	const int num_children = element.GetNumChildren();
+	const int num_children = GetNumAccessibilityChildren(element);
 	for (int i = 0; i < num_children; ++i)
 		UnbindSubtree(*element.GetChild(i));
 
@@ -694,7 +722,7 @@ void AccessibilityBridge::ReconcileAccessibleSubtree(Element& element, std::vect
 		}
 	}
 
-	const int num_children = element.GetNumChildren();
+	const int num_children = GetNumAccessibilityChildren(element);
 	for (int i = 0; i < num_children; ++i)
 		ReconcileAccessibleSubtree(*element.GetChild(i), affected_elements, inaccessible_node_ids);
 }
@@ -818,6 +846,34 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 		else
 			node.placeholder = element.GetAttribute<String>("placeholder", "");
 	}
+	else if (node.role == "combo-box")
+	{
+		if (auto* select = rmlui_dynamic_cast<ElementFormControlSelect*>(&element))
+		{
+			node.is_disabled = select->IsDisabled();
+			node.has_expanded = true;
+			node.is_expanded = select->IsSelectBoxVisible();
+
+			const int selection = select->GetSelection();
+			if (selection >= 0)
+			{
+				if (Element* option = select->GetOption(selection))
+				{
+					node.value = GetAccessibleText(*option, true);
+					if (node.is_expanded)
+					{
+						if (const ElementAccessibilityState* option_state = GetElementAccessibilityState(option))
+							node.active_descendant = option_state->GetNodeId();
+					}
+				}
+			}
+		}
+	}
+	else if (node.role == "menu-list-option")
+	{
+		node.is_selected = element.HasAttribute("selected");
+		node.is_disabled = element.HasAttribute("disabled");
+	}
 	node.has_bounds = GetElementBounds(element, node.bounds);
 
 	AppendSnapshotChildren(element, node.children);
@@ -847,7 +903,7 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildTextRunSnapshot(
 
 void AccessibilityBridge::AppendSnapshotChildren(Element& element, std::vector<AccessibilityNodeId>& children) const
 {
-	const int num_children = element.GetNumChildren();
+	const int num_children = GetNumAccessibilityChildren(element);
 	for (int i = 0; i < num_children; ++i)
 	{
 		Element* child = element.GetChild(i);
@@ -875,7 +931,10 @@ bool AccessibilityBridge::UpdateNodeSnapshot(NodeSnapshot node, std::vector<Node
 		iterator->value == node.value && iterator->placeholder == node.placeholder && iterator->level == node.level &&
 		iterator->has_bounds == node.has_bounds &&
 		(!node.has_bounds || iterator->bounds == node.bounds) && iterator->is_checked == node.is_checked &&
-		iterator->is_disabled == node.is_disabled && iterator->has_live == node.has_live && iterator->live == node.live &&
+		iterator->is_disabled == node.is_disabled && iterator->has_expanded == node.has_expanded &&
+		iterator->is_expanded == node.is_expanded && iterator->is_selected == node.is_selected &&
+		iterator->active_descendant == node.active_descendant &&
+		iterator->has_live == node.has_live && iterator->live == node.live &&
 		iterator->is_live_atomic == node.is_live_atomic && iterator->has_text_selection == node.has_text_selection &&
 		iterator->text_selection_anchor_node_id == node.text_selection_anchor_node_id &&
 		iterator->text_selection_focus_node_id == node.text_selection_focus_node_id &&
@@ -912,6 +971,12 @@ String AccessibilityBridge::GetAccessibilityRole(const Element& element) const
 		return "checkbox";
 	if (tag == "input" && element.GetAttribute<String>("type", "text") == "text")
 		return "text-input";
+	if (tag == "select")
+		return "combo-box";
+	if (tag == "selectbox")
+		return "menu-list-popup";
+	if (tag == "option")
+		return "menu-list-option";
 	if (tag == "p")
 		return "paragraph";
 	if (tag.size() == 2 && tag[0] == 'h' && tag[1] >= '1' && tag[1] <= '6')
@@ -936,7 +1001,8 @@ String AccessibilityBridge::GetAccessibleName(const Element& element) const
 		return related_name;
 
 	const String role = GetAccessibilityRole(element);
-	if (role != "heading" && role != "paragraph" && role != "button" && role != "status" && role != "alert")
+	if (role != "heading" && role != "paragraph" && role != "button" && role != "status" && role != "alert" &&
+		role != "menu-list-option")
 		return {};
 	return GetAccessibleText(element);
 }
@@ -980,10 +1046,10 @@ String AccessibilityBridge::GetAccessibilityRelationText(
 	return result;
 }
 
-String AccessibilityBridge::GetAccessibleText(const Element& element) const
+String AccessibilityBridge::GetAccessibleText(const Element& element, bool include_hidden) const
 {
 	String raw_text;
-	AppendAccessibleText(element, &element, raw_text);
+	AppendAccessibleText(element, &element, raw_text, include_hidden);
 
 	String result;
 	result.reserve(raw_text.size());
@@ -1005,13 +1071,14 @@ String AccessibilityBridge::GetAccessibleText(const Element& element) const
 	return result;
 }
 
-void AccessibilityBridge::AppendAccessibleText(const Element& element, const Element* name_root, String& text) const
+void AccessibilityBridge::AppendAccessibleText(
+	const Element& element, const Element* name_root, String& text, bool include_hidden) const
 {
 	const int num_children = element.GetNumChildren();
 	for (int i = 0; i < num_children; ++i)
 	{
 		const Element* child = element.GetChild(i);
-		if (!child || !IsElementInVisibleDocument(*child))
+		if (!child || (!include_hidden && !IsElementInVisibleDocument(*child)))
 			continue;
 
 		if (const auto* text_element = rmlui_dynamic_cast<const ElementText*>(child))
@@ -1023,7 +1090,7 @@ void AccessibilityBridge::AppendAccessibleText(const Element& element, const Ele
 		if (child != name_root && !GetAccessibilityRole(*child).empty())
 			continue;
 
-		AppendAccessibleText(*child, name_root, text);
+		AppendAccessibleText(*child, name_root, text, include_hidden);
 	}
 }
 
@@ -1052,6 +1119,13 @@ void AccessibilityBridge::LogUpdate(const std::vector<NodeSnapshot>& changed_nod
 				node.is_disabled ? "true" : "false", node.text_selection_anchor_offset, node.text_selection_focus_offset);
 		else if (node.role == "text-run")
 			state = CreateString(" value=\"%s\" characters=%zu", node.value.c_str(), node.character_lengths.size());
+		else if (node.role == "combo-box")
+			state = CreateString(" value=\"%s\" expanded=%s disabled=%s active-descendant=%llu", node.value.c_str(),
+				node.is_expanded ? "true" : "false", node.is_disabled ? "true" : "false",
+				static_cast<unsigned long long>(node.active_descendant));
+		else if (node.role == "menu-list-option")
+			state = CreateString(" selected=%s disabled=%s", node.is_selected ? "true" : "false",
+				node.is_disabled ? "true" : "false");
 
 		if (node.has_live)
 		{
@@ -1070,7 +1144,7 @@ Element* AccessibilityBridge::FindElementByNodeId(Element& element, Accessibilit
 	if (const ElementAccessibilityState* state = GetElementAccessibilityState(&element); state && state->GetNodeId() == node_id)
 		return &element;
 
-	const int num_children = element.GetNumChildren();
+	const int num_children = GetNumAccessibilityChildren(element);
 	for (int i = 0; i < num_children; ++i)
 	{
 		if (Element* result = FindElementByNodeId(*element.GetChild(i), node_id))
@@ -1144,6 +1218,18 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 	}
 	if (snapshot_node.role == "checkbox")
 		accesskit_node_set_toggled(node, snapshot_node.is_checked ? ACCESSKIT_TOGGLED_TRUE : ACCESSKIT_TOGGLED_FALSE);
+	if (snapshot_node.role == "combo-box")
+	{
+		if (!snapshot_node.value.empty())
+			accesskit_node_set_value(node, snapshot_node.value.c_str());
+		accesskit_node_set_has_popup(node, ACCESSKIT_HAS_POPUP_LISTBOX);
+		if (snapshot_node.has_expanded)
+			accesskit_node_set_expanded(node, snapshot_node.is_expanded);
+		if (snapshot_node.active_descendant != 0)
+			accesskit_node_set_active_descendant(node, snapshot_node.active_descendant);
+	}
+	if (snapshot_node.role == "menu-list-option")
+		accesskit_node_set_selected(node, snapshot_node.is_selected);
 	if (snapshot_node.role == "text-input")
 	{
 		if (!snapshot_node.placeholder.empty())
@@ -1182,6 +1268,15 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 	}
 	else if (snapshot_node.role == "text-input" && !snapshot_node.is_disabled)
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_FOCUS);
+	else if (snapshot_node.role == "combo-box" && !snapshot_node.is_disabled)
+	{
+		accesskit_node_add_action(node, ACCESSKIT_ACTION_FOCUS);
+		accesskit_node_add_action(node, ACCESSKIT_ACTION_CLICK);
+		accesskit_node_add_action(
+			node, snapshot_node.is_expanded ? ACCESSKIT_ACTION_COLLAPSE : ACCESSKIT_ACTION_EXPAND);
+	}
+	else if (snapshot_node.role == "menu-list-option" && !snapshot_node.is_disabled)
+		accesskit_node_add_action(node, ACCESSKIT_ACTION_CLICK);
 	for (const AccessibilityNodeId child_id : snapshot_node.children)
 		accesskit_node_push_child(node, child_id);
 	return node;
@@ -1288,6 +1383,10 @@ void AccessibilityBridge::HandleAccessKitAction(accesskit_action_request* reques
 		pending_action.type = PendingActionType::Focus;
 	else if (request->action == ACCESSKIT_ACTION_CLICK)
 		pending_action.type = PendingActionType::Click;
+	else if (request->action == ACCESSKIT_ACTION_EXPAND)
+		pending_action.type = PendingActionType::Expand;
+	else if (request->action == ACCESSKIT_ACTION_COLLAPSE)
+		pending_action.type = PendingActionType::Collapse;
 	else
 	{
 		accesskit_action_request_free(request);

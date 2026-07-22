@@ -18,6 +18,8 @@ XK_F2 = 0xFFBF
 XK_F3 = 0xFFC0
 XK_F4 = 0xFFC1
 XK_F5 = 0xFFC2
+XK_UP = 0xFF52
+XK_DOWN = 0xFF54
 
 
 def find_application(pid: int, timeout: float = 15) -> Atspi.Accessible:
@@ -162,6 +164,7 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
         lege_application, Atspi.Role.CHECK_BOX, "Enable spatial audio"
     )
     text_field = find_node(lege_application, Atspi.Role.ENTRY, "Player name")
+    difficulty = find_node(lege_application, Atspi.Role.COMBO_BOX, "Difficulty")
 
     assert document.get_parent() == window
     assert heading.get_parent() == document
@@ -171,6 +174,8 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
     assert text_field.get_description() == "Used in multiplayer"
     assert Atspi.Text.get_text(text_field, 0, -1) == ""
     assert Atspi.Text.get_caret_offset(text_field) == 0
+    assert Atspi.Action.get_n_actions(difficulty) == 1
+    assert difficulty.get_description() == "Changes enemy strength"
 
     for name in (
         "Hide details",
@@ -184,10 +189,84 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
         button = find_node(lege_application, Atspi.Role.PUSH_BUTTON, name)
         assert Atspi.Action.get_n_actions(button) == 1
 
-    for node in (document, heading, checkbox, text_field):
+    for node in (document, heading, checkbox, text_field, difficulty):
         bounds = Atspi.Component.get_extents(node, Atspi.CoordType.SCREEN)
         assert bounds.width > 0
         assert bounds.height > 0
+
+
+def test_select_exposes_and_updates_its_options(
+    lege_application: Atspi.Accessible,
+) -> None:
+    difficulty = find_node(
+        lege_application, Atspi.Role.COMBO_BOX, "Difficulty"
+    )
+    assert not any(
+        node.get_role() == Atspi.Role.MENU
+        for node in walk(lege_application)
+    )
+
+    assert Atspi.Component.grab_focus(difficulty)
+    wait_for(lambda: difficulty.get_state_set().contains(Atspi.StateType.FOCUSED))
+    assert Atspi.Action.do_action(difficulty, 0)
+    wait_for(lambda: any(
+        node.get_role() == Atspi.Role.MENU
+        for node in walk(lege_application)
+    ))
+
+    popup = find_node(lege_application, Atspi.Role.MENU)
+    story = find_node(lege_application, Atspi.Role.MENU_ITEM, "Story")
+    normal = find_node(lege_application, Atspi.Role.MENU_ITEM, "Normal")
+    hard = find_node(lege_application, Atspi.Role.MENU_ITEM, "Hard")
+    assert popup.get_parent() == difficulty
+    assert story.get_parent() == popup
+    assert popup.is_selection()
+    assert Atspi.Selection.get_n_selected_children(popup) == 1
+    assert Atspi.Selection.get_selected_child(popup, 0) == normal
+    assert normal.get_state_set().contains(Atspi.StateType.SELECTED)
+    wait_for(lambda: normal.get_state_set().contains(Atspi.StateType.FOCUSED))
+    assert not hard.get_state_set().contains(Atspi.StateType.SELECTED)
+    assert Atspi.Action.get_n_actions(hard) == 1
+    for node in (popup, story, normal, hard):
+        bounds = Atspi.Component.get_extents(node, Atspi.CoordType.SCREEN)
+        assert bounds.width > 0
+        assert bounds.height > 0
+
+    assert Atspi.generate_keyboard_event(XK_DOWN, None, Atspi.KeySynthType.SYM)
+    wait_for(lambda: hard.get_state_set().contains(Atspi.StateType.SELECTED))
+    wait_for(lambda: hard.get_state_set().contains(Atspi.StateType.FOCUSED))
+    assert Atspi.generate_keyboard_event(XK_UP, None, Atspi.KeySynthType.SYM)
+    wait_for(lambda: normal.get_state_set().contains(Atspi.StateType.SELECTED))
+    wait_for(lambda: normal.get_state_set().contains(Atspi.StateType.FOCUSED))
+
+    assert Atspi.Selection.select_child(popup, 2)
+    wait_for(lambda: not any(
+        node.get_role() == Atspi.Role.MENU
+        for node in walk(lege_application)
+    ))
+    wait_for(lambda: difficulty.get_state_set().contains(Atspi.StateType.FOCUSED))
+
+    assert Atspi.Action.do_action(difficulty, 0)
+    wait_for(lambda: any(
+        node.get_role() == Atspi.Role.MENU_ITEM
+        and node.get_name() == "Hard"
+        for node in walk(lege_application)
+    ))
+    hard = find_node(lege_application, Atspi.Role.MENU_ITEM, "Hard")
+    normal = find_node(lege_application, Atspi.Role.MENU_ITEM, "Normal")
+    assert hard.get_state_set().contains(Atspi.StateType.SELECTED)
+    wait_for(lambda: hard.get_state_set().contains(Atspi.StateType.FOCUSED))
+    assert not normal.get_state_set().contains(Atspi.StateType.SELECTED)
+
+    assert Atspi.generate_keyboard_event(XK_UP, None, Atspi.KeySynthType.SYM)
+    wait_for(lambda: normal.get_state_set().contains(Atspi.StateType.SELECTED))
+    wait_for(lambda: normal.get_state_set().contains(Atspi.StateType.FOCUSED))
+    assert Atspi.Action.do_action(normal, 0)
+    wait_for(lambda: not any(
+        node.get_role() == Atspi.Role.MENU
+        for node in walk(lege_application)
+    ))
+    wait_for(lambda: difficulty.get_state_set().contains(Atspi.StateType.FOCUSED))
 
 
 def test_related_names_and_descriptions_update_incrementally(

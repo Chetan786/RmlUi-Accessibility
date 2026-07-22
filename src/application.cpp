@@ -114,6 +114,68 @@ constexpr auto hello_world_document = R"RML(
             background-color: #374151;
         }
 
+        .select-row {
+            display: flex;
+            align-items: center;
+            margin-top: 24px;
+            font-size: 22px;
+        }
+
+        .select-label {
+            margin-right: 12px;
+        }
+
+        select {
+            width: 260px;
+            height: 52px;
+            border: 2px #60a5fa;
+            border-radius: 6px;
+            background-color: #1f2937;
+            color: #f9fafb;
+            font-size: 22px;
+        }
+
+        select:focus {
+            border-color: #fbbf24;
+            background-color: #374151;
+        }
+
+        select selectvalue {
+            width: auto;
+            height: 28px;
+            margin-right: 42px;
+            padding: 10px 14px;
+        }
+
+        select selectarrow {
+            width: 42px;
+            height: 52px;
+            background-color: #2563eb;
+        }
+
+        select selectarrow:checked {
+            background-color: #1d4ed8;
+        }
+
+        select selectbox {
+            width: 256px;
+            margin-left: -2px;
+            padding: 4px 0;
+            border: 2px #60a5fa;
+            border-radius: 6px;
+            background-color: #1f2937;
+        }
+
+        select selectbox option {
+            width: auto;
+            padding: 9px 14px;
+        }
+
+        select selectbox option:hover,
+        select selectbox option:checked {
+            background-color: #2563eb;
+        }
+
         p {
             margin-top: 16px;
             font-size: 24px;
@@ -155,6 +217,15 @@ constexpr auto hello_world_document = R"RML(
         <input id="player-name" type="text" class="text-field" data-a11y-describedby="player-name-description"
                placeholder="Enter player name" />
         <span id="player-name-description" class="field-description">Used in multiplayer</span>
+    </div>
+    <div class="select-row">
+        <label class="select-label" for="difficulty">Difficulty</label>
+        <select id="difficulty" data-a11y-describedby="difficulty-description">
+            <option value="story">Story</option>
+            <option value="normal" selected>Normal</option>
+            <option value="hard">Hard</option>
+        </select>
+        <span id="difficulty-description" class="field-description">Changes enemy strength</span>
     </div>
     <div id="live-status" data-a11y-role="status" data-a11y-live="polite" data-a11y-atomic="true"></div>
     <div id="visibility-content">

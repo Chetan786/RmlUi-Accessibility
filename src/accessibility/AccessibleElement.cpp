@@ -1,6 +1,7 @@
 #include "AccessibleElement.h"
 
 #include "AccessibleElementFormControlInput.h"
+#include "AccessibleElementFormControlSelect.h"
 
 #if defined(__clang__) || defined(__GNUC__)
 	#pragma GCC diagnostic push
@@ -135,6 +136,8 @@ ElementAccessibilityState* GetElementAccessibilityState(Element* element)
 		return &accessible_document->GetAccessibilityState();
 	if (auto* accessible_input = rmlui_dynamic_cast<AccessibleElementFormControlInput*>(element))
 		return &accessible_input->GetAccessibilityState();
+	if (auto* accessible_select = rmlui_dynamic_cast<AccessibleElementFormControlSelect*>(element))
+		return &accessible_select->GetAccessibilityState();
 	if (auto* accessible_element = rmlui_dynamic_cast<AccessibleElement*>(element))
 		return &accessible_element->GetAccessibilityState();
 

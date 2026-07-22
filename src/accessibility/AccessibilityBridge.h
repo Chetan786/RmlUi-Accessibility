@@ -2,6 +2,7 @@
 
 #include "AccessibleElement.h"
 #include "AccessibleElementFormControlInput.h"
+#include "AccessibleElementFormControlSelect.h"
 
 #if defined(__clang__) || defined(__GNUC__)
 	#pragma GCC diagnostic push
@@ -121,6 +122,10 @@ private:
 		bool has_bounds = false;
 		bool is_checked = false;
 		bool is_disabled = false;
+		bool has_expanded = false;
+		bool is_expanded = false;
+		bool is_selected = false;
+		AccessibilityNodeId active_descendant = 0;
 		bool has_live = false;
 		LivePoliteness live = LivePoliteness::Off;
 		bool is_live_atomic = false;
@@ -133,7 +138,7 @@ private:
 		std::vector<AccessibilityNodeId> children;
 	};
 
-	enum class PendingActionType { Focus, Click };
+	enum class PendingActionType { Focus, Click, Expand, Collapse };
 
 	struct PendingAction {
 		AccessibilityNodeId target = 0;
@@ -192,8 +197,8 @@ private:
 	String GetAccessibleName(const Element& element) const;
 	String GetAccessibleDescription(const Element& element) const;
 	String GetAccessibilityRelationText(const Element& element, AccessibilityRelationType type, bool& has_relation) const;
-	String GetAccessibleText(const Element& element) const;
-	void AppendAccessibleText(const Element& element, const Element* name_root, String& text) const;
+	String GetAccessibleText(const Element& element, bool include_hidden = false) const;
+	void AppendAccessibleText(const Element& element, const Element* name_root, String& text, bool include_hidden) const;
 	void LogUpdate(const std::vector<NodeSnapshot>& changed_nodes) const;
 	Element* FindElementByNodeId(Element& element, AccessibilityNodeId node_id) const;
 	AccessibilityNodeId GetFocusedNodeId() const;
@@ -214,6 +219,7 @@ private:
 	ElementInstancerGeneric<AccessibleElement> element_instancer;
 	ElementInstancerGeneric<AccessibleElementDocument> document_instancer;
 	ElementInstancerGeneric<AccessibleElementFormControlInput> input_instancer;
+	ElementInstancerGeneric<AccessibleElementFormControlSelect> select_instancer;
 	ObserverPtr<Element> document;
 	ElementAccessibilityState* dirty_head = nullptr;
 	std::vector<ElementAccessibilityState*> bound_elements;

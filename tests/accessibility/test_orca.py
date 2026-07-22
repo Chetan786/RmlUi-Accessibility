@@ -18,6 +18,10 @@ gi.require_version("Atspi", "2.0")
 from gi.repository import Atspi, GLib  # noqa: E402
 
 
+XK_UP = 0xFF52
+XK_DOWN = 0xFF54
+
+
 def wait_for_application(pid: int) -> Atspi.Accessible:
     deadline = time.monotonic() + 15
     while time.monotonic() < deadline:
@@ -37,6 +41,32 @@ def walk(root: Atspi.Accessible):
     yield root
     for index in range(root.get_child_count()):
         yield from walk(root.get_child_at_index(index))
+
+
+def wait_for(predicate, timeout: float = 10) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        context = GLib.MainContext.default()
+        while context.pending():
+            context.iteration(False)
+        try:
+            if predicate():
+                return
+        except GLib.GError:
+            pass
+        time.sleep(0.05)
+    raise TimeoutError("The accessibility state did not reach the expected value")
+
+
+def find_node(root: Atspi.Accessible, role: Atspi.Role, name: str) -> Atspi.Accessible:
+    matches = [
+        node for node in walk(root)
+        if node.get_role() == role and node.get_name() == name
+    ]
+    assert len(matches) == 1, (
+        f"Expected one {role.value_name} named {name!r}, found {len(matches)}"
+    )
+    return matches[0]
 
 
 def wait_for_orca(process: subprocess.Popen[bytes]) -> None:
@@ -60,19 +90,25 @@ def wait_for_orca(process: subprocess.Popen[bytes]) -> None:
     raise TimeoutError("Orca did not expose its remote-control service")
 
 
-def wait_for_speech(log_path: Path, expected: str) -> None:
+def speech_records(log_path: Path) -> list[dict]:
+    if not log_path.exists():
+        return []
+    return [json.loads(line) for line in log_path.read_text().splitlines()]
+
+
+def wait_for_speech(log_path: Path, expected: str, after: int = 0) -> None:
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline:
-        if log_path.exists():
-            records = [json.loads(line) for line in log_path.read_text().splitlines()]
-            if any(record.get("kind") == "speech" and expected in record.get("text", "")
-                   for record in records):
-                return
+        records = speech_records(log_path)[after:]
+        if any(record.get("kind") == "speech" and expected in record.get("text", "")
+               for record in records):
+            return
         time.sleep(0.05)
-    raise TimeoutError(f"Orca did not speak {expected!r}")
+    records = speech_records(log_path)[after:]
+    raise TimeoutError(f"Orca did not speak {expected!r}; new records: {records!r}")
 
 
-def test_orca_presents_direct_announcement(tmp_path: Path) -> None:
+def test_orca_presents_accessibility_updates(tmp_path: Path) -> None:
     orca_binary = shutil.which("orca")
     if orca_binary is None:
         pytest.skip("Orca is not installed")
@@ -137,6 +173,44 @@ def test_orca_presents_direct_announcement(tmp_path: Path) -> None:
         )
         assert Atspi.Action.do_action(button, 0)
         wait_for_speech(speech_log, "Direct game announcement")
+
+        difficulty = find_node(application, Atspi.Role.COMBO_BOX, "Difficulty")
+        assert Atspi.Component.grab_focus(difficulty)
+        wait_for(lambda: difficulty.get_state_set().contains(Atspi.StateType.FOCUSED))
+
+        speech_start = len(speech_records(speech_log))
+        assert Atspi.Action.do_action(difficulty, 0)
+        wait_for(lambda: any(
+            node.get_role() == Atspi.Role.MENU_ITEM
+            and node.get_name() == "Normal"
+            for node in walk(application)
+        ))
+        normal = find_node(application, Atspi.Role.MENU_ITEM, "Normal")
+        wait_for(lambda: normal.get_state_set().contains(Atspi.StateType.FOCUSED))
+        wait_for_speech(speech_log, "Normal", speech_start)
+
+        speech_start = len(speech_records(speech_log))
+        assert Atspi.generate_keyboard_event(XK_DOWN, None, Atspi.KeySynthType.SYM)
+        wait_for_speech(speech_log, "Hard", speech_start)
+        hard = find_node(application, Atspi.Role.MENU_ITEM, "Hard")
+        wait_for(lambda: hard.get_state_set().contains(Atspi.StateType.FOCUSED))
+        assert Atspi.Action.do_action(hard, 0)
+        wait_for(lambda: not any(
+            node.get_role() == Atspi.Role.MENU
+            for node in walk(application)
+        ))
+
+        speech_start = len(speech_records(speech_log))
+        assert Atspi.Action.do_action(difficulty, 0)
+        wait_for(lambda: (
+            find_node(application, Atspi.Role.MENU_ITEM, "Hard")
+            .get_state_set().contains(Atspi.StateType.FOCUSED)
+        ))
+        wait_for_speech(speech_log, "Difficulty", speech_start)
+
+        speech_start = len(speech_records(speech_log))
+        assert Atspi.generate_keyboard_event(XK_UP, None, Atspi.KeySynthType.SYM)
+        wait_for_speech(speech_log, "Normal", speech_start)
     finally:
         for process in (orca, app):
             if process is not None and process.poll() is None:
