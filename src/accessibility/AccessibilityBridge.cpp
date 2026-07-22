@@ -42,6 +42,8 @@ accesskit_role ToAccessKitRole(const String& role)
 		return ACCESSKIT_ROLE_PARAGRAPH;
 	if (role == "button")
 		return ACCESSKIT_ROLE_BUTTON;
+	if (role == "checkbox")
+		return ACCESSKIT_ROLE_CHECK_BOX;
 
 	return ACCESSKIT_ROLE_GENERIC_CONTAINER;
 }
@@ -53,6 +55,7 @@ AccessibilityBridge::AccessibilityBridge(AccessibilityWakeCallback new_wake_call
 {
 	Factory::RegisterElementInstancer("*", &element_instancer);
 	Factory::RegisterElementInstancer("body", &document_instancer);
+	Factory::RegisterElementInstancer("input", &input_instancer);
 }
 
 AccessibilityBridge::~AccessibilityBridge()
@@ -370,6 +373,12 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 	if (node.role == "heading" && tag_name.size() == 2 && tag_name[0] == 'h' && tag_name[1] >= '1' &&
 		tag_name[1] <= '6')
 		node.level = std::size_t(tag_name[1] - '0');
+	if (node.role == "checkbox")
+	{
+		node.is_checked = element.HasAttribute("checked");
+		if (const auto* input = rmlui_dynamic_cast<const ElementFormControlInput*>(&element))
+			node.is_disabled = input->IsDisabled();
+	}
 	node.has_bounds = GetElementBounds(element, node.bounds);
 
 	AppendSnapshotChildren(element, node.children);
@@ -403,7 +412,8 @@ bool AccessibilityBridge::UpdateNodeSnapshot(NodeSnapshot node, std::vector<Node
 		[&node](const NodeSnapshot& existing) { return existing.id == node.id; });
 	if (iterator != node_snapshot.end() && iterator->role == node.role && iterator->name == node.name &&
 		iterator->level == node.level && iterator->has_bounds == node.has_bounds &&
-		(!node.has_bounds || iterator->bounds == node.bounds) && iterator->children == node.children)
+		(!node.has_bounds || iterator->bounds == node.bounds) && iterator->is_checked == node.is_checked &&
+		iterator->is_disabled == node.is_disabled && iterator->children == node.children)
 		return false;
 
 	if (iterator == node_snapshot.end())
@@ -430,6 +440,8 @@ String AccessibilityBridge::GetAccessibilityRole(const Element& element) const
 		return "document";
 	if (tag == "button")
 		return "button";
+	if (tag == "input" && element.GetAttribute<String>("type", "text") == "checkbox")
+		return "checkbox";
 	if (tag == "p")
 		return "paragraph";
 	if (tag.size() == 2 && tag[0] == 'h' && tag[1] >= '1' && tag[1] <= '6')
@@ -443,6 +455,10 @@ String AccessibilityBridge::GetAccessibleName(const Element& element) const
 	const String explicit_name = element.GetAttribute<String>("data-a11y-label", "");
 	if (!explicit_name.empty())
 		return explicit_name;
+
+	const String role = GetAccessibilityRole(element);
+	if (role != "heading" && role != "paragraph" && role != "button")
+		return {};
 
 	String raw_text;
 	AppendAccessibleText(element, &element, raw_text);
@@ -506,8 +522,12 @@ void AccessibilityBridge::LogUpdate(const std::vector<NodeSnapshot>& changed_nod
 			CreateString("[%.1f, %.1f, %.1f, %.1f]", node.bounds.Left(), node.bounds.Top(), node.bounds.Right(),
 				node.bounds.Bottom()) :
 			"none";
-		Log::Message(Log::LT_INFO, "  node=%llu role=%s name=\"%s\" bounds=%s children=[%s]",
-			static_cast<unsigned long long>(node.id), node.role.c_str(), node.name.c_str(), bounds.c_str(), child_ids.c_str());
+		const String state = node.role == "checkbox" ?
+			CreateString(" checked=%s disabled=%s", node.is_checked ? "true" : "false", node.is_disabled ? "true" : "false") :
+			"";
+		Log::Message(Log::LT_INFO, "  node=%llu role=%s name=\"%s\"%s bounds=%s children=[%s]",
+			static_cast<unsigned long long>(node.id), node.role.c_str(), node.name.c_str(), state.c_str(), bounds.c_str(),
+			child_ids.c_str());
 	}
 }
 
@@ -586,7 +606,11 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 			double(snapshot_node.bounds.Right()), double(snapshot_node.bounds.Bottom())};
 		accesskit_node_set_bounds(node, bounds);
 	}
-	if (snapshot_node.role == "button")
+	if (snapshot_node.role == "checkbox")
+		accesskit_node_set_toggled(node, snapshot_node.is_checked ? ACCESSKIT_TOGGLED_TRUE : ACCESSKIT_TOGGLED_FALSE);
+	if (snapshot_node.is_disabled)
+		accesskit_node_set_disabled(node);
+	if ((snapshot_node.role == "button" || snapshot_node.role == "checkbox") && !snapshot_node.is_disabled)
 	{
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_FOCUS);
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_CLICK);

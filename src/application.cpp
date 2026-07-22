@@ -46,6 +46,30 @@ constexpr auto hello_world_document = R"RML(
             background-color: #374151;
         }
 
+        .checkbox-row {
+            display: flex;
+            align-items: center;
+            margin-top: 24px;
+            font-size: 22px;
+        }
+
+        input.checkbox {
+            width: 28px;
+            height: 28px;
+            margin-right: 12px;
+            border: 2px #60a5fa;
+            border-radius: 4px;
+            background-color: #1f2937;
+        }
+
+        input.checkbox:checked {
+            background-color: #60a5fa;
+        }
+
+        input.checkbox:focus {
+            border-color: #fbbf24;
+        }
+
         p {
             margin-top: 16px;
             font-size: 24px;
@@ -55,6 +79,10 @@ constexpr auto hello_world_document = R"RML(
 <body>
     <h1 id="greeting">Hello world</h1>
     <div id="dynamic-content"></div>
+    <div class="checkbox-row">
+        <input type="checkbox" class="checkbox" data-a11y-label="Enable spatial audio" />
+        <span>Enable spatial audio</span>
+    </div>
     <button id="prototype-button">Change content</button>
 </body>
 </rml>

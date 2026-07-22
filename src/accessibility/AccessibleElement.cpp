@@ -1,5 +1,7 @@
 #include "AccessibleElement.h"
 
+#include "AccessibleElementFormControlInput.h"
+
 namespace Rml {
 
 namespace {
@@ -112,6 +114,8 @@ ElementAccessibilityState* GetElementAccessibilityState(Element* element)
 
 	if (auto* accessible_document = rmlui_dynamic_cast<AccessibleElementDocument*>(element))
 		return &accessible_document->GetAccessibilityState();
+	if (auto* accessible_input = rmlui_dynamic_cast<AccessibleElementFormControlInput*>(element))
+		return &accessible_input->GetAccessibilityState();
 	if (auto* accessible_element = rmlui_dynamic_cast<AccessibleElement*>(element))
 		return &accessible_element->GetAccessibilityState();
 

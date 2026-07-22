@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AccessibleElement.h"
+#include "AccessibleElementFormControlInput.h"
 
 #if defined(__clang__) || defined(__GNUC__)
 	#pragma GCC diagnostic push
@@ -53,6 +54,8 @@ private:
 		std::size_t level = 0;
 		Rectanglef bounds;
 		bool has_bounds = false;
+		bool is_checked = false;
+		bool is_disabled = false;
 		std::vector<AccessibilityNodeId> children;
 	};
 
@@ -106,6 +109,7 @@ private:
 
 	ElementInstancerGeneric<AccessibleElement> element_instancer;
 	ElementInstancerGeneric<AccessibleElementDocument> document_instancer;
+	ElementInstancerGeneric<AccessibleElementFormControlInput> input_instancer;
 	ObserverPtr<Element> document;
 	ElementAccessibilityState* dirty_head = nullptr;
 	std::vector<ElementAccessibilityState*> bound_elements;
