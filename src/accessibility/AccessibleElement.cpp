@@ -2,12 +2,31 @@
 
 #include "AccessibleElementFormControlInput.h"
 
+#if defined(__clang__) || defined(__GNUC__)
+	#pragma GCC diagnostic push
+	#pragma GCC diagnostic ignored "-Wshadow"
+#endif
+
+#include <RmlUi/Core/PropertyIdSet.h>
+
+#if defined(__clang__) || defined(__GNUC__)
+	#pragma GCC diagnostic pop
+#endif
+
 namespace Rml {
 
 namespace {
 
 constexpr AccessibilityDirtyFlag geometry_and_semantics =
 	AccessibilityDirtyFlag::Geometry | AccessibilityDirtyFlag::Semantics;
+
+AccessibilityDirtyFlag GetPropertyDirtyFlags(const PropertyIdSet& changed_properties)
+{
+	AccessibilityDirtyFlag result = geometry_and_semantics;
+	if (changed_properties.Contains(PropertyId::Display) || changed_properties.Contains(PropertyId::Visibility))
+		result |= AccessibilityDirtyFlag::Children | AccessibilityDirtyFlag::Subtree;
+	return result;
+}
 
 } // namespace
 
@@ -36,7 +55,7 @@ void AccessibleElement::OnAttributeChange(const ElementAttributes& changed_attri
 void AccessibleElement::OnPropertyChange(const PropertyIdSet& changed_properties)
 {
 	Element::OnPropertyChange(changed_properties);
-	accessibility_state.MarkDirty(geometry_and_semantics);
+	accessibility_state.MarkDirty(GetPropertyDirtyFlags(changed_properties));
 }
 
 void AccessibleElement::OnPseudoClassChange(const String& pseudo_class, bool activate)
@@ -84,7 +103,7 @@ void AccessibleElementDocument::OnAttributeChange(const ElementAttributes& chang
 void AccessibleElementDocument::OnPropertyChange(const PropertyIdSet& changed_properties)
 {
 	ElementDocument::OnPropertyChange(changed_properties);
-	accessibility_state.MarkDirty(geometry_and_semantics);
+	accessibility_state.MarkDirty(GetPropertyDirtyFlags(changed_properties));
 }
 
 void AccessibleElementDocument::OnPseudoClassChange(const String& pseudo_class, bool activate)

@@ -46,6 +46,18 @@ constexpr auto hello_world_document = R"RML(
             background-color: #374151;
         }
 
+        .button-grid {
+            display: flex;
+            max-width: 960px;
+            align-items: center;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .button-grid button {
+            margin: 8px;
+        }
+
         .checkbox-row {
             display: flex;
             align-items: center;
@@ -107,6 +119,20 @@ constexpr auto hello_world_document = R"RML(
             color: #bfdbfe;
             font-size: 22px;
         }
+
+        #visibility-content {
+            display: flex;
+            align-items: center;
+        }
+
+        #visibility-content p,
+        #visibility-content button {
+            margin: 8px;
+        }
+
+        .accessibility-hidden-text {
+            display: none;
+        }
     </style>
 </head>
 <body>
@@ -121,9 +147,16 @@ constexpr auto hello_world_document = R"RML(
         <input type="text" class="text-field" data-a11y-label="Player name" placeholder="Enter player name" />
     </div>
     <div id="live-status" data-a11y-role="status" data-a11y-live="polite" data-a11y-atomic="true"></div>
-    <button id="status-button">Announce status</button>
-    <button id="direct-announcement-button">Direct announcement</button>
-    <button id="prototype-button">Change content</button>
+    <div id="visibility-content">
+        <p>Visible details<span class="accessibility-hidden-text"> hidden words</span></p>
+        <button>Nested action</button>
+    </div>
+    <div class="button-grid">
+        <button id="visibility-button">Hide details</button>
+        <button id="status-button">Announce status</button>
+        <button id="direct-announcement-button">Direct announcement</button>
+        <button id="prototype-button">Change content</button>
+    </div>
 </body>
 </rml>
 )RML";
@@ -242,6 +275,20 @@ void Application::ProcessEvent(Rml::Event& event) {
     }
 
     Rml::ElementDocument* document = event.GetTargetElement()->GetOwnerDocument();
+    if (event.GetTargetElement()->GetId() == "visibility-button") {
+        Rml::Element* visibility_content = document != nullptr ? document->GetElementById("visibility-content") : nullptr;
+        if (visibility_content == nullptr) {
+            SDL_Log("Could not find the accessibility prototype visibility content");
+            return;
+        }
+
+        visibility_content_visible_ = !visibility_content_visible_;
+        visibility_content->SetProperty("display", visibility_content_visible_ ? "flex" : "none");
+        event.GetTargetElement()->SetInnerRML(visibility_content_visible_ ? "Hide details" : "Show details");
+        SDL_Log("Accessibility prototype details %s", visibility_content_visible_ ? "shown" : "hidden");
+        return;
+    }
+
     if (event.GetTargetElement()->GetId() == "direct-announcement-button") {
         const bool accessibility_active = accessibility_bridge_->IsActive();
         const bool submitted = accessibility_bridge_->Announce(
@@ -396,7 +443,7 @@ bool Application::InitialiseRmlUi() {
     accessibility_bridge_->AttachDocument(*document);
     accessibility_bridge_->SetWindowFocus((SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) != 0);
 
-    for (const char* button_id : {"status-button", "direct-announcement-button", "prototype-button"}) {
+    for (const char* button_id : {"visibility-button", "status-button", "direct-announcement-button", "prototype-button"}) {
         Rml::Element* button = document->GetElementById(button_id);
         if (button == nullptr) {
             SDL_Log("Could not find the accessibility prototype button '%s'", button_id);

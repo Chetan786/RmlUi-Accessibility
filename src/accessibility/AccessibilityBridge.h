@@ -112,9 +112,12 @@ private:
 	void TrackTextElement(ElementText& element);
 	void UntrackTextElement(ElementText& element);
 	void CollectChangedTextElements(std::vector<Element*>& affected_elements);
+	bool IsElementInVisibleDocument(const Element& element) const;
+	bool IsElementIncludedInAccessibilityTree(const Element& element) const;
 	Element* FindAccessibleAncestor(Element* element) const;
 	void AddAffectedElement(std::vector<Element*>& affected_elements, Element* element) const;
-	void CollectAccessibleSubtree(Element& element, std::vector<Element*>& affected_elements) const;
+	void ReconcileAccessibleSubtree(Element& element, std::vector<Element*>& affected_elements,
+		std::vector<AccessibilityNodeId>& inaccessible_node_ids) const;
 	bool GetElementBounds(Element& element, Rectanglef& bounds) const;
 	bool CollectChangedGeometry(std::vector<NodeSnapshot>& changed_nodes);
 	bool UpdateElementSnapshots(Element& element, std::vector<NodeSnapshot>& changed_nodes);
@@ -122,7 +125,7 @@ private:
 	NodeSnapshot BuildTextRunSnapshot(ElementFormControlInput& input, AccessibilityNodeId node_id) const;
 	void AppendSnapshotChildren(Element& element, std::vector<AccessibilityNodeId>& children) const;
 	bool UpdateNodeSnapshot(NodeSnapshot node, std::vector<NodeSnapshot>& changed_nodes);
-	void RemoveNodeSnapshot(AccessibilityNodeId node_id);
+	bool RemoveNodeSnapshot(AccessibilityNodeId node_id);
 	String GetAccessibilityRole(const Element& element) const;
 	String GetAccessibleName(const Element& element) const;
 	void AppendAccessibleText(const Element& element, const Element* name_root, String& text) const;

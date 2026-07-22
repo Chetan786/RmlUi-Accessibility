@@ -155,6 +155,8 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
     assert Atspi.Text.get_caret_offset(text_field) == 0
 
     for name in (
+        "Hide details",
+        "Nested action",
         "Announce status",
         "Direct announcement",
         "Change content",
@@ -166,6 +168,33 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
         bounds = Atspi.Component.get_extents(node, Atspi.CoordType.SCREEN)
         assert bounds.width > 0
         assert bounds.height > 0
+
+
+def test_hidden_elements_leave_the_accessible_tree(
+    lege_application: Atspi.Accessible,
+) -> None:
+    details = find_node(
+        lege_application, Atspi.Role.PARAGRAPH, "Visible details"
+    )
+    nested_button = find_node(
+        lege_application, Atspi.Role.PUSH_BUTTON, "Nested action"
+    )
+    assert "hidden words" not in details.get_name()
+
+    toggle = find_node(lege_application, Atspi.Role.PUSH_BUTTON, "Hide details")
+    assert Atspi.Action.do_action(toggle, 0)
+    wait_for(lambda: not any(
+        node.get_name() in ("Visible details", "Nested action")
+        for node in walk(lege_application)
+    ))
+
+    toggle = find_node(lege_application, Atspi.Role.PUSH_BUTTON, "Show details")
+    assert Atspi.Action.do_action(toggle, 0)
+    wait_for(lambda: any(
+        node.get_role() == Atspi.Role.PARAGRAPH and node.get_name() == "Visible details"
+        for node in walk(lege_application)
+    ))
+    find_node(lege_application, Atspi.Role.PUSH_BUTTON, "Nested action")
 
 
 def test_actions_update_the_accessible_tree(lege_application: Atspi.Accessible) -> None:
