@@ -1,0 +1,37 @@
+# Future upstream patches
+
+This directory records limitations discovered while prototyping the RmlUi-to-AccessKit bridge in LEGE. Each document is intended to preserve enough investigation and design context to become an upstream tracking issue after its assumptions have been revalidated and discussed with the relevant maintainers.
+
+These are proposals, not commitments on behalf of either upstream project. The preferred design in each note is a conversation starter; maintainers may reasonably prefer another option.
+
+The observations were last checked against:
+
+- RmlUi 6.3 at commit `3358ef0f4a81f9686d74a81ae10acb0126610cc3`.
+- AccessKit C 0.22.3, which uses `accesskit_atspi_common` 0.19.1 on Linux.
+- Orca 51.beta at commit `5b8584917`.
+
+## Candidate patches
+
+| Upstream | Proposal | Current LEGE workaround |
+| --- | --- | --- |
+| RmlUi | [Notify observers when text nodes change](rmlui-text-change-notifications.md) | Retain every live `ElementText` value and compare them after each context update. |
+| RmlUi | [Make native labels safely extensible](rmlui-extensible-label-elements.md) | Keep relation-source metadata in a bridge-owned sidecar map and reproduce label-target resolution. |
+| RmlUi | [Expose reliable geometry invalidation](rmlui-geometry-change-notifications.md) | Recalculate bounds for every bound accessible element after every context update. |
+| AccessKit | [Map combo-box semantics completely to AT-SPI](accesskit-atspi-combobox-semantics.md) | Publish correct AccessKit data, use active descendants for expanded navigation, and accept that Orca cannot read the collapsed value on focus. |
+| AccessKit | [Map node levels to AT-SPI](accesskit-atspi-level-attributes.md) | Publish the AccessKit level even though it is currently lost by the Linux adapter. |
+| AccessKit C | [Provide conventional CMake package metadata](accesskit-c-cmake-package.md) | Probe an unversioned system package and repair the source target's include path locally. |
+
+## Observations which are not ready to file
+
+- Orca initially reported `blank` while navigating the prototype document in browse mode. We have not established whether the missing contract is in LEGE's text representation, AccessKit's AT-SPI adapter, or Orca. This needs a reduced cross-toolkit comparison before it becomes an upstream proposal.
+- RmlUi compound controls can contain non-DOM implementation children. LEGE currently asks for non-DOM children only for `<select>`, because its popup and options are semantically meaningful. This tag-specific knowledge may become a maintainability problem as more controls are implemented, but the public `include_non_dom_elements` traversal option is sufficient for the prototype. Revisit whether RmlUi needs semantic-child enumeration after at least one more compound control exposes the same problem.
+- Direct announcements currently use short-lived AccessKit live-region nodes. This works, releases old nodes, and matches AccessKit's tree-update model, so there is not yet evidence for a separate AccessKit announcement API.
+
+## Before filing an upstream issue
+
+1. Reproduce the limitation against the latest upstream default branch.
+2. Reduce it to the smallest test which does not depend on LEGE.
+3. Search for an existing issue or in-progress pull request.
+4. Separate required behavior from a suggested API shape.
+5. Include platform-consumer evidence where relevant, especially an AT-SPI tree dump and Orca output.
+6. Ask whether the maintainer wants one minimal patch or the broader design described here.
