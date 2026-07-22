@@ -6,6 +6,8 @@ project(LEGE
     LANGUAGES CXX
 )
 
+include(CTest)
+
 # CPM normally downloads dependencies.  Opt in to its find_package() pass first
 # so a compatible SDL3 installation can be reused when one is already present.
 set(CPM_USE_LOCAL_PACKAGES ON CACHE BOOL "Prefer locally installed CMake packages")
@@ -169,4 +171,21 @@ if(MSVC)
     target_compile_options(lege PRIVATE /W4 /permissive-)
 else()
     target_compile_options(lege PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+endif()
+
+if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    find_package(Python3 COMPONENTS Interpreter REQUIRED)
+
+    add_test(
+        NAME lege-accessibility
+        COMMAND
+            "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/accessibility/private_session.py"
+            "$<TARGET_FILE:lege>"
+    )
+    set_tests_properties(lege-accessibility PROPERTIES
+        LABELS accessibility
+        SKIP_RETURN_CODE 77
+        TIMEOUT 60
+    )
 endif()
