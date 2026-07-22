@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+import signal
 import shutil
 import subprocess
 import sys
@@ -74,25 +75,33 @@ def start_xvfb(environment: dict[str, str]) -> tuple[subprocess.Popen[bytes], st
         ],
         env=environment,
         pass_fds=(write_fd,),
+        start_new_session=True,
     )
     os.close(write_fd)
     with os.fdopen(read_fd) as display_pipe:
         display = display_pipe.readline().strip()
     if not display:
-        process.terminate()
+        os.killpg(process.pid, signal.SIGTERM)
         raise RuntimeError("Xvfb did not report a display number")
     return process, f":{display}"
 
 
 def terminate(processes: list[subprocess.Popen[bytes]]) -> None:
+    """Terminate each test daemon and any descendants it spawned."""
     for process in reversed(processes):
         if process.poll() is None:
-            process.terminate()
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
     for process in reversed(processes):
         try:
             process.wait(timeout=2)
         except subprocess.TimeoutExpired:
-            process.kill()
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
             process.wait()
 
 
@@ -119,6 +128,7 @@ def run_inside_session(binary: str) -> int:
         launcher = subprocess.Popen(
             [str(BUS_LAUNCHER), "--launch-immediately", "--a11y=1", "--screen-reader=0"],
             env=environment,
+            start_new_session=True,
         )
         processes.append(launcher)
         address = get_accessibility_bus_address()
@@ -126,7 +136,7 @@ def run_inside_session(binary: str) -> int:
             raise RuntimeError("Could not obtain the private AT-SPI bus address")
         environment["AT_SPI_BUS_ADDRESS"] = address
 
-        registry = subprocess.Popen([str(REGISTRY)], env=environment)
+        registry = subprocess.Popen([str(REGISTRY)], env=environment, start_new_session=True)
         processes.append(registry)
         if not wait_for_bus_name("org.a11y.atspi.Registry", address):
             raise RuntimeError("The AT-SPI registry did not start")
