@@ -433,6 +433,30 @@ def test_select_exposes_and_updates_its_options(
     wait_for(lambda: difficulty.get_state_set().contains(Atspi.StateType.FOCUSED))
 
 
+def test_tabset_exposes_tabs_and_updates_visible_panel(
+    lege_application: Atspi.Accessible,
+) -> None:
+    tab_list = find_node(lege_application, Atspi.Role.PAGE_TAB_LIST)
+    overview = find_node(lege_application, Atspi.Role.PAGE_TAB, "Overview")
+    controls = find_node(lege_application, Atspi.Role.PAGE_TAB, "Controls")
+    assert overview.get_parent() == tab_list
+    assert controls.get_parent() == tab_list
+    assert overview.get_state_set().contains(Atspi.StateType.SELECTED)
+    assert not controls.get_state_set().contains(Atspi.StateType.SELECTED)
+    assert any(node.get_name() == "Overview panel content" for node in walk(lege_application))
+    assert not any(node.get_name() == "Controls panel content" for node in walk(lege_application))
+
+    click_index = next(
+        index for index in range(Atspi.Action.get_n_actions(controls))
+        if Atspi.Action.get_action_name(controls, index) == "click"
+    )
+    assert Atspi.Action.do_action(controls, click_index)
+    wait_for(lambda: controls.get_state_set().contains(Atspi.StateType.SELECTED))
+    wait_for(lambda: not overview.get_state_set().contains(Atspi.StateType.SELECTED))
+    wait_for(lambda: any(node.get_name() == "Controls panel content" for node in walk(lege_application)))
+    assert not any(node.get_name() == "Overview panel content" for node in walk(lege_application))
+
+
 def test_slider_exposes_and_updates_its_numeric_value(
     lege_application: Atspi.Accessible,
 ) -> None:

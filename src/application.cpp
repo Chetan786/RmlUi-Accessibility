@@ -319,6 +319,31 @@ constexpr auto hello_world_document = R"RML(
             margin-right: 16px;
         }
 
+        tabset {
+            width: 760px;
+            margin-top: 20px;
+        }
+
+        tabset tabs {
+            display: flex;
+        }
+
+        tabset tab {
+            margin-right: 8px;
+            padding: 8px 16px;
+            background-color: #1f2937;
+            tab-index: auto;
+        }
+
+        tabset tab:selected {
+            background-color: #2563eb;
+        }
+
+        tabset panel {
+            padding: 12px;
+            background-color: #1f2937;
+        }
+
         .radio-option {
             display: flex;
             align-items: center;
@@ -407,6 +432,12 @@ constexpr auto hello_world_document = R"RML(
         </select>
         <span id="difficulty-description" class="field-description">Changes enemy strength</span>
     </div>
+    <tabset id="game-tabs">
+        <tab>Overview</tab>
+        <panel><p id="overview-panel-text">Overview panel content</p></panel>
+        <tab>Controls</tab>
+        <panel><p id="controls-panel-text">Controls panel content</p></panel>
+    </tabset>
     <div class="range-row">
         <label class="range-label" for="master-volume">Master volume</label>
         <input id="master-volume" type="range" class="range" min="0" max="100" step="10" value="40"

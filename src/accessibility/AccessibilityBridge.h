@@ -5,6 +5,7 @@
 #include "AccessibleElementFormControlSelect.h"
 #include "AccessibleElementFormControlTextArea.h"
 #include "AccessibleElementProgress.h"
+#include "AccessibleElementTabSet.h"
 
 #if defined(__clang__) || defined(__GNUC__)
 	#pragma GCC diagnostic push
@@ -255,6 +256,7 @@ private:
 	ElementInstancerGeneric<AccessibleElementFormControlSelect> select_instancer;
 	ElementInstancerGeneric<AccessibleElementFormControlTextArea> text_area_instancer;
 	ElementInstancerGeneric<AccessibleElementProgress> progress_instancer;
+	ElementInstancerGeneric<AccessibleElementTabSet> tab_set_instancer;
 	ObserverPtr<Element> document;
 	String observed_document_title;
 	ElementAccessibilityState* dirty_head = nullptr;

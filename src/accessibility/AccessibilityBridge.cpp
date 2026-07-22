@@ -229,6 +229,12 @@ accesskit_role ToAccessKitRole(const String& role)
 		return ACCESSKIT_ROLE_MENU_LIST_POPUP;
 	if (role == "menu-list-option")
 		return ACCESSKIT_ROLE_MENU_LIST_OPTION;
+	if (role == "tab")
+		return ACCESSKIT_ROLE_TAB;
+	if (role == "tab-list")
+		return ACCESSKIT_ROLE_TAB_LIST;
+	if (role == "tab-panel")
+		return ACCESSKIT_ROLE_TAB_PANEL;
 
 	return ACCESSKIT_ROLE_GENERIC_CONTAINER;
 }
@@ -247,6 +253,7 @@ AccessibilityBridge::AccessibilityBridge(AccessibilityWakeCallback new_wake_call
 	Factory::RegisterElementInstancer("textarea", &text_area_instancer);
 	Factory::RegisterElementInstancer("progress", &progress_instancer);
 	Factory::RegisterElementInstancer("progressbar", &progress_instancer);
+	Factory::RegisterElementInstancer("tabset", &tab_set_instancer);
 	RegisterPlugin(this);
 	InitialiseAccessKit();
 }
@@ -1210,9 +1217,9 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 			}
 		}
 	}
-	else if (node.role == "menu-list-option")
+	else if (node.role == "menu-list-option" || node.role == "tab")
 	{
-		node.is_selected = element.HasAttribute("selected");
+		node.is_selected = node.role == "tab" ? element.IsPseudoClassSet("selected") : element.HasAttribute("selected");
 		node.is_disabled = element.HasAttribute("disabled");
 	}
 	node.has_bounds = GetElementBounds(element, node.bounds);
@@ -1420,6 +1427,12 @@ String AccessibilityBridge::GetAccessibilityRole(const Element& element) const
 		return "menu-list-popup";
 	if (tag == "option")
 		return "menu-list-option";
+	if (tag == "tabs")
+		return "tab-list";
+	if (tag == "tab")
+		return "tab";
+	if (tag == "panel")
+		return "tab-panel";
 	if (tag == "p")
 		return "paragraph";
 	if (tag.size() == 2 && tag[0] == 'h' && tag[1] >= '1' && tag[1] <= '6')
@@ -1453,7 +1466,7 @@ String AccessibilityBridge::GetAccessibleName(const Element& element) const
 	if (role == "button" && element.GetTagName() == "input")
 		return element.GetAttribute<String>("value", "");
 	if (role != "heading" && role != "paragraph" && role != "button" && role != "status" && role != "alert" &&
-		role != "menu-list-option")
+		role != "menu-list-option" && role != "tab")
 		return {};
 	return GetAccessibleText(element);
 }
@@ -1729,7 +1742,7 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 		if (snapshot_node.active_descendant != 0)
 			accesskit_node_set_active_descendant(node, snapshot_node.active_descendant);
 	}
-	if (snapshot_node.role == "menu-list-option")
+	if (snapshot_node.role == "menu-list-option" || snapshot_node.role == "tab")
 		accesskit_node_set_selected(node, snapshot_node.is_selected);
 	if (IsTextInputRole(snapshot_node.role))
 	{
@@ -1764,7 +1777,8 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 		accesskit_node_set_live_atomic(node);
 	if (snapshot_node.is_disabled)
 		accesskit_node_set_disabled(node);
-	if ((snapshot_node.role == "button" || snapshot_node.role == "checkbox" || snapshot_node.role == "radio-button") &&
+	if ((snapshot_node.role == "button" || snapshot_node.role == "checkbox" || snapshot_node.role == "radio-button" ||
+		snapshot_node.role == "tab") &&
 		!snapshot_node.is_disabled)
 	{
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_FOCUS);
@@ -1791,7 +1805,7 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 		accesskit_node_add_action(
 			node, snapshot_node.is_expanded ? ACCESSKIT_ACTION_COLLAPSE : ACCESSKIT_ACTION_EXPAND);
 	}
-	else if (snapshot_node.role == "menu-list-option" && !snapshot_node.is_disabled)
+	else if ((snapshot_node.role == "menu-list-option" || snapshot_node.role == "tab") && !snapshot_node.is_disabled)
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_CLICK);
 	for (const AccessibilityNodeId child_id : snapshot_node.children)
 		accesskit_node_push_child(node, child_id);
