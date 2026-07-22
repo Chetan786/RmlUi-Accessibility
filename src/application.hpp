@@ -50,6 +50,7 @@ private:
     std::optional<RenderInterface_SDL_GPU> render_interface_;
     std::optional<Rml::AccessibilityBridge> accessibility_bridge_;
     bool alternate_content_visible_ = false;
+    unsigned int status_update_count_ = 0;
     enum class State {
         Uninitialised,
         WindowCreated,

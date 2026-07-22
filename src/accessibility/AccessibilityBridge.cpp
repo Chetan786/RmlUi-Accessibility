@@ -49,6 +49,10 @@ accesskit_role ToAccessKitRole(const String& role)
 		return ACCESSKIT_ROLE_TEXT_INPUT;
 	if (role == "text-run")
 		return ACCESSKIT_ROLE_TEXT_RUN;
+	if (role == "status")
+		return ACCESSKIT_ROLE_STATUS;
+	if (role == "alert")
+		return ACCESSKIT_ROLE_ALERT;
 
 	return ACCESSKIT_ROLE_GENERIC_CONTAINER;
 }
@@ -401,6 +405,24 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 		node.id = state->GetNodeId();
 	node.role = GetAccessibilityRole(element);
 	node.name = GetAccessibleName(element);
+	const String live = element.GetAttribute<String>("data-a11y-live", "");
+	if (live == "off")
+	{
+		node.has_live = true;
+		node.live = LivePoliteness::Off;
+	}
+	else if (live == "polite" || (live.empty() && node.role == "status"))
+	{
+		node.has_live = true;
+		node.live = LivePoliteness::Polite;
+	}
+	else if (live == "assertive" || (live.empty() && node.role == "alert"))
+	{
+		node.has_live = true;
+		node.live = LivePoliteness::Assertive;
+	}
+	const bool default_live_atomic = node.role == "status" || node.role == "alert";
+	node.is_live_atomic = element.GetAttribute<bool>("data-a11y-atomic", default_live_atomic);
 
 	const String& tag_name = element.GetTagName();
 	if (node.role == "heading" && tag_name.size() == 2 && tag_name[0] == 'h' && tag_name[1] >= '1' &&
@@ -488,7 +510,8 @@ bool AccessibilityBridge::UpdateNodeSnapshot(NodeSnapshot node, std::vector<Node
 		iterator->value == node.value && iterator->placeholder == node.placeholder && iterator->level == node.level &&
 		iterator->has_bounds == node.has_bounds &&
 		(!node.has_bounds || iterator->bounds == node.bounds) && iterator->is_checked == node.is_checked &&
-		iterator->is_disabled == node.is_disabled && iterator->has_text_selection == node.has_text_selection &&
+		iterator->is_disabled == node.is_disabled && iterator->has_live == node.has_live && iterator->live == node.live &&
+		iterator->is_live_atomic == node.is_live_atomic && iterator->has_text_selection == node.has_text_selection &&
 		iterator->text_selection_anchor_node_id == node.text_selection_anchor_node_id &&
 		iterator->text_selection_focus_node_id == node.text_selection_focus_node_id &&
 		iterator->text_selection_anchor_offset == node.text_selection_anchor_offset &&
@@ -539,7 +562,7 @@ String AccessibilityBridge::GetAccessibleName(const Element& element) const
 		return explicit_name;
 
 	const String role = GetAccessibilityRole(element);
-	if (role != "heading" && role != "paragraph" && role != "button")
+	if (role != "heading" && role != "paragraph" && role != "button" && role != "status" && role != "alert")
 		return {};
 
 	String raw_text;
@@ -604,14 +627,21 @@ void AccessibilityBridge::LogUpdate(const std::vector<NodeSnapshot>& changed_nod
 			CreateString("[%.1f, %.1f, %.1f, %.1f]", node.bounds.Left(), node.bounds.Top(), node.bounds.Right(),
 				node.bounds.Bottom()) :
 			"none";
-		const String state = node.role == "checkbox" ?
-			CreateString(" checked=%s disabled=%s", node.is_checked ? "true" : "false", node.is_disabled ? "true" : "false") :
-			node.role == "text-input" ?
-			CreateString(" placeholder=\"%s\" disabled=%s selection=[%zu, %zu]", node.placeholder.c_str(),
-				node.is_disabled ? "true" : "false", node.text_selection_anchor_offset, node.text_selection_focus_offset) :
-			node.role == "text-run" ?
-			CreateString(" value=\"%s\" characters=%zu", node.value.c_str(), node.character_lengths.size()) :
-			"";
+		String state;
+		if (node.role == "checkbox")
+			state = CreateString(" checked=%s disabled=%s", node.is_checked ? "true" : "false", node.is_disabled ? "true" : "false");
+		else if (node.role == "text-input")
+			state = CreateString(" placeholder=\"%s\" disabled=%s selection=[%zu, %zu]", node.placeholder.c_str(),
+				node.is_disabled ? "true" : "false", node.text_selection_anchor_offset, node.text_selection_focus_offset);
+		else if (node.role == "text-run")
+			state = CreateString(" value=\"%s\" characters=%zu", node.value.c_str(), node.character_lengths.size());
+
+		if (node.has_live)
+		{
+			const char* live = node.live == LivePoliteness::Polite ? "polite" :
+				node.live == LivePoliteness::Assertive ? "assertive" : "off";
+			state += CreateString(" live=%s atomic=%s", live, node.is_live_atomic ? "true" : "false");
+		}
 		Log::Message(Log::LT_INFO, "  node=%llu role=%s name=\"%s\"%s bounds=%s children=[%s]",
 			static_cast<unsigned long long>(node.id), node.role.c_str(), node.name.c_str(), state.c_str(), bounds.c_str(),
 			child_ids.c_str());
@@ -716,6 +746,14 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 			&empty_character_lengths : snapshot_node.character_lengths.data();
 		accesskit_node_set_character_lengths(node, snapshot_node.character_lengths.size(), character_lengths);
 	}
+	if (snapshot_node.has_live)
+	{
+		const accesskit_live live = snapshot_node.live == LivePoliteness::Polite ? ACCESSKIT_LIVE_POLITE :
+			snapshot_node.live == LivePoliteness::Assertive ? ACCESSKIT_LIVE_ASSERTIVE : ACCESSKIT_LIVE_OFF;
+		accesskit_node_set_live(node, live);
+	}
+	if (snapshot_node.is_live_atomic)
+		accesskit_node_set_live_atomic(node);
 	if (snapshot_node.is_disabled)
 		accesskit_node_set_disabled(node);
 	if ((snapshot_node.role == "button" || snapshot_node.role == "checkbox") && !snapshot_node.is_disabled)

@@ -100,6 +100,13 @@ constexpr auto hello_world_document = R"RML(
             margin-top: 16px;
             font-size: 24px;
         }
+
+        #live-status {
+            min-height: 29px;
+            margin-top: 16px;
+            color: #bfdbfe;
+            font-size: 22px;
+        }
     </style>
 </head>
 <body>
@@ -113,6 +120,8 @@ constexpr auto hello_world_document = R"RML(
         <span class="text-field-label">Player name</span>
         <input type="text" class="text-field" data-a11y-label="Player name" placeholder="Enter player name" />
     </div>
+    <div id="live-status" data-a11y-role="status" data-a11y-live="polite" data-a11y-atomic="true"></div>
+    <button id="status-button">Announce status</button>
     <button id="prototype-button">Change content</button>
 </body>
 </rml>
@@ -232,6 +241,23 @@ void Application::ProcessEvent(Rml::Event& event) {
     }
 
     Rml::ElementDocument* document = event.GetTargetElement()->GetOwnerDocument();
+    if (event.GetTargetElement()->GetId() == "status-button") {
+        Rml::Element* live_status = document != nullptr ? document->GetElementById("live-status") : nullptr;
+        if (live_status == nullptr) {
+            SDL_Log("Could not find the accessibility prototype live status");
+            return;
+        }
+
+        ++status_update_count_;
+        live_status->SetInnerRML(Rml::CreateString("Status update %u", status_update_count_));
+        SDL_Log("Accessibility prototype status updated");
+        return;
+    }
+
+    if (event.GetTargetElement()->GetId() != "prototype-button") {
+        return;
+    }
+
     Rml::Element* greeting = document != nullptr ? document->GetElementById("greeting") : nullptr;
     Rml::Element* dynamic_content = document != nullptr ? document->GetElementById("dynamic-content") : nullptr;
     auto* greeting_text = greeting != nullptr && greeting->GetNumChildren() > 0
@@ -355,12 +381,14 @@ bool Application::InitialiseRmlUi() {
     accessibility_bridge_->AttachDocument(*document);
     accessibility_bridge_->SetWindowFocus((SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) != 0);
 
-    Rml::Element* prototype_button = document->GetElementById("prototype-button");
-    if (prototype_button == nullptr) {
-        SDL_Log("Could not find the accessibility prototype button");
-        return false;
+    for (const char* button_id : {"status-button", "prototype-button"}) {
+        Rml::Element* button = document->GetElementById(button_id);
+        if (button == nullptr) {
+            SDL_Log("Could not find the accessibility prototype button '%s'", button_id);
+            return false;
+        }
+        button->AddEventListener(Rml::EventId::Click, this);
     }
-    prototype_button->AddEventListener(Rml::EventId::Click, this);
 
     return true;
 }

@@ -47,6 +47,8 @@ public:
 private:
 	friend class ElementAccessibilityState;
 
+	enum class LivePoliteness { Off, Polite, Assertive };
+
 	struct NodeSnapshot {
 		AccessibilityNodeId id = 0;
 		String role;
@@ -58,6 +60,9 @@ private:
 		bool has_bounds = false;
 		bool is_checked = false;
 		bool is_disabled = false;
+		bool has_live = false;
+		LivePoliteness live = LivePoliteness::Off;
+		bool is_live_atomic = false;
 		bool has_text_selection = false;
 		AccessibilityNodeId text_selection_anchor_node_id = 0;
 		AccessibilityNodeId text_selection_focus_node_id = 0;
