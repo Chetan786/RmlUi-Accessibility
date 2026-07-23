@@ -429,6 +429,13 @@ constexpr auto hello_world_document = R"RML(
     <details id="accessibility-details">
         <summary id="accessibility-summary" aria-label="Advanced options"></summary>
     </details>
+    <button id="metadata-required" aria-label="Required setting" aria-required="true"></button>
+    <button id="metadata-invalid" aria-label="Invalid setting" aria-invalid="grammar"></button>
+    <button id="metadata-popup" aria-label="Popup setting" aria-haspopup="dialog"></button>
+    <a id="metadata-current" href="#current" aria-label="Current page" aria-current="page"></a>
+    <div id="metadata-modal" data-a11y-role="group" data-a11y-label="Busy modal" aria-busy="true" aria-modal="true"></div>
+    <input id="metadata-range" type="range" aria-label="ARIA volume" aria-valuenow="42" aria-valuemin="10" aria-valuemax="90" aria-valuetext="Forty two percent" />
+    <input id="metadata-readonly" type="text" aria-label="Read only value" aria-readonly="true" />
     <div id="dynamic-content" data-a11y-role="group" data-a11y-label="Dynamic content"></div>
     <div class="checkbox-row">
         <input id="spatial-audio" type="checkbox" class="checkbox"

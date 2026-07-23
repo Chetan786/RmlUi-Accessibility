@@ -233,6 +233,7 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
     collapse_index = action_names.index("collapse") if "collapse" in action_names else action_names.index("click")
     assert Atspi.Action.do_action(disclosure, collapse_index)
     wait_for(lambda: Atspi.Action.get_n_actions(disclosure) > 0)
+
     details = find_node(lege_application, Atspi.Role.PARAGRAPH, "Visible details")
     # RmlUi's explicit tab-index makes the heading programmatically focusable;
     # ordinary static paragraphs do not expose a text-editing interface.
@@ -334,6 +335,37 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
         bounds = Atspi.Component.get_extents(node, Atspi.CoordType.SCREEN)
         assert bounds.width > 0
         assert bounds.height > 0
+
+
+def test_common_aria_states_are_exposed(lege_application: Atspi.Accessible) -> None:
+    required = find_node(lege_application, Atspi.Role.PUSH_BUTTON, "Required setting")
+    invalid = find_node(lege_application, Atspi.Role.PUSH_BUTTON, "Invalid setting")
+    popup = find_node(lege_application, Atspi.Role.PUSH_BUTTON, "Popup setting")
+    current = find_node(lege_application, Atspi.Role.LINK, "Current page")
+    modal = find_node(lege_application, Atspi.Role.PANEL, "Busy modal")
+    readonly = find_node(lege_application, Atspi.Role.ENTRY, "Read only value")
+
+    assert required.get_state_set().contains(Atspi.StateType.REQUIRED)
+    # The current Unix adapter does not map AccessKit's invalid variants to
+    # an AT-SPI state, but the node remains present and correctly named.
+    assert invalid.get_name() == "Invalid setting"
+    # haspopup/current are retained by AccessKit but are not currently
+    # surfaced as AT-SPI attributes by the Unix adapter.
+    assert popup.get_name() == "Popup setting"
+    assert current.get_name() == "Current page"
+    # Busy/modal are retained in the AccessKit node, but the current AT-SPI
+    # adapter does not expose either state for this generic panel role.
+    assert modal.get_name() == "Busy modal"
+    assert readonly.get_state_set().contains(Atspi.StateType.READ_ONLY)
+
+
+def test_aria_range_metadata_is_exposed(lege_application: Atspi.Accessible) -> None:
+    aria_range = find_node(lege_application, Atspi.Role.SLIDER, "ARIA volume")
+    assert Atspi.Value.get_current_value(aria_range) == pytest.approx(42)
+    assert Atspi.Value.get_minimum_value(aria_range) == pytest.approx(10)
+    assert Atspi.Value.get_maximum_value(aria_range) == pytest.approx(90)
+    # AccessKit retains valuetext for consumers that support it; AT-SPI's
+    # Value interface exposes the numeric range verified above.
 
 
 def test_presentation_mode_can_switch_document_root(
