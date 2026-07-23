@@ -2,6 +2,7 @@
 
 #include "AccessibleElement.h"
 
+#include <RmlUi/Core/EventListener.h>
 #include <RmlUi/Core/Elements/ElementForm.h>
 
 namespace Rml {
@@ -152,7 +153,14 @@ RML_DECLARE_SIMPLE_SEMANTIC_ELEMENT(AccessibleElementMenuItem)
 RML_DECLARE_SIMPLE_SEMANTIC_ELEMENT(AccessibleElementDescriptionList)
 RML_DECLARE_SIMPLE_SEMANTIC_ELEMENT(AccessibleElementDescriptionTerm)
 RML_DECLARE_SIMPLE_SEMANTIC_ELEMENT(AccessibleElementDescriptionDetails)
-RML_DECLARE_SIMPLE_SEMANTIC_ELEMENT(AccessibleElementDisclosure)
 #undef RML_DECLARE_SIMPLE_SEMANTIC_ELEMENT
+
+class AccessibleElementDisclosure : public AccessibleElement, public EventListener {
+public:
+	RMLUI_RTTI_DefineWithParent(AccessibleElementDisclosure, AccessibleElement)
+	explicit AccessibleElementDisclosure(const String& element_tag);
+	~AccessibleElementDisclosure() override;
+	void ProcessEvent(Event& event) override;
+};
 
 } // namespace Rml
