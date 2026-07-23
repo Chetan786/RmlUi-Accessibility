@@ -1495,6 +1495,69 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 		node.is_selected = node.is_selected || (node.role == "tab" ? element.IsPseudoClassSet("selected") : element.HasAttribute("selected"));
 		node.is_disabled = node.is_disabled || element.HasAttribute("disabled");
 	}
+	if (node.role == "list-item" || node.role == "menu-item")
+	{
+		if (Element* parent = element.GetParentNode())
+		{
+			std::size_t position = 0;
+			std::size_t size = 0;
+			for (int i = 0; i < parent->GetNumChildren(); ++i)
+			{
+				Element* sibling = parent->GetChild(i);
+				if (sibling && GetAccessibilityRole(*sibling) == node.role)
+				{
+					if (sibling == &element)
+						position = size;
+					++size;
+				}
+			}
+			node.position_in_set = position;
+			node.size_of_set = size;
+		}
+	}
+	else if (node.role == "row")
+	{
+		if (Element* parent = element.GetParentNode())
+		{
+			std::size_t index = 0;
+			std::size_t count = 0;
+			for (int i = 0; i < parent->GetNumChildren(); ++i)
+			{
+				Element* sibling = parent->GetChild(i);
+				if (sibling && GetAccessibilityRole(*sibling) == "row")
+				{
+					if (sibling == &element)
+						index = count;
+					++count;
+				}
+			}
+			node.has_row_index = count != 0;
+			node.row_index = index;
+			node.row_count = count;
+		}
+	}
+	else if (node.role == "cell" || node.role == "row-header" || node.role == "column-header")
+	{
+		if (Element* row = element.GetParentNode())
+		{
+			std::size_t index = 0;
+			std::size_t count = 0;
+			for (int i = 0; i < row->GetNumChildren(); ++i)
+			{
+				Element* sibling = row->GetChild(i);
+				const String sibling_role = sibling ? GetAccessibilityRole(*sibling) : String{};
+				if (sibling && (sibling_role == "cell" || sibling_role == "row-header" || sibling_role == "column-header"))
+				{
+					if (sibling == &element)
+						index = count;
+					++count;
+				}
+			}
+			node.has_column_index = count != 0;
+			node.column_index = index;
+			node.column_count = count;
+		}
+	}
 	if (element.HasAttribute("aria-selected") || element.HasAttribute("data-a11y-selected"))
 		node.is_selected = GetAccessibilityBoolAttribute(element, "data-a11y-selected", "aria-selected", node.is_selected);
 	if (element.HasAttribute("aria-expanded") || element.HasAttribute("data-a11y-expanded"))
@@ -1714,6 +1777,9 @@ bool AccessibilityBridge::UpdateNodeSnapshot(NodeSnapshot node, std::vector<Node
 		iterator->text_selection_anchor_offset == node.text_selection_anchor_offset &&
 		iterator->text_selection_focus_offset == node.text_selection_focus_offset &&
 		iterator->position_in_set == node.position_in_set && iterator->size_of_set == node.size_of_set &&
+		iterator->has_row_index == node.has_row_index && iterator->has_column_index == node.has_column_index &&
+		iterator->row_index == node.row_index && iterator->column_index == node.column_index &&
+		iterator->row_count == node.row_count && iterator->column_count == node.column_count &&
 		iterator->character_lengths == node.character_lengths && iterator->radio_group == node.radio_group &&
 		iterator->children == node.children)
 		return false;
@@ -2080,6 +2146,19 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 	}
 	if (snapshot_node.role == "radio-group" && snapshot_node.size_of_set != 0)
 		accesskit_node_set_size_of_set(node, snapshot_node.size_of_set);
+	if ((snapshot_node.role == "list-item" || snapshot_node.role == "menu-item") && snapshot_node.size_of_set != 0)
+	{
+		accesskit_node_set_position_in_set(node, snapshot_node.position_in_set);
+		accesskit_node_set_size_of_set(node, snapshot_node.size_of_set);
+	}
+	if (snapshot_node.has_row_index)
+		accesskit_node_set_row_index(node, snapshot_node.row_index);
+	if (snapshot_node.has_column_index)
+		accesskit_node_set_column_index(node, snapshot_node.column_index);
+	if (snapshot_node.row_count != 0)
+		accesskit_node_set_row_count(node, snapshot_node.row_count);
+	if (snapshot_node.column_count != 0)
+		accesskit_node_set_column_count(node, snapshot_node.column_count);
 	if (snapshot_node.role == "slider" && snapshot_node.has_numeric_value)
 	{
 		accesskit_node_set_numeric_value(node, snapshot_node.numeric_value);

@@ -176,6 +176,12 @@ private:
 		std::vector<AccessibilityNodeId> text_run_node_ids;
 		std::size_t position_in_set = 0;
 		std::size_t size_of_set = 0;
+		bool has_row_index = false;
+		bool has_column_index = false;
+		std::size_t row_index = 0;
+		std::size_t column_index = 0;
+		std::size_t row_count = 0;
+		std::size_t column_count = 0;
 		std::vector<std::uint8_t> character_lengths;
 		std::vector<AccessibilityNodeId> radio_group;
 		std::vector<AccessibilityNodeId> children;
