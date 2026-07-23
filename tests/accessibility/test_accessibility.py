@@ -214,6 +214,7 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
     assert find_node(lege_application, Atspi.Role.CAPTION, "Accessibility controls")
     assert find_node(lege_application, Atspi.Role.COLUMN_HEADER, "Setting")
     assert find_node(lege_application, Atspi.Role.TABLE_CELL, "Spatial audio")
+    assert find_node(lege_application, Atspi.Role.SECTION)
     details = find_node(lege_application, Atspi.Role.PARAGRAPH, "Visible details")
     # RmlUi's explicit tab-index makes the heading programmatically focusable;
     # ordinary static paragraphs do not expose a text-editing interface.

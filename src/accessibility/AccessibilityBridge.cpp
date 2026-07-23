@@ -233,6 +233,24 @@ accesskit_role ToAccessKitRole(const String& role)
 		return ACCESSKIT_ROLE_COLUMN_HEADER;
 	if (role == "row-group")
 		return ACCESSKIT_ROLE_ROW_GROUP;
+	if (role == "main")
+		return ACCESSKIT_ROLE_MAIN;
+	if (role == "navigation")
+		return ACCESSKIT_ROLE_NAVIGATION;
+	if (role == "section")
+		return ACCESSKIT_ROLE_SECTION;
+	if (role == "article")
+		return ACCESSKIT_ROLE_ARTICLE;
+	if (role == "complementary")
+		return ACCESSKIT_ROLE_COMPLEMENTARY;
+	if (role == "header")
+		return ACCESSKIT_ROLE_HEADER;
+	if (role == "footer")
+		return ACCESSKIT_ROLE_FOOTER;
+	if (role == "figure")
+		return ACCESSKIT_ROLE_FIGURE;
+	if (role == "figure-caption")
+		return ACCESSKIT_ROLE_FIGURE_CAPTION;
 	if (role == "paragraph")
 		return ACCESSKIT_ROLE_PARAGRAPH;
 	if (role == "button")
@@ -1676,9 +1694,19 @@ String AccessibilityBridge::GetAccessibleName(const Element& element) const
 		return element.GetAttribute<String>("value", "");
 	if (role == "image")
 		return element.GetAttribute<String>("alt", "");
+	if (role == "figure")
+	{
+		for (int i = 0; i < element.GetNumChildren(); ++i)
+		{
+			Element* child = element.GetChild(i);
+			if (child && GetAccessibilityRole(*child) == "figure-caption")
+				return GetAccessibleText(*child, true);
+		}
+	}
 	if (role != "heading" && role != "paragraph" && role != "button" && role != "status" && role != "alert" &&
 		role != "menu-list-option" && role != "tab" && role != "link" && role != "list-item" && role != "legend" &&
-		role != "caption" && role != "cell" && role != "row-header" && role != "column-header")
+		role != "caption" && role != "cell" && role != "row-header" && role != "column-header" &&
+		role != "figure-caption")
 		return {};
 	return GetAccessibleText(element);
 }

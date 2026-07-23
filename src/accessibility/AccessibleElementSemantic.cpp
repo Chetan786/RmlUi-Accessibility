@@ -62,4 +62,20 @@ AccessibleElementTableRowGroup::AccessibleElementTableRowGroup(const String& ele
 	accessibility_support.SetDefaultRole("row-group");
 }
 
+#define RML_DEFINE_SEMANTIC_ELEMENT(ClassName, RoleName) \
+	ClassName::ClassName(const String& element_tag) : AccessibleElement(element_tag) \
+	{ accessibility_support.SetDefaultRole(RoleName); }
+
+RML_DEFINE_SEMANTIC_ELEMENT(AccessibleElementMain, "main")
+RML_DEFINE_SEMANTIC_ELEMENT(AccessibleElementNavigation, "navigation")
+RML_DEFINE_SEMANTIC_ELEMENT(AccessibleElementSection, "section")
+RML_DEFINE_SEMANTIC_ELEMENT(AccessibleElementArticle, "article")
+RML_DEFINE_SEMANTIC_ELEMENT(AccessibleElementAside, "complementary")
+RML_DEFINE_SEMANTIC_ELEMENT(AccessibleElementHeader, "header")
+RML_DEFINE_SEMANTIC_ELEMENT(AccessibleElementFooter, "footer")
+RML_DEFINE_SEMANTIC_ELEMENT(AccessibleElementFigure, "figure")
+RML_DEFINE_SEMANTIC_ELEMENT(AccessibleElementFigureCaption, "figure-caption")
+
+#undef RML_DEFINE_SEMANTIC_ELEMENT
+
 } // namespace Rml

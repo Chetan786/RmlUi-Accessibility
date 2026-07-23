@@ -76,4 +76,50 @@ public:
 	explicit AccessibleElementTableRowGroup(const String& element_tag);
 };
 
+class AccessibleElementMain : public AccessibleElement {
+public:
+	RMLUI_RTTI_DefineWithParent(AccessibleElementMain, AccessibleElement)
+	explicit AccessibleElementMain(const String& element_tag);
+};
+class AccessibleElementNavigation : public AccessibleElement {
+public:
+	RMLUI_RTTI_DefineWithParent(AccessibleElementNavigation, AccessibleElement)
+	explicit AccessibleElementNavigation(const String& element_tag);
+};
+class AccessibleElementSection : public AccessibleElement {
+public:
+	RMLUI_RTTI_DefineWithParent(AccessibleElementSection, AccessibleElement)
+	explicit AccessibleElementSection(const String& element_tag);
+};
+class AccessibleElementArticle : public AccessibleElement {
+public:
+	RMLUI_RTTI_DefineWithParent(AccessibleElementArticle, AccessibleElement)
+	explicit AccessibleElementArticle(const String& element_tag);
+};
+class AccessibleElementAside : public AccessibleElement {
+public:
+	RMLUI_RTTI_DefineWithParent(AccessibleElementAside, AccessibleElement)
+	explicit AccessibleElementAside(const String& element_tag);
+};
+class AccessibleElementHeader : public AccessibleElement {
+public:
+	RMLUI_RTTI_DefineWithParent(AccessibleElementHeader, AccessibleElement)
+	explicit AccessibleElementHeader(const String& element_tag);
+};
+class AccessibleElementFooter : public AccessibleElement {
+public:
+	RMLUI_RTTI_DefineWithParent(AccessibleElementFooter, AccessibleElement)
+	explicit AccessibleElementFooter(const String& element_tag);
+};
+class AccessibleElementFigure : public AccessibleElement {
+public:
+	RMLUI_RTTI_DefineWithParent(AccessibleElementFigure, AccessibleElement)
+	explicit AccessibleElementFigure(const String& element_tag);
+};
+class AccessibleElementFigureCaption : public AccessibleElement {
+public:
+	RMLUI_RTTI_DefineWithParent(AccessibleElementFigureCaption, AccessibleElement)
+	explicit AccessibleElementFigureCaption(const String& element_tag);
+};
+
 } // namespace Rml

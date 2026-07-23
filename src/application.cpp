@@ -421,6 +421,11 @@ constexpr auto hello_world_document = R"RML(
         <thead><tr><th scope="col">Setting</th><th scope="col">State</th></tr></thead>
         <tbody><tr><td>Spatial audio</td><td>Enabled</td></tr></tbody>
     </table>
+    <main id="accessibility-main">
+        <section id="accessibility-section">
+            <figure><figcaption></figcaption></figure>
+        </section>
+    </main>
     <div id="dynamic-content"></div>
     <div class="checkbox-row">
         <input id="spatial-audio" type="checkbox" class="checkbox"
@@ -921,6 +926,15 @@ bool Application::InitialiseRmlUi() {
 	accessibility_bridge_->RegisterElement< Rml::AccessibleElementTableRowGroup >("thead");
 	accessibility_bridge_->RegisterElement< Rml::AccessibleElementTableRowGroup >("tbody");
 	accessibility_bridge_->RegisterElement< Rml::AccessibleElementTableRowGroup >("tfoot");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementMain >("main");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementNavigation >("nav");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementSection >("section");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementArticle >("article");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementAside >("aside");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementHeader >("header");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementFooter >("footer");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementFigure >("figure");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementFigureCaption >("figcaption");
 
     int width = 0;
     int height = 0;
