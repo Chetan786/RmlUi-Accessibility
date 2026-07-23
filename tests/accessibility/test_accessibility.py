@@ -206,6 +206,10 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
     assert document.get_name() == "LEGE Accessibility Prototype"
     heading = find_node(lege_application, Atspi.Role.HEADING, "Hello world")
     image = find_node(lege_application, Atspi.Role.IMAGE, "A decorative blue panel")
+    link = find_node(lege_application, Atspi.Role.LINK, "Read the accessibility notes")
+    item = find_node(lege_application, Atspi.Role.LIST_ITEM, "First accessibility item")
+    assert find_node(lege_application, Atspi.Role.LIST)
+    assert find_node(lege_application, Atspi.Role.SEPARATOR)
     details = find_node(lege_application, Atspi.Role.PARAGRAPH, "Visible details")
     # RmlUi's explicit tab-index makes the heading programmatically focusable;
     # ordinary static paragraphs do not expose a text-editing interface.

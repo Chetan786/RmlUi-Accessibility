@@ -1,5 +1,6 @@
 #include "application.hpp"
 #include "accessibility/AccessibleElementFormControlTextArea.h"
+#include "accessibility/AccessibleElementSemantic.h"
 
 #include <RmlUi/Core/ElementText.h>
 
@@ -409,6 +410,12 @@ constexpr auto hello_world_document = R"RML(
     <img id="accessibility-image" class="accessibility-image" src="assets/accessibility-image.svg"
          alt="A decorative blue panel" />
     <img id="decorative-image" class="accessibility-image" src="assets/accessibility-image.svg" alt="" />
+    <a id="accessibility-link" href="#">Read the accessibility notes</a>
+    <ul id="accessibility-list">
+        <li>First accessibility item</li>
+        <li>Second accessibility item</li>
+    </ul>
+    <hr id="accessibility-separator" />
     <div id="dynamic-content"></div>
     <div class="checkbox-row">
         <input id="spatial-audio" type="checkbox" class="checkbox"
@@ -894,6 +901,13 @@ bool Application::InitialiseRmlUi() {
         return false;
     }
     accessibility_bridge_.emplace(WakeAccessibility, this);
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementLink >("a");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementList >("ul");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementList >("ol");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementListItem >("li");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementSeparator >("hr");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementFieldSet >("fieldset");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementLegend >("legend");
 
     int width = 0;
     int height = 0;

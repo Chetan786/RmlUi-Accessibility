@@ -36,7 +36,9 @@ protected:
 	void OnChildAdd(Element* child) override;
 	void OnChildRemove(Element* child) override;
 
-private:
+
+	// Derived semantic elements use the support object to set their default role.
+	protected:
 	AccessibleElementSupport accessibility_support;
 };
 

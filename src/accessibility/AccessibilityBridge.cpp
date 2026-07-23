@@ -207,6 +207,18 @@ accesskit_role ToAccessKitRole(const String& role)
 		return ACCESSKIT_ROLE_HEADING;
 	if (role == "image")
 		return ACCESSKIT_ROLE_IMAGE;
+	if (role == "link")
+		return ACCESSKIT_ROLE_LINK;
+	if (role == "list")
+		return ACCESSKIT_ROLE_LIST;
+	if (role == "list-item")
+		return ACCESSKIT_ROLE_LIST_ITEM;
+	if (role == "separator")
+		return ACCESSKIT_ROLE_SPLITTER;
+	if (role == "group")
+		return ACCESSKIT_ROLE_GROUP;
+	if (role == "legend")
+		return ACCESSKIT_ROLE_LEGEND;
 	if (role == "paragraph")
 		return ACCESSKIT_ROLE_PARAGRAPH;
 	if (role == "button")
@@ -1570,6 +1582,9 @@ String AccessibilityBridge::GetAccessibilityRole(const Element& element) const
 	const String explicit_role = element.GetAttribute<String>("data-a11y-role", "");
 	if (!explicit_role.empty())
 		return explicit_role;
+	if (const ElementAccessibilityState* state = GetElementAccessibilityState(&element);
+		state && !state->GetDefaultRole().empty())
+		return state->GetDefaultRole();
 
 	const String& tag = element.GetTagName();
 	if (tag == "body")
@@ -1646,7 +1661,7 @@ String AccessibilityBridge::GetAccessibleName(const Element& element) const
 	if (role == "image")
 		return element.GetAttribute<String>("alt", "");
 	if (role != "heading" && role != "paragraph" && role != "button" && role != "status" && role != "alert" &&
-		role != "menu-list-option" && role != "tab")
+		role != "menu-list-option" && role != "tab" && role != "link" && role != "list-item" && role != "legend")
 		return {};
 	return GetAccessibleText(element);
 }
@@ -1958,7 +1973,7 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 	if (snapshot_node.is_disabled)
 		accesskit_node_set_disabled(node);
 	if ((snapshot_node.role == "button" || snapshot_node.role == "checkbox" || snapshot_node.role == "radio-button" ||
-		snapshot_node.role == "tab") &&
+		snapshot_node.role == "tab" || snapshot_node.role == "link") &&
 		!snapshot_node.is_disabled)
 	{
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_FOCUS);

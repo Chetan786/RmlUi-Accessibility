@@ -18,6 +18,7 @@ public:
 
 	ElementAccessibilityState& GetAccessibilityState() { return accessibility_state; }
 	const ElementAccessibilityState& GetAccessibilityState() const { return accessibility_state; }
+	void SetDefaultRole(String role) { accessibility_state.SetDefaultRole(std::move(role)); }
 	AccessibilityNodeId GetNodeId() const { return accessibility_state.GetNodeId(); }
 	bool HasTextSelection() const { return accessibility_state.HasTextSelection(); }
 	int GetTextSelectionAnchor() const { return accessibility_state.GetTextSelectionAnchor(); }

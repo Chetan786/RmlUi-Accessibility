@@ -2,6 +2,9 @@
 
 #include <cstdint>
 #include <vector>
+#include <utility>
+
+#include <RmlUi/Core/Types.h>
 
 namespace Rml {
 
@@ -47,6 +50,8 @@ public:
 	const std::vector<AccessibilityNodeId>& GetTextRunNodeIds() const { return text_run_node_ids; }
 	AccessibilityNodeId GetDocumentTextRunNodeId() const { return document_text_run_node_id; }
 	AccessibilityBridge* GetBridge() const { return bridge; }
+	const String& GetDefaultRole() const { return default_role; }
+	void SetDefaultRole(String role) { default_role = std::move(role); }
 
 	bool HasTextSelection() const { return text_selection_initialised; }
 	int GetTextSelectionAnchor() const { return text_selection_anchor; }
@@ -98,6 +103,7 @@ private:
 	Element& element;
 	AccessibilityBridge* bridge = nullptr;
 	AccessibilityNodeId node_id = 0;
+	String default_role;
 	std::vector<AccessibilityNodeId> text_run_node_ids;
 	AccessibilityNodeId document_text_run_node_id = 0;
 	AccessibilityDirtyFlag dirty_flags = AccessibilityDirtyFlag::None;
