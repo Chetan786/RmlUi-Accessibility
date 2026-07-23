@@ -18,21 +18,6 @@
 
 namespace Rml {
 
-namespace {
-
-constexpr AccessibilityDirtyFlag geometry_and_semantics =
-	AccessibilityDirtyFlag::Geometry | AccessibilityDirtyFlag::Semantics;
-
-AccessibilityDirtyFlag GetPropertyDirtyFlags(const PropertyIdSet& changed_properties)
-{
-	AccessibilityDirtyFlag result = geometry_and_semantics;
-	if (changed_properties.Contains(PropertyId::Display) || changed_properties.Contains(PropertyId::Visibility))
-		result |= AccessibilityDirtyFlag::Children | AccessibilityDirtyFlag::Subtree;
-	return result;
-}
-
-} // namespace
-
 AccessibleElementFormControlTextArea::AccessibleElementFormControlTextArea(const String& element_tag) :
 	ElementFormControlTextArea(element_tag), accessibility_state(*this)
 {}
@@ -226,7 +211,7 @@ void AccessibleElementFormControlTextArea::OnAttributeChange(const ElementAttrib
 void AccessibleElementFormControlTextArea::OnPropertyChange(const PropertyIdSet& changed_properties)
 {
 	ElementFormControlTextArea::OnPropertyChange(changed_properties);
-	accessibility_state.MarkDirty(GetPropertyDirtyFlags(changed_properties));
+	accessibility_state.MarkDirty(GetAccessibilityPropertyDirtyFlags(changed_properties));
 }
 
 void AccessibleElementFormControlTextArea::OnPseudoClassChange(const String& pseudo_class, bool activate)

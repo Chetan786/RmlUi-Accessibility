@@ -13,21 +13,6 @@
 
 namespace Rml {
 
-namespace {
-
-constexpr AccessibilityDirtyFlag geometry_and_semantics =
-	AccessibilityDirtyFlag::Geometry | AccessibilityDirtyFlag::Semantics;
-
-AccessibilityDirtyFlag GetPropertyDirtyFlags(const PropertyIdSet& changed_properties)
-{
-	AccessibilityDirtyFlag result = geometry_and_semantics;
-	if (changed_properties.Contains(PropertyId::Display) || changed_properties.Contains(PropertyId::Visibility))
-		result |= AccessibilityDirtyFlag::Children | AccessibilityDirtyFlag::Subtree;
-	return result;
-}
-
-} // namespace
-
 AccessibleElementProgress::AccessibleElementProgress(const String& element_tag) :
 	ElementProgress(element_tag), accessibility_state(*this)
 {}
@@ -62,7 +47,7 @@ void AccessibleElementProgress::OnAttributeChange(const ElementAttributes& chang
 void AccessibleElementProgress::OnPropertyChange(const PropertyIdSet& changed_properties)
 {
 	ElementProgress::OnPropertyChange(changed_properties);
-	accessibility_state.MarkDirty(GetPropertyDirtyFlags(changed_properties));
+	accessibility_state.MarkDirty(GetAccessibilityPropertyDirtyFlags(changed_properties));
 }
 
 void AccessibleElementProgress::OnChildAdd(Element* child)

@@ -45,10 +45,7 @@ void AccessibleElementTabSet::OnAttributeChange(const ElementAttributes& changed
 void AccessibleElementTabSet::OnPropertyChange(const PropertyIdSet& changed_properties)
 {
 	ElementTabSet::OnPropertyChange(changed_properties);
-	AccessibilityDirtyFlag flags = AccessibilityDirtyFlag::Geometry | AccessibilityDirtyFlag::Semantics;
-	if (changed_properties.Contains(PropertyId::Display) || changed_properties.Contains(PropertyId::Visibility))
-		flags |= AccessibilityDirtyFlag::Children | AccessibilityDirtyFlag::Subtree;
-	accessibility_state.MarkDirty(flags);
+	accessibility_state.MarkDirty(GetAccessibilityPropertyDirtyFlags(changed_properties));
 }
 
 void AccessibleElementTabSet::OnChildAdd(Element* child)
