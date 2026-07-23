@@ -9,6 +9,8 @@ namespace Rml {
 class Element;
 class PropertyIdSet;
 
+AccessibilityDirtyFlag GetAccessibilityPropertyDirtyFlags(const PropertyIdSet& changed_properties);
+
 // Shared state and invalidation policy for accessible RmlUi elements. The
 // support object deliberately does not derive from Element: concrete bridge
 // classes must continue to derive from the corresponding RmlUi element type.

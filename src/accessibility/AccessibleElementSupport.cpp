@@ -12,6 +12,14 @@ constexpr AccessibilityDirtyFlag geometry_and_semantics =
 
 } // namespace
 
+AccessibilityDirtyFlag GetAccessibilityPropertyDirtyFlags(const PropertyIdSet& changed_properties)
+{
+	AccessibilityDirtyFlag flags = geometry_and_semantics;
+	if (changed_properties.Contains(PropertyId::Display) || changed_properties.Contains(PropertyId::Visibility))
+		flags |= AccessibilityDirtyFlag::Children | AccessibilityDirtyFlag::Subtree;
+	return flags;
+}
+
 void AccessibleElementSupport::OnResize()
 {
 	accessibility_state.MarkDirty(AccessibilityDirtyFlag::Geometry);
@@ -29,10 +37,7 @@ void AccessibleElementSupport::OnAttributeChange()
 
 void AccessibleElementSupport::OnPropertyChange(const PropertyIdSet& changed_properties)
 {
-	AccessibilityDirtyFlag flags = geometry_and_semantics;
-	if (changed_properties.Contains(PropertyId::Display) || changed_properties.Contains(PropertyId::Visibility))
-		flags |= AccessibilityDirtyFlag::Children | AccessibilityDirtyFlag::Subtree;
-	accessibility_state.MarkDirty(flags);
+	accessibility_state.MarkDirty(GetAccessibilityPropertyDirtyFlags(changed_properties));
 }
 
 void AccessibleElementSupport::OnPseudoClassChange(const String& pseudo_class)
