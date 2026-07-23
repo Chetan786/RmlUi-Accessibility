@@ -1570,6 +1570,17 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 		node.has_expanded = true;
 		node.is_expanded = element.GetParentNode()->HasAttribute("open");
 	}
+	if (element.HasAttribute("aria-valuenow"))
+	{
+		node.has_numeric_value = true;
+		node.numeric_value = element.GetAttribute<double>("aria-valuenow", 0.0);
+	}
+	if (element.HasAttribute("aria-valuemin"))
+		node.min_numeric_value = element.GetAttribute<double>("aria-valuemin", node.min_numeric_value);
+	if (element.HasAttribute("aria-valuemax"))
+		node.max_numeric_value = element.GetAttribute<double>("aria-valuemax", node.max_numeric_value);
+	if (element.HasAttribute("aria-valuetext"))
+	node.value = element.GetAttribute<String>("aria-valuetext", "");
 	node.has_bounds = GetElementBounds(element, node.bounds);
 
 	AppendSnapshotChildren(element, node.children);
@@ -2125,6 +2136,8 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 		accesskit_node_set_label(node, snapshot_node.name.c_str());
 	if (!snapshot_node.description.empty())
 		accesskit_node_set_description(node, snapshot_node.description.c_str());
+	if (!snapshot_node.value.empty() && (snapshot_node.role == "combo-box" || snapshot_node.role == "slider"))
+		accesskit_node_set_value(node, snapshot_node.value.c_str());
 	if (snapshot_node.has_url)
 		accesskit_node_set_url(node, snapshot_node.url.c_str());
 	if (snapshot_node.level != 0)
