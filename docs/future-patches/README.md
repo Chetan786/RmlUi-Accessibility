@@ -20,6 +20,9 @@ The observations were last checked against:
 | RmlUi | [Implement native radio-group keyboard navigation](rmlui-radio-keyboard-navigation.md) | Expose correct radio semantics while accepting that every radio remains a tab stop and arrow keys do not change the selection. |
 | AccessKit | [Map combo-box semantics completely to AT-SPI](accesskit-atspi-combobox-semantics.md) | Publish correct AccessKit data, use active descendants for expanded navigation, and accept that Orca cannot read the collapsed value on focus. |
 | AccessKit | [Map node levels to AT-SPI](accesskit-atspi-level-attributes.md) | Publish the AccessKit level even though it is currently lost by the Linux adapter. |
+| AccessKit | [Provide word boundaries for AT-SPI text runs](accesskit-atspi-word-boundaries.md) | Verify containing-run word queries and rely on line/newline boundaries for browse-mode navigation. |
+| AccessKit | [Provide a portable document text model](accesskit-document-text-model.md) | Expose direct text runs under the document root as a compatibility compromise. |
+| AccessKit | [Refresh AT-SPI interfaces on role changes](accesskit-atspi-interface-refresh.md) | Replace the document node identity when switching presentation modes. |
 | AccessKit C | [Provide conventional CMake package metadata](accesskit-c-cmake-package.md) | Probe an unversioned system package and repair the source target's include path locally. |
 
 ## Observations which are not ready to file
