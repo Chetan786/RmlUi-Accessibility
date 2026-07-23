@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ElementAccessibilityState.h"
+#include "AccessibleElementSupport.h"
 
 #if defined(__clang__) || defined(__GNUC__)
 	#pragma GCC diagnostic push
@@ -23,8 +24,8 @@ public:
 	explicit AccessibleElement(const String& element_tag);
 	~AccessibleElement() override;
 
-	ElementAccessibilityState& GetAccessibilityState() { return accessibility_state; }
-	const ElementAccessibilityState& GetAccessibilityState() const { return accessibility_state; }
+	ElementAccessibilityState& GetAccessibilityState() { return accessibility_support.GetAccessibilityState(); }
+	const ElementAccessibilityState& GetAccessibilityState() const { return accessibility_support.GetAccessibilityState(); }
 
 protected:
 	void OnResize() override;
@@ -36,7 +37,7 @@ protected:
 	void OnChildRemove(Element* child) override;
 
 private:
-	ElementAccessibilityState accessibility_state;
+	AccessibleElementSupport accessibility_support;
 };
 
 class AccessibleElementDocument : public ElementDocument {
@@ -46,8 +47,8 @@ public:
 	explicit AccessibleElementDocument(const String& element_tag);
 	~AccessibleElementDocument() override;
 
-	ElementAccessibilityState& GetAccessibilityState() { return accessibility_state; }
-	const ElementAccessibilityState& GetAccessibilityState() const { return accessibility_state; }
+	ElementAccessibilityState& GetAccessibilityState() { return accessibility_support.GetAccessibilityState(); }
+	const ElementAccessibilityState& GetAccessibilityState() const { return accessibility_support.GetAccessibilityState(); }
 
 protected:
 	void OnResize() override;
@@ -59,7 +60,7 @@ protected:
 	void OnChildRemove(Element* child) override;
 
 private:
-	ElementAccessibilityState accessibility_state;
+	AccessibleElementSupport accessibility_support;
 };
 
 } // namespace Rml

@@ -19,115 +19,98 @@
 
 namespace Rml {
 
-namespace {
-
-constexpr AccessibilityDirtyFlag geometry_and_semantics =
-	AccessibilityDirtyFlag::Geometry | AccessibilityDirtyFlag::Semantics;
-
-AccessibilityDirtyFlag GetPropertyDirtyFlags(const PropertyIdSet& changed_properties)
-{
-	AccessibilityDirtyFlag result = geometry_and_semantics;
-	if (changed_properties.Contains(PropertyId::Display) || changed_properties.Contains(PropertyId::Visibility))
-		result |= AccessibilityDirtyFlag::Children | AccessibilityDirtyFlag::Subtree;
-	return result;
-}
-
-} // namespace
-
-AccessibleElement::AccessibleElement(const String& element_tag) : Element(element_tag), accessibility_state(*this) {}
+AccessibleElement::AccessibleElement(const String& element_tag) : Element(element_tag), accessibility_support(*this) {}
 
 AccessibleElement::~AccessibleElement() = default;
 
 void AccessibleElement::OnResize()
 {
 	Element::OnResize();
-	accessibility_state.MarkDirty(AccessibilityDirtyFlag::Geometry);
+	accessibility_support.OnResize();
 }
 
 void AccessibleElement::OnLayout()
 {
 	Element::OnLayout();
-	accessibility_state.MarkDirty(AccessibilityDirtyFlag::Geometry);
+	accessibility_support.OnLayout();
 }
 
 void AccessibleElement::OnAttributeChange(const ElementAttributes& changed_attributes)
 {
 	Element::OnAttributeChange(changed_attributes);
-	accessibility_state.MarkDirty(AccessibilityDirtyFlag::Semantics | AccessibilityDirtyFlag::Subtree);
+	accessibility_support.OnAttributeChange();
 }
 
 void AccessibleElement::OnPropertyChange(const PropertyIdSet& changed_properties)
 {
 	Element::OnPropertyChange(changed_properties);
-	accessibility_state.MarkDirty(GetPropertyDirtyFlags(changed_properties));
+	accessibility_support.OnPropertyChange(changed_properties);
 }
 
 void AccessibleElement::OnPseudoClassChange(const String& pseudo_class, bool activate)
 {
 	Element::OnPseudoClassChange(pseudo_class, activate);
 
-	if (pseudo_class == "focus" || pseudo_class == "checked" || pseudo_class == "selected" || pseudo_class == "disabled")
-		accessibility_state.MarkDirty(AccessibilityDirtyFlag::Semantics);
+	accessibility_support.OnPseudoClassChange(pseudo_class);
 }
 
 void AccessibleElement::OnChildAdd(Element* child)
 {
 	Element::OnChildAdd(child);
-	accessibility_state.OnChildAdd(child);
+	accessibility_support.OnChildAdd(child);
 }
 
 void AccessibleElement::OnChildRemove(Element* child)
 {
 	Element::OnChildRemove(child);
-	accessibility_state.OnChildRemove(child);
+	accessibility_support.OnChildRemove(child);
 }
 
-AccessibleElementDocument::AccessibleElementDocument(const String& element_tag) : ElementDocument(element_tag), accessibility_state(*this) {}
+AccessibleElementDocument::AccessibleElementDocument(const String& element_tag) : ElementDocument(element_tag), accessibility_support(*this) {}
 
 AccessibleElementDocument::~AccessibleElementDocument() = default;
 
 void AccessibleElementDocument::OnResize()
 {
 	ElementDocument::OnResize();
-	accessibility_state.MarkDirty(AccessibilityDirtyFlag::Geometry);
+	accessibility_support.OnResize();
 }
 
 void AccessibleElementDocument::OnLayout()
 {
 	ElementDocument::OnLayout();
-	accessibility_state.MarkDirty(AccessibilityDirtyFlag::Geometry);
+	accessibility_support.OnLayout();
 }
 
 void AccessibleElementDocument::OnAttributeChange(const ElementAttributes& changed_attributes)
 {
 	ElementDocument::OnAttributeChange(changed_attributes);
-	accessibility_state.MarkDirty(AccessibilityDirtyFlag::Semantics | AccessibilityDirtyFlag::Subtree);
+	accessibility_support.OnAttributeChange();
 }
 
 void AccessibleElementDocument::OnPropertyChange(const PropertyIdSet& changed_properties)
 {
 	ElementDocument::OnPropertyChange(changed_properties);
-	accessibility_state.MarkDirty(GetPropertyDirtyFlags(changed_properties));
+	accessibility_support.OnPropertyChange(changed_properties);
 }
 
 void AccessibleElementDocument::OnPseudoClassChange(const String& pseudo_class, bool activate)
 {
 	ElementDocument::OnPseudoClassChange(pseudo_class, activate);
 
-	if (pseudo_class == "focus" || pseudo_class == "checked" || pseudo_class == "selected" || pseudo_class == "disabled")
-		accessibility_state.MarkDirty(AccessibilityDirtyFlag::Semantics);
+	accessibility_support.OnPseudoClassChange(pseudo_class);
 }
 
 void AccessibleElementDocument::OnChildAdd(Element* child)
 {
 	ElementDocument::OnChildAdd(child);
-	accessibility_state.OnChildAdd(child);
+	accessibility_support.OnChildAdd(child);
 }
 
 void AccessibleElementDocument::OnChildRemove(Element* child)
 {
 	ElementDocument::OnChildRemove(child);
-	accessibility_state.OnChildRemove(child);
+	accessibility_support.OnChildRemove(child);
 }
 
 ElementAccessibilityState* GetElementAccessibilityState(Element* element)

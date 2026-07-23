@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ElementAccessibilityState.h"
+#include "AccessibleElementSupport.h"
 
 #if defined(__clang__) || defined(__GNUC__)
 	#pragma GCC diagnostic push
@@ -22,8 +23,8 @@ public:
 	explicit AccessibleElementFormControlTextArea(const String& element_tag);
 	~AccessibleElementFormControlTextArea() override;
 
-	ElementAccessibilityState& GetAccessibilityState() { return accessibility_state; }
-	const ElementAccessibilityState& GetAccessibilityState() const { return accessibility_state; }
+	ElementAccessibilityState& GetAccessibilityState() { return accessibility_state.GetAccessibilityState(); }
+	const ElementAccessibilityState& GetAccessibilityState() const { return accessibility_state.GetAccessibilityState(); }
 
 	// RmlUi's widget currently loses vertical cursor movement for some short,
 	// explicit-newline layouts. Keep the accessibility-facing caret usable by
@@ -42,7 +43,7 @@ protected:
 	void OnChildRemove(Element* child) override;
 
 private:
-	ElementAccessibilityState accessibility_state;
+	AccessibleElementSupport accessibility_state;
 	String observed_value;
 	int observed_selection_start = 0;
 	int observed_selection_end = 0;

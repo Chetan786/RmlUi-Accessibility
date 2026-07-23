@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ElementAccessibilityState.h"
+#include "AccessibleElementSupport.h"
 
 // ElementImage is currently an internal RmlUi header rather than an installed
 // public header. The prototype includes it through RmlUi's source tree.
@@ -15,8 +16,8 @@ public:
 	explicit AccessibleElementImage(const String& element_tag);
 	~AccessibleElementImage() override;
 
-	ElementAccessibilityState& GetAccessibilityState() { return accessibility_state; }
-	const ElementAccessibilityState& GetAccessibilityState() const { return accessibility_state; }
+	ElementAccessibilityState& GetAccessibilityState() { return accessibility_state.GetAccessibilityState(); }
+	const ElementAccessibilityState& GetAccessibilityState() const { return accessibility_state.GetAccessibilityState(); }
 
 protected:
 	void OnResize() override;
@@ -28,7 +29,7 @@ protected:
 	void OnChildAdd(Element* child) override;
 
 private:
-	ElementAccessibilityState accessibility_state;
+	AccessibleElementSupport accessibility_state;
 };
 
 } // namespace Rml

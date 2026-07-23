@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ElementAccessibilityState.h"
+#include "AccessibleElementSupport.h"
 
 #if defined(__clang__) || defined(__GNUC__)
 	#pragma GCC diagnostic push
@@ -22,8 +23,8 @@ public:
 	explicit AccessibleElementFormControlInput(const String& element_tag);
 	~AccessibleElementFormControlInput() override;
 
-	ElementAccessibilityState& GetAccessibilityState() { return accessibility_state; }
-	const ElementAccessibilityState& GetAccessibilityState() const { return accessibility_state; }
+	ElementAccessibilityState& GetAccessibilityState() { return accessibility_state.GetAccessibilityState(); }
+	const ElementAccessibilityState& GetAccessibilityState() const { return accessibility_state.GetAccessibilityState(); }
 
 protected:
 	void OnUpdate() override;
@@ -36,7 +37,7 @@ protected:
 	void OnChildRemove(Element* child) override;
 
 private:
-	ElementAccessibilityState accessibility_state;
+	AccessibleElementSupport accessibility_state;
 	String observed_range_value;
 	int observed_selection_start = 0;
 	int observed_selection_end = 0;

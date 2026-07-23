@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ElementAccessibilityState.h"
+#include "AccessibleElementSupport.h"
 
 #include <RmlUi/Core/Elements/ElementTabSet.h>
 
@@ -13,8 +14,8 @@ public:
 	explicit AccessibleElementTabSet(const String& element_tag);
 	~AccessibleElementTabSet() override;
 
-	ElementAccessibilityState& GetAccessibilityState() { return accessibility_state; }
-	const ElementAccessibilityState& GetAccessibilityState() const { return accessibility_state; }
+	ElementAccessibilityState& GetAccessibilityState() { return accessibility_state.GetAccessibilityState(); }
+	const ElementAccessibilityState& GetAccessibilityState() const { return accessibility_state.GetAccessibilityState(); }
 
 protected:
 	void OnUpdate() override;
@@ -26,7 +27,7 @@ protected:
 	void OnChildRemove(Element* child) override;
 
 private:
-	ElementAccessibilityState accessibility_state;
+	AccessibleElementSupport accessibility_state;
 	int observed_active_tab = -1;
 	int observed_tab_count = -1;
 };
