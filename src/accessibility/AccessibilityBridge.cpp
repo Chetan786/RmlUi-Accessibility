@@ -1334,6 +1334,27 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 		node.has_read_only = true;
 		node.is_read_only = GetAccessibilityBoolAttribute(element, "data-a11y-readonly", "aria-readonly", false);
 	}
+	const String invalid = GetAccessibilityStringAttribute(element, "data-a11y-invalid", "aria-invalid");
+	if (!invalid.empty() && invalid != "false")
+	{
+		node.has_invalid = true;
+		node.invalid_state = invalid == "grammar" ? 1 : invalid == "spelling" ? 2 : 0;
+	}
+	const String current = GetAccessibilityStringAttribute(element, "data-a11y-current", "aria-current");
+	if (!current.empty() && current != "false")
+	{
+		node.has_current = true;
+		node.current_state = current == "page" ? 2 : current == "step" ? 3 : current == "location" ? 4 :
+		current == "date" ? 5 : current == "time" ? 6 : 1;
+	}
+	const String popup = GetAccessibilityStringAttribute(element, "data-a11y-haspopup", "aria-haspopup");
+	if (!popup.empty() && popup != "false")
+	{
+		node.has_popup = true;
+		node.popup_type = popup == "listbox" ? 1 : popup == "tree" ? 2 : popup == "grid" ? 3 : popup == "dialog" ? 4 : 0;
+	}
+	node.is_busy = GetAccessibilityBoolAttribute(element, "data-a11y-busy", "aria-busy", false);
+	node.is_modal = GetAccessibilityBoolAttribute(element, "data-a11y-modal", "aria-modal", false);
 	if (node.role == "link" && element.HasAttribute("href"))
 	{
 		node.url = element.GetAttribute<String>("href", "");
@@ -1798,6 +1819,10 @@ bool AccessibilityBridge::UpdateNodeSnapshot(NodeSnapshot node, std::vector<Node
 		iterator->is_expanded == node.is_expanded && iterator->is_selected == node.is_selected &&
 		iterator->has_required == node.has_required && iterator->is_required == node.is_required &&
 		iterator->has_read_only == node.has_read_only && iterator->is_read_only == node.is_read_only &&
+		iterator->has_invalid == node.has_invalid && iterator->invalid_state == node.invalid_state &&
+		iterator->has_current == node.has_current && iterator->current_state == node.current_state &&
+		iterator->has_popup == node.has_popup && iterator->popup_type == node.popup_type &&
+		iterator->is_busy == node.is_busy && iterator->is_modal == node.is_modal &&
 		iterator->has_url == node.has_url && iterator->url == node.url &&
 		iterator->active_descendant == node.active_descendant &&
 		iterator->labelled_by == node.labelled_by && iterator->described_by == node.described_by &&
@@ -2266,6 +2291,16 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 		accesskit_node_set_required(node);
 	if (snapshot_node.has_read_only && snapshot_node.is_read_only)
 		accesskit_node_set_read_only(node);
+	if (snapshot_node.has_invalid)
+		accesskit_node_set_invalid(node, static_cast<accesskit_invalid>(snapshot_node.invalid_state));
+	if (snapshot_node.has_current)
+		accesskit_node_set_aria_current(node, static_cast<accesskit_aria_current>(snapshot_node.current_state));
+	if (snapshot_node.has_popup)
+		accesskit_node_set_has_popup(node, static_cast<accesskit_has_popup>(snapshot_node.popup_type));
+	if (snapshot_node.is_busy)
+		accesskit_node_set_busy(node);
+	if (snapshot_node.is_modal)
+		accesskit_node_set_modal(node);
 	if (snapshot_node.has_expanded)
 		accesskit_node_set_expanded(node, snapshot_node.is_expanded);
 	if (snapshot_node.role == "tab" || snapshot_node.role == "menu-list-option" || snapshot_node.role == "menu-item" ||

@@ -159,6 +159,14 @@ private:
 		bool is_required = false;
 		bool has_read_only = false;
 		bool is_read_only = false;
+		bool has_invalid = false;
+		std::uint8_t invalid_state = 0;
+		bool has_current = false;
+		std::uint8_t current_state = 0;
+		bool has_popup = false;
+		std::uint8_t popup_type = 0;
+		bool is_busy = false;
+		bool is_modal = false;
 		bool has_expanded = false;
 		bool is_expanded = false;
 		bool is_selected = false;
