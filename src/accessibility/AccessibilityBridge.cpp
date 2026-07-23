@@ -1229,43 +1229,41 @@ bool AccessibilityBridge::CollectChangedGeometry(std::vector<NodeSnapshot>& chan
 		if (!state || !IsElementIncludedInAccessibilityTree(state->element))
 			continue;
 
-		auto snapshot_iterator = std::find_if(node_snapshot.begin(), node_snapshot.end(),
-			[state](const NodeSnapshot& node) { return node.id == state->GetNodeId(); });
-		if (snapshot_iterator == node_snapshot.end())
+		NodeSnapshot* snapshot = FindNodeSnapshot(state->GetNodeId());
+		if (!snapshot)
 			continue;
 
 		Rectanglef bounds;
 		const bool has_bounds = GetElementBounds(state->element, bounds);
-		if (snapshot_iterator->has_bounds == has_bounds && (!has_bounds || snapshot_iterator->bounds == bounds))
+		if (snapshot->has_bounds == has_bounds && (!has_bounds || snapshot->bounds == bounds))
 			continue;
 
-		snapshot_iterator->has_bounds = has_bounds;
+		snapshot->has_bounds = has_bounds;
 		if (has_bounds)
-			snapshot_iterator->bounds = bounds;
+			snapshot->bounds = bounds;
 
 		auto changed_iterator = std::find_if(changed_nodes.begin(), changed_nodes.end(),
 			[state](const NodeSnapshot& node) { return node.id == state->GetNodeId(); });
 		if (changed_iterator == changed_nodes.end())
-			changed_nodes.push_back(*snapshot_iterator);
+			changed_nodes.push_back(*snapshot);
 		else
-			*changed_iterator = *snapshot_iterator;
+			*changed_iterator = *snapshot;
 
 		if (state->document_text_run_node_id != 0)
 		{
-			auto run_iterator = std::find_if(node_snapshot.begin(), node_snapshot.end(),
-				[state](const NodeSnapshot& node) { return node.id == state->document_text_run_node_id; });
-			if (run_iterator != node_snapshot.end() &&
-				(run_iterator->has_bounds != has_bounds || (has_bounds && run_iterator->bounds != bounds)))
+			NodeSnapshot* run_snapshot = FindNodeSnapshot(state->document_text_run_node_id);
+			if (run_snapshot &&
+				(run_snapshot->has_bounds != has_bounds || (has_bounds && run_snapshot->bounds != bounds)))
 			{
-				run_iterator->has_bounds = has_bounds;
+				run_snapshot->has_bounds = has_bounds;
 				if (has_bounds)
-					run_iterator->bounds = bounds;
+					run_snapshot->bounds = bounds;
 				auto run_changed_iterator = std::find_if(changed_nodes.begin(), changed_nodes.end(),
 					[state](const NodeSnapshot& node) { return node.id == state->document_text_run_node_id; });
 				if (run_changed_iterator == changed_nodes.end())
-					changed_nodes.push_back(*run_iterator);
+					changed_nodes.push_back(*run_snapshot);
 				else
-					*run_changed_iterator = *run_iterator;
+					*run_changed_iterator = *run_snapshot;
 				geometry_changed = true;
 			}
 		}
@@ -1833,42 +1831,56 @@ void AccessibilityBridge::AppendDocumentTextRunChildren(
 	}
 }
 
+bool AccessibilityBridge::NodeSnapshot::IsEquivalentTo(const NodeSnapshot& other) const
+{
+	return id == other.id && role == other.role && name == other.name && description == other.description &&
+		value == other.value && placeholder == other.placeholder && level == other.level &&
+		has_numeric_value == other.has_numeric_value && numeric_value == other.numeric_value &&
+		min_numeric_value == other.min_numeric_value && max_numeric_value == other.max_numeric_value &&
+		numeric_value_step == other.numeric_value_step && is_vertical == other.is_vertical &&
+		has_bounds == other.has_bounds && (!has_bounds || bounds == other.bounds) &&
+		is_checked == other.is_checked && is_disabled == other.is_disabled &&
+		has_expanded == other.has_expanded && is_expanded == other.is_expanded &&
+		is_selected == other.is_selected && has_required == other.has_required &&
+		is_required == other.is_required && has_read_only == other.has_read_only &&
+		is_read_only == other.is_read_only && has_invalid == other.has_invalid &&
+		invalid_state == other.invalid_state && has_current == other.has_current &&
+		current_state == other.current_state && has_popup == other.has_popup &&
+		popup_type == other.popup_type && is_busy == other.is_busy && is_modal == other.is_modal &&
+		has_url == other.has_url && url == other.url && active_descendant == other.active_descendant &&
+		labelled_by == other.labelled_by && described_by == other.described_by && controls == other.controls &&
+		owns == other.owns && has_live == other.has_live && live == other.live &&
+		is_live_atomic == other.is_live_atomic && has_text_selection == other.has_text_selection &&
+		text_selection_anchor_node_id == other.text_selection_anchor_node_id &&
+		text_selection_focus_node_id == other.text_selection_focus_node_id &&
+		text_selection_anchor_offset == other.text_selection_anchor_offset &&
+		text_selection_focus_offset == other.text_selection_focus_offset &&
+		position_in_set == other.position_in_set && size_of_set == other.size_of_set &&
+		has_row_index == other.has_row_index && has_column_index == other.has_column_index &&
+		row_index == other.row_index && column_index == other.column_index && row_count == other.row_count &&
+		column_count == other.column_count && character_lengths == other.character_lengths &&
+		radio_group == other.radio_group && children == other.children;
+}
+
+AccessibilityBridge::NodeSnapshot* AccessibilityBridge::FindNodeSnapshot(AccessibilityNodeId node_id)
+{
+	const auto iterator = std::find_if(node_snapshot.begin(), node_snapshot.end(),
+		[node_id](const NodeSnapshot& node) { return node.id == node_id; });
+	return iterator != node_snapshot.end() ? &*iterator : nullptr;
+}
+
+const AccessibilityBridge::NodeSnapshot* AccessibilityBridge::FindNodeSnapshot(AccessibilityNodeId node_id) const
+{
+	const auto iterator = std::find_if(node_snapshot.begin(), node_snapshot.end(),
+		[node_id](const NodeSnapshot& node) { return node.id == node_id; });
+	return iterator != node_snapshot.end() ? &*iterator : nullptr;
+}
+
 bool AccessibilityBridge::UpdateNodeSnapshot(NodeSnapshot node, std::vector<NodeSnapshot>& changed_nodes)
 {
 	auto iterator = std::find_if(node_snapshot.begin(), node_snapshot.end(),
 		[&node](const NodeSnapshot& existing) { return existing.id == node.id; });
-	if (iterator != node_snapshot.end() && iterator->role == node.role && iterator->name == node.name &&
-		iterator->description == node.description &&
-		iterator->value == node.value && iterator->placeholder == node.placeholder && iterator->level == node.level &&
-		iterator->has_numeric_value == node.has_numeric_value && iterator->numeric_value == node.numeric_value &&
-		iterator->min_numeric_value == node.min_numeric_value && iterator->max_numeric_value == node.max_numeric_value &&
-		iterator->numeric_value_step == node.numeric_value_step && iterator->is_vertical == node.is_vertical &&
-		iterator->has_bounds == node.has_bounds &&
-		(!node.has_bounds || iterator->bounds == node.bounds) && iterator->is_checked == node.is_checked &&
-		iterator->is_disabled == node.is_disabled && iterator->has_expanded == node.has_expanded &&
-		iterator->is_expanded == node.is_expanded && iterator->is_selected == node.is_selected &&
-		iterator->has_required == node.has_required && iterator->is_required == node.is_required &&
-		iterator->has_read_only == node.has_read_only && iterator->is_read_only == node.is_read_only &&
-		iterator->has_invalid == node.has_invalid && iterator->invalid_state == node.invalid_state &&
-		iterator->has_current == node.has_current && iterator->current_state == node.current_state &&
-		iterator->has_popup == node.has_popup && iterator->popup_type == node.popup_type &&
-		iterator->is_busy == node.is_busy && iterator->is_modal == node.is_modal &&
-		iterator->has_url == node.has_url && iterator->url == node.url &&
-		iterator->active_descendant == node.active_descendant &&
-		iterator->labelled_by == node.labelled_by && iterator->described_by == node.described_by &&
-		iterator->controls == node.controls && iterator->owns == node.owns &&
-		iterator->has_live == node.has_live && iterator->live == node.live &&
-		iterator->is_live_atomic == node.is_live_atomic && iterator->has_text_selection == node.has_text_selection &&
-		iterator->text_selection_anchor_node_id == node.text_selection_anchor_node_id &&
-		iterator->text_selection_focus_node_id == node.text_selection_focus_node_id &&
-		iterator->text_selection_anchor_offset == node.text_selection_anchor_offset &&
-		iterator->text_selection_focus_offset == node.text_selection_focus_offset &&
-		iterator->position_in_set == node.position_in_set && iterator->size_of_set == node.size_of_set &&
-		iterator->has_row_index == node.has_row_index && iterator->has_column_index == node.has_column_index &&
-		iterator->row_index == node.row_index && iterator->column_index == node.column_index &&
-		iterator->row_count == node.row_count && iterator->column_count == node.column_count &&
-		iterator->character_lengths == node.character_lengths && iterator->radio_group == node.radio_group &&
-		iterator->children == node.children)
+	if (iterator != node_snapshot.end() && iterator->IsEquivalentTo(node))
 		return false;
 
 	if (iterator == node_snapshot.end())
