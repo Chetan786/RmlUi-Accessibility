@@ -554,8 +554,22 @@ bool AccessibilityBridge::ProcessPendingActions()
 			handled_action |= target->Focus(true);
 			break;
 		case PendingActionType::Click:
-			target->Click();
-			handled_action = true;
+			if (GetAccessibilityRole(*target) == "disclosure-triangle")
+			{
+				if (Element* details = target->GetParentNode())
+				{
+					if (details->HasAttribute("open"))
+						details->RemoveAttribute("open");
+					else
+						details->SetAttribute("open", true);
+					handled_action = true;
+				}
+			}
+			else
+			{
+				target->Click();
+				handled_action = true;
+			}
 			break;
 		case PendingActionType::Expand:
 			if (auto* select = rmlui_dynamic_cast<ElementFormControlSelect*>(target); select && !select->IsDisabled())
@@ -2356,6 +2370,7 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 	else if (snapshot_node.role == "disclosure-triangle" && !snapshot_node.is_disabled)
 	{
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_FOCUS);
+		accesskit_node_add_action(node, ACCESSKIT_ACTION_CLICK);
 		accesskit_node_add_action(node, snapshot_node.is_expanded ? ACCESSKIT_ACTION_COLLAPSE : ACCESSKIT_ACTION_EXPAND);
 	}
 	for (const AccessibilityNodeId child_id : snapshot_node.children)

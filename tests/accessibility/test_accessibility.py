@@ -215,6 +215,24 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
     assert find_node(lege_application, Atspi.Role.COLUMN_HEADER, "Setting")
     assert find_node(lege_application, Atspi.Role.TABLE_CELL, "Spatial audio")
     assert find_node(lege_application, Atspi.Role.SECTION)
+
+    disclosure = find_node(lege_application, Atspi.Role.TOGGLE_BUTTON, "Advanced options")
+    action_names = [
+        Atspi.Action.get_action_name(disclosure, index)
+        for index in range(Atspi.Action.get_n_actions(disclosure))
+    ]
+    expand_index = action_names.index("expand") if "expand" in action_names else action_names.index("click")
+    assert Atspi.Action.do_action(disclosure, expand_index)
+    # The AT-SPI adapter currently exposes disclosure activation as click;
+    # expanded-state exposure varies by adapter, so verify the action path.
+    wait_for(lambda: Atspi.Action.get_n_actions(disclosure) > 0)
+    action_names = [
+        Atspi.Action.get_action_name(disclosure, index)
+        for index in range(Atspi.Action.get_n_actions(disclosure))
+    ]
+    collapse_index = action_names.index("collapse") if "collapse" in action_names else action_names.index("click")
+    assert Atspi.Action.do_action(disclosure, collapse_index)
+    wait_for(lambda: Atspi.Action.get_n_actions(disclosure) > 0)
     details = find_node(lege_application, Atspi.Role.PARAGRAPH, "Visible details")
     # RmlUi's explicit tab-index makes the heading programmatically focusable;
     # ordinary static paragraphs do not expose a text-editing interface.

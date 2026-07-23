@@ -426,6 +426,9 @@ constexpr auto hello_world_document = R"RML(
             <figure><figcaption></figcaption></figure>
         </section>
     </main>
+    <details id="accessibility-details">
+        <summary id="accessibility-summary" aria-label="Advanced options"></summary>
+    </details>
     <div id="dynamic-content" data-a11y-role="group" data-a11y-label="Dynamic content"></div>
     <div class="checkbox-row">
         <input id="spatial-audio" type="checkbox" class="checkbox"
