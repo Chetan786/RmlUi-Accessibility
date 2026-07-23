@@ -286,6 +286,7 @@ private:
 	AccessibilityNodeId GetFocusedNodeId() const;
 	bool UpdateFocusedNodeId();
 	void InitialiseAccessKit();
+	void RestoreRegisteredElementInstancers();
 	void PublishAccessKitUpdate();
 	accesskit_node* BuildAccessKitNode(const NodeSnapshot& snapshot_node) const;
 	accesskit_node* BuildAccessKitWindowNode(
@@ -306,7 +307,13 @@ private:
 	ElementInstancerGeneric<AccessibleElementImage> image_instancer;
 	ElementInstancerGeneric<AccessibleElementProgress> progress_instancer;
 	ElementInstancerGeneric<AccessibleElementTabSet> tab_set_instancer;
+	struct RegisteredElementInstancer {
+		String tag;
+		ElementInstancer* previous = nullptr;
+	};
 	std::vector<std::unique_ptr<ElementInstancer>> custom_element_instancers;
+	std::vector<RegisteredElementInstancer> registered_element_instancers;
+	bool registered_element_instancers_restored = false;
 	ObserverPtr<Element> document;
 	String observed_document_title;
 	ElementAccessibilityState* dirty_head = nullptr;

@@ -350,6 +350,7 @@ AccessibilityBridge::~AccessibilityBridge()
 {
 	UnregisterPlugin(this);
 	DetachDocument();
+	RestoreRegisteredElementInstancers();
 
 #if defined(RMLUI_ACCESSKIT_UNIX)
 	if (accesskit_adapter)
@@ -362,7 +363,21 @@ AccessibilityBridge::~AccessibilityBridge()
 
 void AccessibilityBridge::RegisterElementInstancer(const String& tag, ElementInstancer& instancer)
 {
+	const String normalized_tag = StringUtilities::ToLower(tag);
+	const auto existing = std::find_if(registered_element_instancers.begin(), registered_element_instancers.end(),
+		[&normalized_tag](const RegisteredElementInstancer& registration) { return registration.tag == normalized_tag; });
+	if (existing == registered_element_instancers.end())
+		registered_element_instancers.push_back({normalized_tag, Factory::GetElementInstancer(normalized_tag)});
 	Factory::RegisterElementInstancer(tag, &instancer);
+}
+
+void AccessibilityBridge::RestoreRegisteredElementInstancers()
+{
+	if (registered_element_instancers_restored)
+		return;
+	for (auto iterator = registered_element_instancers.rbegin(); iterator != registered_element_instancers.rend(); ++iterator)
+		Factory::RegisterElementInstancer(iterator->tag, iterator->previous);
+	registered_element_instancers_restored = true;
 }
 
 void AccessibilityBridge::RegisterStandardElementSemantics()
@@ -466,6 +481,7 @@ void AccessibilityBridge::OnElementDestroy(Element* destroyed_element)
 
 void AccessibilityBridge::OnShutdown()
 {
+	RestoreRegisteredElementInstancers();
 	DetachDocument();
 }
 
