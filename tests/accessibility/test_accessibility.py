@@ -318,6 +318,41 @@ def test_presentation_mode_can_switch_document_root(
     wait_for(lambda: find_content_root(lege_application).get_role() == Atspi.Role.EMBEDDED)
 
 
+def test_document_mode_exposes_read_only_static_text_runs(
+    lege_application: Atspi.Accessible,
+) -> None:
+    toggle = find_node(lege_application, Atspi.Role.PUSH_BUTTON, "Use document mode")
+    assert Atspi.Action.do_action(toggle, 0)
+    wait_for(lambda: find_content_root(lege_application).get_role() == Atspi.Role.DOCUMENT_FRAME)
+
+    document = find_content_root(lege_application)
+    wait_for(lambda: document.is_text())
+    document_text = Atspi.Text.get_text(document, 0, -1)
+    assert "Hello world" in document_text
+    assert "Visible details" in document_text
+    assert Atspi.Action.get_n_actions(document) == 0
+
+    toggle = find_node(lege_application, Atspi.Role.PUSH_BUTTON, "Use application mode")
+    assert Atspi.Action.do_action(toggle, 0)
+    wait_for(lambda: find_content_root(lege_application).get_role() == Atspi.Role.EMBEDDED)
+    assert not find_content_root(lege_application).is_text()
+
+
+def test_document_text_runs_follow_dynamic_content(
+    lege_application: Atspi.Accessible,
+) -> None:
+    toggle = find_node(lege_application, Atspi.Role.PUSH_BUTTON, "Use document mode")
+    assert Atspi.Action.do_action(toggle, 0)
+    wait_for(lambda: find_content_root(lege_application).get_role() == Atspi.Role.DOCUMENT_FRAME)
+
+    change_button = find_node(lege_application, Atspi.Role.PUSH_BUTTON, "Change content")
+    assert Atspi.Action.do_action(change_button, 0)
+    wait_for(lambda: Atspi.Text.get_text(find_content_root(lege_application), 0, -1).startswith(
+        "Hello from an incremental update"
+    ))
+    assert "Hello world" not in Atspi.Text.get_text(find_content_root(lege_application), 0, -1)
+
+
 def test_progress_indicator_updates_incrementally(
     lege_application: Atspi.Accessible,
 ) -> None:

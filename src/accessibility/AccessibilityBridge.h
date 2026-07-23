@@ -228,10 +228,12 @@ private:
 	bool UpdateElementSnapshots(Element& element, std::vector<NodeSnapshot>& changed_nodes);
 	NodeSnapshot BuildNodeSnapshot(Element& element);
 	void AddRadioGroupMetadata(ElementFormControlInput& input, NodeSnapshot& node) const;
+	NodeSnapshot BuildDocumentTextRunSnapshot(Element& element, AccessibilityNodeId node_id) const;
 	NodeSnapshot BuildTextRunSnapshot(ElementFormControlInput& input, AccessibilityNodeId node_id) const;
 	std::vector<NodeSnapshot> BuildTextRunSnapshots(
 		ElementFormControlTextArea& text_area, const std::vector<AccessibilityNodeId>& node_ids) const;
 	void AppendSnapshotChildren(Element& element, std::vector<AccessibilityNodeId>& children) const;
+	void AppendDocumentTextRunChildren(Element& element, std::vector<AccessibilityNodeId>& children);
 	bool UpdateNodeSnapshot(NodeSnapshot node, std::vector<NodeSnapshot>& changed_nodes);
 	bool RemoveNodeSnapshot(AccessibilityNodeId node_id);
 	String GetAccessibilityRole(const Element& element) const;
@@ -280,6 +282,7 @@ private:
 	std::vector<NodeSnapshot> pending_node_update;
 	std::optional<DirectAnnouncement> pending_direct_announcement;
 	std::optional<AccessibilityPresentationMode> presentation_mode_override;
+	std::optional<AccessibilityPresentationMode> observed_presentation_mode;
 	AccessibilityNodeId published_document_node_id = 0;
 	AccessibilityNodeId published_direct_announcement_node_id = 0;
 	bool direct_announcement_update_built = false;

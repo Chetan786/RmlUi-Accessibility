@@ -88,6 +88,12 @@ bool IsTextInputRole(const String& role)
 	return IsSingleLineTextInputRole(role) || role == "multiline-text-input";
 }
 
+bool IsDocumentTextRole(const String& role)
+{
+	return role == "heading" || role == "paragraph" || role == "tab" || role == "tab-panel" ||
+		role == "status" || role == "alert";
+}
+
 String GetAccessibleTextValue(const ElementFormControlInput& input)
 {
 	const String& value = input.GetValue();
@@ -518,6 +524,37 @@ void AccessibilityBridge::Update()
 			QueueDirtyElement(*state, AccessibilityDirtyFlag::Semantics);
 	}
 
+	const AccessibilityPresentationMode presentation_mode = GetPresentationMode();
+	if (!observed_presentation_mode || *observed_presentation_mode != presentation_mode)
+	{
+		// AT-SPI (and some other consumers) cache the interfaces exposed by an
+		// object path. Replace the document node when its presentation role
+		// changes so a Document-mode root gets a fresh Text interface.
+		if (document)
+		{
+			if (ElementAccessibilityState* document_state = GetElementAccessibilityState(document.get()))
+			{
+				removed_node_ids.push_back(document_state->node_id);
+				document_state->node_id = next_node_id++;
+			}
+		}
+		for (ElementAccessibilityState* state : bound_elements)
+			if (state)
+				affected_elements.push_back(&state->element);
+		observed_presentation_mode = presentation_mode;
+	}
+	if (presentation_mode == AccessibilityPresentationMode::Document)
+	{
+		for (ElementAccessibilityState* state : bound_elements)
+		{
+			if (state && IsDocumentTextRole(GetAccessibilityRole(state->element)) &&
+				state->document_text_run_node_id == 0)
+			{
+				state->document_text_run_node_id = next_node_id++;
+			}
+		}
+	}
+
 	++relation_propagation_generation;
 	if (relation_propagation_generation == 0)
 	{
@@ -571,6 +608,8 @@ void AccessibilityBridge::Update()
 			inaccessible_node_ids.push_back(state.node_id);
 			for (const AccessibilityNodeId text_run_node_id : state.text_run_node_ids)
 				inaccessible_node_ids.push_back(text_run_node_id);
+			if (state.document_text_run_node_id != 0)
+				inaccessible_node_ids.push_back(state.document_text_run_node_id);
 		}
 	}
 
@@ -600,7 +639,6 @@ void AccessibilityBridge::Update()
 	InitialiseAccessKit();
 	if (tree_changed || focus_changed)
 		PublishAccessKitUpdate();
-
 	{
 		const std::lock_guard lock(snapshot_mutex);
 		pending_node_update.clear();
@@ -681,9 +719,12 @@ void AccessibilityBridge::UnbindElement(ElementAccessibilityState& state)
 	removed_node_ids.push_back(state.node_id);
 	for (const AccessibilityNodeId text_run_node_id : state.text_run_node_ids)
 		removed_node_ids.push_back(text_run_node_id);
+	if (state.document_text_run_node_id != 0)
+		removed_node_ids.push_back(state.document_text_run_node_id);
 	state.dirty_flags = AccessibilityDirtyFlag::None;
 	state.node_id = 0;
 	state.text_run_node_ids.clear();
+	state.document_text_run_node_id = 0;
 	state.bridge = nullptr;
 }
 
@@ -996,6 +1037,8 @@ void AccessibilityBridge::ReconcileAccessibleSubtree(Element& element, std::vect
 			inaccessible_node_ids.push_back(state->node_id);
 			for (const AccessibilityNodeId text_run_node_id : state->text_run_node_ids)
 				inaccessible_node_ids.push_back(text_run_node_id);
+			if (state->document_text_run_node_id != 0)
+				inaccessible_node_ids.push_back(state->document_text_run_node_id);
 		}
 	}
 
@@ -1037,6 +1080,26 @@ bool AccessibilityBridge::CollectChangedGeometry(std::vector<NodeSnapshot>& chan
 			changed_nodes.push_back(*snapshot_iterator);
 		else
 			*changed_iterator = *snapshot_iterator;
+
+		if (state->document_text_run_node_id != 0)
+		{
+			auto run_iterator = std::find_if(node_snapshot.begin(), node_snapshot.end(),
+				[state](const NodeSnapshot& node) { return node.id == state->document_text_run_node_id; });
+			if (run_iterator != node_snapshot.end() &&
+				(run_iterator->has_bounds != has_bounds || (has_bounds && run_iterator->bounds != bounds)))
+			{
+				run_iterator->has_bounds = has_bounds;
+				if (has_bounds)
+					run_iterator->bounds = bounds;
+				auto run_changed_iterator = std::find_if(changed_nodes.begin(), changed_nodes.end(),
+					[state](const NodeSnapshot& node) { return node.id == state->document_text_run_node_id; });
+				if (run_changed_iterator == changed_nodes.end())
+					changed_nodes.push_back(*run_iterator);
+				else
+					*run_changed_iterator = *run_iterator;
+				geometry_changed = true;
+			}
+		}
 		geometry_changed = true;
 	}
 	return geometry_changed;
@@ -1047,10 +1110,13 @@ bool AccessibilityBridge::UpdateElementSnapshots(Element& element, std::vector<N
 	if (!IsElementIncludedInAccessibilityTree(element))
 		return false;
 
-	NodeSnapshot node = BuildNodeSnapshot(element);
-	const bool has_text_run = IsTextInputRole(node.role);
 	const ElementAccessibilityState* state = GetElementAccessibilityState(&element);
 	const std::vector<AccessibilityNodeId> old_text_run_node_ids = state ? state->text_run_node_ids : std::vector<AccessibilityNodeId>{};
+	const AccessibilityNodeId old_document_text_run_node_id = state ? state->document_text_run_node_id : 0;
+	NodeSnapshot node = BuildNodeSnapshot(element);
+	const bool has_text_run = IsTextInputRole(node.role);
+	const bool has_document_text_run = IsDocumentTextRole(node.role) &&
+		GetPresentationMode() == AccessibilityPresentationMode::Document;
 
 	bool changed = UpdateNodeSnapshot(std::move(node), changed_nodes);
 	if (has_text_run && state)
@@ -1066,6 +1132,9 @@ bool AccessibilityBridge::UpdateElementSnapshots(Element& element, std::vector<N
 				changed |= UpdateNodeSnapshot(std::move(text_run), changed_nodes);
 		}
 	}
+	if (has_document_text_run && state && state->document_text_run_node_id != 0)
+		changed |= UpdateNodeSnapshot(
+			BuildDocumentTextRunSnapshot(element, state->document_text_run_node_id), changed_nodes);
 	const auto& current_text_run_node_ids = state ? state->text_run_node_ids : old_text_run_node_ids;
 	for (const AccessibilityNodeId old_id : old_text_run_node_ids)
 	{
@@ -1073,6 +1142,9 @@ bool AccessibilityBridge::UpdateElementSnapshots(Element& element, std::vector<N
 			current_text_run_node_ids.end())
 			changed |= RemoveNodeSnapshot(old_id);
 	}
+	const AccessibilityNodeId current_document_text_run_node_id = state ? state->document_text_run_node_id : 0;
+	if (old_document_text_run_node_id != 0 && old_document_text_run_node_id != current_document_text_run_node_id)
+		changed |= RemoveNodeSnapshot(old_document_text_run_node_id);
 	return changed;
 }
 
@@ -1083,6 +1155,15 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 	if (state)
 		node.id = state->GetNodeId();
 	node.role = GetAccessibilityRole(element);
+	const bool has_document_text_run = IsDocumentTextRole(node.role) &&
+		GetPresentationMode() == AccessibilityPresentationMode::Document;
+	if (state)
+	{
+		if (has_document_text_run && state->document_text_run_node_id == 0)
+			state->document_text_run_node_id = next_node_id++;
+		else if (!has_document_text_run)
+			state->document_text_run_node_id = 0;
+	}
 	node.name = GetAccessibleName(element);
 	node.description = GetAccessibleDescription(element);
 	const String live = element.GetAttribute<String>("data-a11y-live", "");
@@ -1258,6 +1339,8 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 	node.has_bounds = GetElementBounds(element, node.bounds);
 
 	AppendSnapshotChildren(element, node.children);
+	if (node.role == "document" && GetPresentationMode() == AccessibilityPresentationMode::Document)
+		AppendDocumentTextRunChildren(element, node.children);
 	if (node.role == "radio-group")
 	{
 		for (AccessibilityNodeId child_id : node.children)
@@ -1302,6 +1385,26 @@ void AccessibilityBridge::AddRadioGroupMetadata(ElementFormControlInput& input, 
 		node.radio_group.push_back(state->GetNodeId());
 	}
 	node.size_of_set = node.radio_group.size();
+}
+
+AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildDocumentTextRunSnapshot(
+	Element& element, AccessibilityNodeId node_id) const
+{
+	NodeSnapshot node;
+	node.id = node_id;
+	node.role = "text-run";
+	node.value = GetAccessibleText(element, false);
+	node.has_bounds = GetElementBounds(element, node.bounds);
+
+	const char* character = node.value.data();
+	const char* const end = character + node.value.size();
+	while (character != end)
+	{
+		const char* const next = StringUtilities::SeekForwardUTF8(character + 1, end);
+		node.character_lengths.push_back(static_cast<std::uint8_t>(next - character));
+		character = next;
+	}
+	return node;
 }
 
 AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildTextRunSnapshot(
@@ -1384,6 +1487,30 @@ void AccessibilityBridge::AppendSnapshotChildren(Element& element, std::vector<A
 		{
 			AppendSnapshotChildren(*child, children);
 		}
+	}
+}
+
+void AccessibilityBridge::AppendDocumentTextRunChildren(
+	Element& element, std::vector<AccessibilityNodeId>& children)
+{
+	const int num_children = GetNumAccessibilityChildren(element);
+	for (int i = 0; i < num_children; ++i)
+	{
+		Element* child = element.GetChild(i);
+		if (!child || !IsElementInVisibleDocument(*child))
+			continue;
+
+		const String role = GetAccessibilityRole(*child);
+		if (IsDocumentTextRole(role))
+		{
+			if (ElementAccessibilityState* state = GetElementAccessibilityState(child))
+			{
+				if (state->document_text_run_node_id == 0)
+					state->document_text_run_node_id = next_node_id++;
+				children.push_back(state->document_text_run_node_id);
+			}
+		}
+		AppendDocumentTextRunChildren(*child, children);
 	}
 }
 
