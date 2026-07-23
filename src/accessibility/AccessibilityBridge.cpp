@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstring>
 #include <functional>
 #include <limits>
 #include <utility>
@@ -35,6 +36,18 @@
 namespace Rml {
 
 namespace {
+
+String GetAccessibilityStringAttribute(const Element& element, const char* data_name, const char* aria_name)
+{
+	if (element.HasAttribute(data_name))
+		return element.GetAttribute<String>(data_name, "");
+	return element.GetAttribute<String>(aria_name, "");
+}
+
+bool IsAccessibilityHidden(const Element& element)
+{
+	return element.GetAttribute<bool>("data-a11y-hidden", false) || element.GetAttribute<bool>("aria-hidden", false);
+}
 
 constexpr accesskit_node_id accesskit_window_node_id = 0;
 constexpr std::size_t invalid_relation_slot = std::numeric_limits<std::size_t>::max();
@@ -836,7 +849,8 @@ void AccessibilityBridge::RebuildAccessibilityRelations()
 void AccessibilityBridge::ResolveAccessibilityRelations(ElementAccessibilityState& target)
 {
 	auto resolve_id_references = [this, &target](const char* attribute_name, AccessibilityRelationType type) {
-		const String references = target.element.GetAttribute<String>(attribute_name, "");
+		const char* aria_name = std::strcmp(attribute_name, "data-a11y-labelledby") == 0 ? "aria-labelledby" : "aria-describedby";
+		const String references = GetAccessibilityStringAttribute(target.element, attribute_name, aria_name);
 		std::size_t offset = 0;
 		while (offset < references.size())
 		{
@@ -1074,7 +1088,8 @@ bool AccessibilityBridge::IsElementInVisibleDocument(const Element& element) con
 bool AccessibilityBridge::IsElementIncludedInAccessibilityTree(const Element& element) const
 {
 	const ElementAccessibilityState* state = GetElementAccessibilityState(&element);
-	return state && state->GetNodeId() != 0 && IsElementInVisibleDocument(element) && !GetAccessibilityRole(element).empty();
+	return state && state->GetNodeId() != 0 && IsElementInVisibleDocument(element) && !IsAccessibilityHidden(element) &&
+		!GetAccessibilityRole(element).empty();
 }
 
 void AccessibilityBridge::ReconcileAccessibleSubtree(Element& element, std::vector<Element*>& affected_elements,
@@ -1218,7 +1233,7 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 	}
 	node.name = GetAccessibleName(element);
 	node.description = GetAccessibleDescription(element);
-	const String live = element.GetAttribute<String>("data-a11y-live", "");
+	const String live = GetAccessibilityStringAttribute(element, "data-a11y-live", "aria-live");
 	if (live == "off")
 	{
 		node.has_live = true;
@@ -1235,7 +1250,9 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 		node.live = LivePoliteness::Assertive;
 	}
 	const bool default_live_atomic = node.role == "status" || node.role == "alert";
-	node.is_live_atomic = element.GetAttribute<bool>("data-a11y-atomic", default_live_atomic);
+	node.is_live_atomic = element.HasAttribute("data-a11y-atomic") ?
+		element.GetAttribute<bool>("data-a11y-atomic", default_live_atomic) :
+		element.GetAttribute<bool>("aria-atomic", default_live_atomic);
 
 	const String& tag_name = element.GetTagName();
 	if (node.role == "heading" && tag_name.size() == 2 && tag_name[0] == 'h' && tag_name[1] >= '1' &&
@@ -1611,7 +1628,7 @@ bool AccessibilityBridge::RemoveNodeSnapshot(AccessibilityNodeId node_id)
 
 String AccessibilityBridge::GetAccessibilityRole(const Element& element) const
 {
-	const String explicit_role = element.GetAttribute<String>("data-a11y-role", "");
+	const String explicit_role = GetAccessibilityStringAttribute(element, "data-a11y-role", "role");
 	if (!explicit_role.empty())
 		return explicit_role;
 	if (element.GetTagName() == "th" && element.GetAttribute<String>("scope", "col") == "row")
@@ -1643,7 +1660,7 @@ String AccessibilityBridge::GetAccessibilityRole(const Element& element) const
 	if (tag == "img")
 	{
 		const String alt = element.GetAttribute<String>("alt", "");
-		const String label = element.GetAttribute<String>("data-a11y-label", "");
+	const String label = GetAccessibilityStringAttribute(element, "data-a11y-label", "aria-label");
 		return (!alt.empty() || !label.empty()) ? "image" : String{};
 	}
 	if (tag == "progress" || tag == "progressbar")
@@ -1670,7 +1687,7 @@ String AccessibilityBridge::GetAccessibilityRole(const Element& element) const
 
 String AccessibilityBridge::GetAccessibleName(const Element& element) const
 {
-	const String explicit_name = element.GetAttribute<String>("data-a11y-label", "");
+	const String explicit_name = GetAccessibilityStringAttribute(element, "data-a11y-label", "aria-label");
 	if (!explicit_name.empty())
 		return explicit_name;
 
@@ -1713,7 +1730,7 @@ String AccessibilityBridge::GetAccessibleName(const Element& element) const
 
 String AccessibilityBridge::GetAccessibleDescription(const Element& element) const
 {
-	const String explicit_description = element.GetAttribute<String>("data-a11y-description", "");
+	const String explicit_description = GetAccessibilityStringAttribute(element, "data-a11y-description", "aria-description");
 	if (!explicit_description.empty())
 		return explicit_description;
 
