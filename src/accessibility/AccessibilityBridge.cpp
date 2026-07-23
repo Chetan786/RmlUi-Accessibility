@@ -219,6 +219,20 @@ accesskit_role ToAccessKitRole(const String& role)
 		return ACCESSKIT_ROLE_GROUP;
 	if (role == "legend")
 		return ACCESSKIT_ROLE_LEGEND;
+	if (role == "table")
+		return ACCESSKIT_ROLE_TABLE;
+	if (role == "caption")
+		return ACCESSKIT_ROLE_CAPTION;
+	if (role == "row")
+		return ACCESSKIT_ROLE_ROW;
+	if (role == "cell")
+		return ACCESSKIT_ROLE_CELL;
+	if (role == "row-header")
+		return ACCESSKIT_ROLE_ROW_HEADER;
+	if (role == "column-header")
+		return ACCESSKIT_ROLE_COLUMN_HEADER;
+	if (role == "row-group")
+		return ACCESSKIT_ROLE_ROW_GROUP;
 	if (role == "paragraph")
 		return ACCESSKIT_ROLE_PARAGRAPH;
 	if (role == "button")
@@ -1582,6 +1596,8 @@ String AccessibilityBridge::GetAccessibilityRole(const Element& element) const
 	const String explicit_role = element.GetAttribute<String>("data-a11y-role", "");
 	if (!explicit_role.empty())
 		return explicit_role;
+	if (element.GetTagName() == "th" && element.GetAttribute<String>("scope", "col") == "row")
+		return "row-header";
 	if (const ElementAccessibilityState* state = GetElementAccessibilityState(&element);
 		state && !state->GetDefaultRole().empty())
 		return state->GetDefaultRole();
@@ -1661,7 +1677,8 @@ String AccessibilityBridge::GetAccessibleName(const Element& element) const
 	if (role == "image")
 		return element.GetAttribute<String>("alt", "");
 	if (role != "heading" && role != "paragraph" && role != "button" && role != "status" && role != "alert" &&
-		role != "menu-list-option" && role != "tab" && role != "link" && role != "list-item" && role != "legend")
+		role != "menu-list-option" && role != "tab" && role != "link" && role != "list-item" && role != "legend" &&
+		role != "caption" && role != "cell" && role != "row-header" && role != "column-header")
 		return {};
 	return GetAccessibleText(element);
 }

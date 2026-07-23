@@ -32,4 +32,34 @@ AccessibleElementLegend::AccessibleElementLegend(const String& element_tag) : Ac
 	accessibility_support.SetDefaultRole("legend");
 }
 
+AccessibleElementTable::AccessibleElementTable(const String& element_tag) : AccessibleElement(element_tag)
+{
+	accessibility_support.SetDefaultRole("table");
+}
+
+AccessibleElementTableCaption::AccessibleElementTableCaption(const String& element_tag) : AccessibleElement(element_tag)
+{
+	accessibility_support.SetDefaultRole("caption");
+}
+
+AccessibleElementTableRow::AccessibleElementTableRow(const String& element_tag) : AccessibleElement(element_tag)
+{
+	accessibility_support.SetDefaultRole("row");
+}
+
+AccessibleElementTableCell::AccessibleElementTableCell(const String& element_tag) : AccessibleElement(element_tag)
+{
+	accessibility_support.SetDefaultRole("cell");
+}
+
+AccessibleElementTableHeaderCell::AccessibleElementTableHeaderCell(const String& element_tag) : AccessibleElement(element_tag)
+{
+	accessibility_support.SetDefaultRole("column-header");
+}
+
+AccessibleElementTableRowGroup::AccessibleElementTableRowGroup(const String& element_tag) : AccessibleElement(element_tag)
+{
+	accessibility_support.SetDefaultRole("row-group");
+}
+
 } // namespace Rml

@@ -416,6 +416,11 @@ constexpr auto hello_world_document = R"RML(
         <li>Second accessibility item</li>
     </ul>
     <hr id="accessibility-separator" />
+    <table id="accessibility-table">
+        <caption>Accessibility controls</caption>
+        <thead><tr><th scope="col">Setting</th><th scope="col">State</th></tr></thead>
+        <tbody><tr><td>Spatial audio</td><td>Enabled</td></tr></tbody>
+    </table>
     <div id="dynamic-content"></div>
     <div class="checkbox-row">
         <input id="spatial-audio" type="checkbox" class="checkbox"
@@ -908,6 +913,14 @@ bool Application::InitialiseRmlUi() {
 	accessibility_bridge_->RegisterElement< Rml::AccessibleElementSeparator >("hr");
 	accessibility_bridge_->RegisterElement< Rml::AccessibleElementFieldSet >("fieldset");
 	accessibility_bridge_->RegisterElement< Rml::AccessibleElementLegend >("legend");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementTable >("table");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementTableCaption >("caption");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementTableRow >("tr");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementTableCell >("td");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementTableHeaderCell >("th");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementTableRowGroup >("thead");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementTableRowGroup >("tbody");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementTableRowGroup >("tfoot");
 
     int width = 0;
     int height = 0;

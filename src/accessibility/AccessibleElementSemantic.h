@@ -40,4 +40,40 @@ public:
 	explicit AccessibleElementLegend(const String& element_tag);
 };
 
+class AccessibleElementTable : public AccessibleElement {
+public:
+	RMLUI_RTTI_DefineWithParent(AccessibleElementTable, AccessibleElement)
+	explicit AccessibleElementTable(const String& element_tag);
+};
+
+class AccessibleElementTableCaption : public AccessibleElement {
+public:
+	RMLUI_RTTI_DefineWithParent(AccessibleElementTableCaption, AccessibleElement)
+	explicit AccessibleElementTableCaption(const String& element_tag);
+};
+
+class AccessibleElementTableRow : public AccessibleElement {
+public:
+	RMLUI_RTTI_DefineWithParent(AccessibleElementTableRow, AccessibleElement)
+	explicit AccessibleElementTableRow(const String& element_tag);
+};
+
+class AccessibleElementTableCell : public AccessibleElement {
+public:
+	RMLUI_RTTI_DefineWithParent(AccessibleElementTableCell, AccessibleElement)
+	explicit AccessibleElementTableCell(const String& element_tag);
+};
+
+class AccessibleElementTableHeaderCell : public AccessibleElement {
+public:
+	RMLUI_RTTI_DefineWithParent(AccessibleElementTableHeaderCell, AccessibleElement)
+	explicit AccessibleElementTableHeaderCell(const String& element_tag);
+};
+
+class AccessibleElementTableRowGroup : public AccessibleElement {
+public:
+	RMLUI_RTTI_DefineWithParent(AccessibleElementTableRowGroup, AccessibleElement)
+	explicit AccessibleElementTableRowGroup(const String& element_tag);
+};
+
 } // namespace Rml
