@@ -98,7 +98,14 @@ RML_DEFINE_SIMPLE_SEMANTIC_ELEMENT(AccessibleElementMenuItem, "menu-item")
 RML_DEFINE_SIMPLE_SEMANTIC_ELEMENT(AccessibleElementDescriptionList, "description-list")
 RML_DEFINE_SIMPLE_SEMANTIC_ELEMENT(AccessibleElementDescriptionTerm, "list-item")
 RML_DEFINE_SIMPLE_SEMANTIC_ELEMENT(AccessibleElementDescriptionDetails, "list-item")
-RML_DEFINE_SIMPLE_SEMANTIC_ELEMENT(AccessibleElementDisclosure, "disclosure-triangle")
+AccessibleElementDisclosure::AccessibleElementDisclosure(const String& element_tag) : AccessibleElement(element_tag)
+{
+	accessibility_support.SetDefaultRole("disclosure-triangle");
+	// RmlUi does not have native <summary> behavior. Match the conventional
+	// disclosure control by making it a sequential focus stop by default;
+	// document CSS can still override this with tab-index: none.
+	SetProperty(PropertyId::TabIndex, Property(Style::TabIndex::Auto));
+}
 #undef RML_DEFINE_SIMPLE_SEMANTIC_ELEMENT
 
 } // namespace Rml

@@ -217,6 +217,9 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
     assert find_node(lege_application, Atspi.Role.SECTION)
 
     disclosure = find_node(lege_application, Atspi.Role.TOGGLE_BUTTON, "Advanced options")
+    assert disclosure.get_state_set().contains(Atspi.StateType.FOCUSABLE)
+    assert Atspi.Component.grab_focus(disclosure)
+    wait_for(lambda: disclosure.get_state_set().contains(Atspi.StateType.FOCUSED))
     action_names = [
         Atspi.Action.get_action_name(disclosure, index)
         for index in range(Atspi.Action.get_n_actions(disclosure))
