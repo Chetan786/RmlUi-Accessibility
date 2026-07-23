@@ -25,6 +25,7 @@
 #include <atomic>
 #include <deque>
 #include <limits>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <unordered_map>
@@ -94,6 +95,16 @@ public:
 	AccessibilityBridge& operator=(const AccessibilityBridge&) = delete;
 
 	void AttachDocument(ElementDocument& document);
+	/// Register an accessibility-aware element instancer for an exact RmlUI tag.
+	/// The bridge retains the instancer for RmlUI's required lifetime.
+	void RegisterElementInstancer(const String& tag, ElementInstancer& instancer);
+	template <typename ElementType>
+	void RegisterElement(const String& tag)
+	{
+		auto instancer = std::make_unique<ElementInstancerGeneric<ElementType>>();
+		RegisterElementInstancer(tag, *instancer);
+		custom_element_instancers.push_back(std::move(instancer));
+	}
 	/// Set a runtime presentation-mode override for the attached document.
 	void SetPresentationMode(AccessibilityPresentationMode mode);
 	/// Clear the runtime override and use the document's data-a11y-presentation attribute.
@@ -268,6 +279,7 @@ private:
 	ElementInstancerGeneric<AccessibleElementImage> image_instancer;
 	ElementInstancerGeneric<AccessibleElementProgress> progress_instancer;
 	ElementInstancerGeneric<AccessibleElementTabSet> tab_set_instancer;
+	std::vector<std::unique_ptr<ElementInstancer>> custom_element_instancers;
 	ObserverPtr<Element> document;
 	String observed_document_title;
 	ElementAccessibilityState* dirty_head = nullptr;

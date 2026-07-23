@@ -283,6 +283,11 @@ AccessibilityBridge::~AccessibilityBridge()
 		RemoveDirtyElement(*dirty_head);
 }
 
+void AccessibilityBridge::RegisterElementInstancer(const String& tag, ElementInstancer& instancer)
+{
+	Factory::RegisterElementInstancer(tag, &instancer);
+}
+
 void AccessibilityBridge::AttachDocument(ElementDocument& new_document)
 {
 	if (document == &new_document)
