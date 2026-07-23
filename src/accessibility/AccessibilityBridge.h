@@ -4,6 +4,7 @@
 #include "AccessibleElementFormControlInput.h"
 #include "AccessibleElementFormControlSelect.h"
 #include "AccessibleElementFormControlTextArea.h"
+#include "AccessibleElementImage.h"
 #include "AccessibleElementProgress.h"
 #include "AccessibleElementTabSet.h"
 
@@ -264,6 +265,7 @@ private:
 	ElementInstancerGeneric<AccessibleElementFormControlInput> input_instancer;
 	ElementInstancerGeneric<AccessibleElementFormControlSelect> select_instancer;
 	ElementInstancerGeneric<AccessibleElementFormControlTextArea> text_area_instancer;
+	ElementInstancerGeneric<AccessibleElementImage> image_instancer;
 	ElementInstancerGeneric<AccessibleElementProgress> progress_instancer;
 	ElementInstancerGeneric<AccessibleElementTabSet> tab_set_instancer;
 	ObserverPtr<Element> document;

@@ -205,6 +205,8 @@ accesskit_role ToAccessKitRole(const String& role)
 		return ACCESSKIT_ROLE_APPLICATION;
 	if (role == "heading")
 		return ACCESSKIT_ROLE_HEADING;
+	if (role == "image")
+		return ACCESSKIT_ROLE_IMAGE;
 	if (role == "paragraph")
 		return ACCESSKIT_ROLE_PARAGRAPH;
 	if (role == "button")
@@ -259,6 +261,7 @@ AccessibilityBridge::AccessibilityBridge(AccessibilityWakeCallback new_wake_call
 	Factory::RegisterElementInstancer("input", &input_instancer);
 	Factory::RegisterElementInstancer("select", &select_instancer);
 	Factory::RegisterElementInstancer("textarea", &text_area_instancer);
+	Factory::RegisterElementInstancer("img", &image_instancer);
 	Factory::RegisterElementInstancer("progress", &progress_instancer);
 	Factory::RegisterElementInstancer("progressbar", &progress_instancer);
 	Factory::RegisterElementInstancer("tabset", &tab_set_instancer);
@@ -1583,6 +1586,12 @@ String AccessibilityBridge::GetAccessibilityRole(const Element& element) const
 		return "password-input";
 	if (tag == "textarea")
 		return "multiline-text-input";
+	if (tag == "img")
+	{
+		const String alt = element.GetAttribute<String>("alt", "");
+		const String label = element.GetAttribute<String>("data-a11y-label", "");
+		return (!alt.empty() || !label.empty()) ? "image" : String{};
+	}
 	if (tag == "progress" || tag == "progressbar")
 		return "progress-indicator";
 	if (tag == "select")
@@ -1629,6 +1638,8 @@ String AccessibilityBridge::GetAccessibleName(const Element& element) const
 	}
 	if (role == "button" && element.GetTagName() == "input")
 		return element.GetAttribute<String>("value", "");
+	if (role == "image")
+		return element.GetAttribute<String>("alt", "");
 	if (role != "heading" && role != "paragraph" && role != "button" && role != "status" && role != "alert" &&
 		role != "menu-list-option" && role != "tab")
 		return {};

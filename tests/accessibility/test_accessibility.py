@@ -205,12 +205,15 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
     assert not document.is_text()
     assert document.get_name() == "LEGE Accessibility Prototype"
     heading = find_node(lege_application, Atspi.Role.HEADING, "Hello world")
+    image = find_node(lege_application, Atspi.Role.IMAGE, "A decorative blue panel")
     details = find_node(lege_application, Atspi.Role.PARAGRAPH, "Visible details")
     # RmlUi's explicit tab-index makes the heading programmatically focusable;
     # ordinary static paragraphs do not expose a text-editing interface.
     assert Atspi.Component.grab_focus(heading)
     wait_for(lambda: heading.get_state_set().contains(Atspi.StateType.FOCUSED))
     assert not details.is_text()
+    assert image.get_role() == Atspi.Role.IMAGE
+    assert sum(node.get_role() == Atspi.Role.IMAGE for node in walk(lege_application)) == 1
     checkbox = find_node(
         lege_application, Atspi.Role.CHECK_BOX, "Enable spatial audio"
     )

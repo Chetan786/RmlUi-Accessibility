@@ -3,6 +3,7 @@
 #include "AccessibleElementFormControlInput.h"
 #include "AccessibleElementFormControlSelect.h"
 #include "AccessibleElementFormControlTextArea.h"
+#include "AccessibleElementImage.h"
 #include "AccessibleElementProgress.h"
 
 #if defined(__clang__) || defined(__GNUC__)
@@ -142,6 +143,8 @@ ElementAccessibilityState* GetElementAccessibilityState(Element* element)
 		return &accessible_select->GetAccessibilityState();
 	if (auto* accessible_text_area = rmlui_dynamic_cast<AccessibleElementFormControlTextArea*>(element))
 		return &accessible_text_area->GetAccessibilityState();
+	if (auto* accessible_image = rmlui_dynamic_cast<AccessibleElementImage*>(element))
+		return &accessible_image->GetAccessibilityState();
 	if (auto* accessible_progress = rmlui_dynamic_cast<AccessibleElementProgress*>(element))
 		return &accessible_progress->GetAccessibilityState();
 	if (auto* accessible_element = rmlui_dynamic_cast<AccessibleElement*>(element))

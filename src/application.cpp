@@ -395,10 +395,20 @@ constexpr auto hello_world_document = R"RML(
         .accessibility-hidden-text {
             display: none;
         }
+
+        .accessibility-image {
+            width: 64px;
+            height: 48px;
+            margin: 8px;
+            background-color: #334455;
+        }
     </style>
 </head>
 <body data-a11y-presentation="application">
     <h1 id="greeting">Hello world</h1>
+    <img id="accessibility-image" class="accessibility-image" src="assets/accessibility-image.svg"
+         alt="A decorative blue panel" />
+    <img id="decorative-image" class="accessibility-image" src="assets/accessibility-image.svg" alt="" />
     <div id="dynamic-content"></div>
     <div class="checkbox-row">
         <input id="spatial-audio" type="checkbox" class="checkbox"

@@ -145,12 +145,19 @@ target_sources(lege
         src/accessibility/AccessibleElementFormControlInput.cpp
         src/accessibility/AccessibleElementFormControlSelect.cpp
         src/accessibility/AccessibleElementFormControlTextArea.cpp
+        src/accessibility/AccessibleElementImage.cpp
         src/accessibility/AccessibleElementProgress.cpp
         src/accessibility/AccessibleElementTabSet.cpp
         src/accessibility/ElementAccessibilityState.cpp
         src/application.cpp
         src/main.cpp
 )
+
+# ElementImage is not currently installed as a public RmlUi header. The
+# prototype subclasses it through the source tree when CPM builds RmlUi.
+if(DEFINED RmlUi_SOURCE_DIR)
+    target_include_directories(lege PRIVATE "${RmlUi_SOURCE_DIR}/Source")
+endif()
 
 target_compile_features(lege PRIVATE cxx_std_20)
 set_target_properties(lege PROPERTIES
@@ -168,6 +175,9 @@ add_custom_command(TARGET lege POST_BUILD
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
         "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/LatoLatin-Regular.ttf"
         "$<TARGET_FILE_DIR:lege>/assets/fonts/LatoLatin-Regular.ttf"
+    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/assets/accessibility-image.svg"
+        "$<TARGET_FILE_DIR:lege>/assets/accessibility-image.svg"
     VERBATIM
 )
 
