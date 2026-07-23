@@ -264,6 +264,16 @@ accesskit_role ToAccessKitRole(const String& role)
 		return ACCESSKIT_ROLE_FIGURE;
 	if (role == "figure-caption")
 		return ACCESSKIT_ROLE_FIGURE_CAPTION;
+	if (role == "form")
+		return ACCESSKIT_ROLE_FORM;
+	if (role == "menu")
+		return ACCESSKIT_ROLE_MENU;
+	if (role == "menu-item")
+		return ACCESSKIT_ROLE_MENU_ITEM;
+	if (role == "description-list")
+		return ACCESSKIT_ROLE_DESCRIPTION_LIST;
+	if (role == "disclosure-triangle")
+		return ACCESSKIT_ROLE_DISCLOSURE_TRIANGLE;
 	if (role == "paragraph")
 		return ACCESSKIT_ROLE_PARAGRAPH;
 	if (role == "button")
@@ -1723,7 +1733,7 @@ String AccessibilityBridge::GetAccessibleName(const Element& element) const
 	if (role != "heading" && role != "paragraph" && role != "button" && role != "status" && role != "alert" &&
 		role != "menu-list-option" && role != "tab" && role != "link" && role != "list-item" && role != "legend" &&
 		role != "caption" && role != "cell" && role != "row-header" && role != "column-header" &&
-		role != "figure-caption")
+		role != "figure-caption" && role != "menu-item" && role != "description-list")
 		return {};
 	return GetAccessibleText(element);
 }

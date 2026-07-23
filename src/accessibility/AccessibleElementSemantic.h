@@ -2,7 +2,27 @@
 
 #include "AccessibleElement.h"
 
+#include <RmlUi/Core/Elements/ElementForm.h>
+
 namespace Rml {
+
+class AccessibleElementForm : public ElementForm {
+public:
+	RMLUI_RTTI_DefineWithParent(AccessibleElementForm, ElementForm)
+	explicit AccessibleElementForm(const String& element_tag);
+	ElementAccessibilityState& GetAccessibilityState() { return accessibility_state.GetAccessibilityState(); }
+	const ElementAccessibilityState& GetAccessibilityState() const { return accessibility_state.GetAccessibilityState(); }
+protected:
+	void OnResize() override;
+	void OnLayout() override;
+	void OnAttributeChange(const ElementAttributes&) override;
+	void OnPropertyChange(const PropertyIdSet&) override;
+	void OnPseudoClassChange(const String&, bool) override;
+	void OnChildAdd(Element*) override;
+	void OnChildRemove(Element*) override;
+private:
+	AccessibleElementSupport accessibility_state;
+};
 
 class AccessibleElementLink : public AccessibleElement {
 public:
@@ -121,5 +141,18 @@ public:
 	RMLUI_RTTI_DefineWithParent(AccessibleElementFigureCaption, AccessibleElement)
 	explicit AccessibleElementFigureCaption(const String& element_tag);
 };
+
+#define RML_DECLARE_SIMPLE_SEMANTIC_ELEMENT(ClassName) \
+class ClassName : public AccessibleElement { \
+public: RMLUI_RTTI_DefineWithParent(ClassName, AccessibleElement) \
+	explicit ClassName(const String& element_tag); \
+};
+RML_DECLARE_SIMPLE_SEMANTIC_ELEMENT(AccessibleElementMenu)
+RML_DECLARE_SIMPLE_SEMANTIC_ELEMENT(AccessibleElementMenuItem)
+RML_DECLARE_SIMPLE_SEMANTIC_ELEMENT(AccessibleElementDescriptionList)
+RML_DECLARE_SIMPLE_SEMANTIC_ELEMENT(AccessibleElementDescriptionTerm)
+RML_DECLARE_SIMPLE_SEMANTIC_ELEMENT(AccessibleElementDescriptionDetails)
+RML_DECLARE_SIMPLE_SEMANTIC_ELEMENT(AccessibleElementDisclosure)
+#undef RML_DECLARE_SIMPLE_SEMANTIC_ELEMENT
 
 } // namespace Rml

@@ -935,6 +935,13 @@ bool Application::InitialiseRmlUi() {
 	accessibility_bridge_->RegisterElement< Rml::AccessibleElementFooter >("footer");
 	accessibility_bridge_->RegisterElement< Rml::AccessibleElementFigure >("figure");
 	accessibility_bridge_->RegisterElement< Rml::AccessibleElementFigureCaption >("figcaption");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementForm >("form");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementMenu >("menu");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementMenuItem >("menuitem");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementDescriptionList >("dl");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementDescriptionTerm >("dt");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementDescriptionDetails >("dd");
+	accessibility_bridge_->RegisterElement< Rml::AccessibleElementDisclosure >("summary");
 
     int width = 0;
     int height = 0;
