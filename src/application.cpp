@@ -426,7 +426,7 @@ constexpr auto hello_world_document = R"RML(
             <figure><figcaption></figcaption></figure>
         </section>
     </main>
-    <div id="dynamic-content"></div>
+    <div id="dynamic-content" data-a11y-role="group" data-a11y-label="Dynamic content"></div>
     <div class="checkbox-row">
         <input id="spatial-audio" type="checkbox" class="checkbox"
                data-a11y-labelledby="spatial-audio-label" data-a11y-describedby="spatial-audio-description" />
@@ -500,7 +500,7 @@ constexpr auto hello_world_document = R"RML(
         <button id="hide-document-button">Hide interface</button>
         <button id="status-button">Announce status</button>
         <button id="direct-announcement-button">Direct announcement</button>
-        <button id="relation-button">Change labels</button>
+        <button id="relation-button" aria-controls="dynamic-content">Change labels</button>
         <button id="progress-button">Advance loading</button>
         <button id="prototype-button">Change content</button>
     </div>

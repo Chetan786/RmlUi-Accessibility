@@ -43,7 +43,7 @@ enum class AccessibilityPresentationMode { Application, Document };
 
 class ElementText;
 
-enum class AccessibilityRelationType { LabelledBy, DescribedBy, Label };
+enum class AccessibilityRelationType { LabelledBy, DescribedBy, Label, Controls, Owns };
 
 struct AccessibilityRelation;
 
@@ -165,6 +165,10 @@ private:
 		bool has_url = false;
 		String url;
 		AccessibilityNodeId active_descendant = 0;
+		std::vector<AccessibilityNodeId> labelled_by;
+		std::vector<AccessibilityNodeId> described_by;
+		std::vector<AccessibilityNodeId> controls;
+		std::vector<AccessibilityNodeId> owns;
 		bool has_live = false;
 		LivePoliteness live = LivePoliteness::Off;
 		bool is_live_atomic = false;

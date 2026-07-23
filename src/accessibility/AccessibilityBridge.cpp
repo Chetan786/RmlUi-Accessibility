@@ -919,8 +919,7 @@ void AccessibilityBridge::RebuildAccessibilityRelations()
 
 void AccessibilityBridge::ResolveAccessibilityRelations(ElementAccessibilityState& target)
 {
-	auto resolve_id_references = [this, &target](const char* attribute_name, AccessibilityRelationType type) {
-		const char* aria_name = std::strcmp(attribute_name, "data-a11y-labelledby") == 0 ? "aria-labelledby" : "aria-describedby";
+	auto resolve_id_references = [this, &target](const char* attribute_name, const char* aria_name, AccessibilityRelationType type) {
 		const String references = GetAccessibilityStringAttribute(target.element, attribute_name, aria_name);
 		std::size_t offset = 0;
 		while (offset < references.size())
@@ -939,8 +938,10 @@ void AccessibilityBridge::ResolveAccessibilityRelations(ElementAccessibilityStat
 		}
 	};
 
-	resolve_id_references("data-a11y-labelledby", AccessibilityRelationType::LabelledBy);
-	resolve_id_references("data-a11y-describedby", AccessibilityRelationType::DescribedBy);
+	resolve_id_references("data-a11y-labelledby", "aria-labelledby", AccessibilityRelationType::LabelledBy);
+	resolve_id_references("data-a11y-describedby", "aria-describedby", AccessibilityRelationType::DescribedBy);
+	resolve_id_references("data-a11y-controls", "aria-controls", AccessibilityRelationType::Controls);
+	resolve_id_references("data-a11y-owns", "aria-owns", AccessibilityRelationType::Owns);
 }
 
 void AccessibilityBridge::ResolveNativeLabelRelations(Element& element)
@@ -1304,6 +1305,24 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 	}
 	node.name = GetAccessibleName(element);
 	node.description = GetAccessibleDescription(element);
+	if (state)
+	{
+		for (const AccessibilityRelation* relation = state->relations_head; relation; relation = relation->target_link.next)
+		{
+			Element* source_element = relation->source ? relation->source->element.get() : nullptr;
+			const ElementAccessibilityState* source_state = GetElementAccessibilityState(source_element);
+			if (!source_state || source_state->GetNodeId() == 0)
+				continue;
+			if (relation->type == AccessibilityRelationType::LabelledBy || relation->type == AccessibilityRelationType::Label)
+				node.labelled_by.push_back(source_state->GetNodeId());
+			else if (relation->type == AccessibilityRelationType::DescribedBy)
+				node.described_by.push_back(source_state->GetNodeId());
+			else if (relation->type == AccessibilityRelationType::Controls)
+				node.controls.push_back(source_state->GetNodeId());
+			else if (relation->type == AccessibilityRelationType::Owns)
+				node.owns.push_back(source_state->GetNodeId());
+		}
+	}
 	node.is_disabled = GetAccessibilityBoolAttribute(element, "data-a11y-disabled", "aria-disabled", false);
 	if (element.HasAttribute("data-a11y-required") || element.HasAttribute("aria-required"))
 	{
@@ -1781,6 +1800,8 @@ bool AccessibilityBridge::UpdateNodeSnapshot(NodeSnapshot node, std::vector<Node
 		iterator->has_read_only == node.has_read_only && iterator->is_read_only == node.is_read_only &&
 		iterator->has_url == node.has_url && iterator->url == node.url &&
 		iterator->active_descendant == node.active_descendant &&
+		iterator->labelled_by == node.labelled_by && iterator->described_by == node.described_by &&
+		iterator->controls == node.controls && iterator->owns == node.owns &&
 		iterator->has_live == node.has_live && iterator->live == node.live &&
 		iterator->is_live_atomic == node.is_live_atomic && iterator->has_text_selection == node.has_text_selection &&
 		iterator->text_selection_anchor_node_id == node.text_selection_anchor_node_id &&
@@ -2140,6 +2161,14 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 		accesskit_node_set_value(node, snapshot_node.value.c_str());
 	if (snapshot_node.has_url)
 		accesskit_node_set_url(node, snapshot_node.url.c_str());
+	if (!snapshot_node.labelled_by.empty())
+		accesskit_node_set_labelled_by(node, snapshot_node.labelled_by.size(), snapshot_node.labelled_by.data());
+	if (!snapshot_node.described_by.empty())
+		accesskit_node_set_described_by(node, snapshot_node.described_by.size(), snapshot_node.described_by.data());
+	if (!snapshot_node.controls.empty())
+		accesskit_node_set_controls(node, snapshot_node.controls.size(), snapshot_node.controls.data());
+	if (!snapshot_node.owns.empty())
+		accesskit_node_set_owns(node, snapshot_node.owns.size(), snapshot_node.owns.data());
 	if (snapshot_node.level != 0)
 		accesskit_node_set_level(node, snapshot_node.level);
 	if (snapshot_node.has_bounds)

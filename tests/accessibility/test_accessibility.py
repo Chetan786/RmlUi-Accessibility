@@ -683,6 +683,12 @@ def test_related_names_and_descriptions_update_incrementally(
     relation_button = find_node(
         lege_application, Atspi.Role.PUSH_BUTTON, "Change labels"
     )
+    dynamic_content = find_node(lege_application, Atspi.Role.PANEL, "Dynamic content")
+    assert any(
+        relation.get_relation_type() == Atspi.RelationType.CONTROLLER_FOR
+        and any(relation.get_target(index) == dynamic_content for index in range(relation.get_n_targets()))
+        for relation in relation_button.get_relation_set()
+    )
 
     assert checkbox.get_description() == "Adds directional sound cues"
     assert text_field.get_description() == "Used in multiplayer"
