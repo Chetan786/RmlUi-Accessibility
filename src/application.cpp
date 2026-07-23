@@ -911,37 +911,7 @@ bool Application::InitialiseRmlUi() {
         return false;
     }
     accessibility_bridge_.emplace(WakeAccessibility, this);
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementLink >("a");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementList >("ul");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementList >("ol");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementListItem >("li");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementSeparator >("hr");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementFieldSet >("fieldset");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementLegend >("legend");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementTable >("table");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementTableCaption >("caption");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementTableRow >("tr");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementTableCell >("td");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementTableHeaderCell >("th");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementTableRowGroup >("thead");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementTableRowGroup >("tbody");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementTableRowGroup >("tfoot");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementMain >("main");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementNavigation >("nav");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementSection >("section");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementArticle >("article");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementAside >("aside");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementHeader >("header");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementFooter >("footer");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementFigure >("figure");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementFigureCaption >("figcaption");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementForm >("form");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementMenu >("menu");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementMenuItem >("menuitem");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementDescriptionList >("dl");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementDescriptionTerm >("dt");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementDescriptionDetails >("dd");
-	accessibility_bridge_->RegisterElement< Rml::AccessibleElementDisclosure >("summary");
+	accessibility_bridge_->RegisterStandardElementSemantics();
 
     int width = 0;
     int height = 0;

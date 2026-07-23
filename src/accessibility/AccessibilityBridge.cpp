@@ -1,4 +1,5 @@
 #include "AccessibilityBridge.h"
+#include "AccessibleElementSemantic.h"
 
 #if defined(__clang__) || defined(__GNUC__)
 	#pragma GCC diagnostic push
@@ -353,6 +354,41 @@ AccessibilityBridge::~AccessibilityBridge()
 void AccessibilityBridge::RegisterElementInstancer(const String& tag, ElementInstancer& instancer)
 {
 	Factory::RegisterElementInstancer(tag, &instancer);
+}
+
+void AccessibilityBridge::RegisterStandardElementSemantics()
+{
+	RegisterElement<AccessibleElementLink>("a");
+	RegisterElement<AccessibleElementList>("ul");
+	RegisterElement<AccessibleElementList>("ol");
+	RegisterElement<AccessibleElementListItem>("li");
+	RegisterElement<AccessibleElementSeparator>("hr");
+	RegisterElement<AccessibleElementFieldSet>("fieldset");
+	RegisterElement<AccessibleElementLegend>("legend");
+	RegisterElement<AccessibleElementTable>("table");
+	RegisterElement<AccessibleElementTableCaption>("caption");
+	RegisterElement<AccessibleElementTableRow>("tr");
+	RegisterElement<AccessibleElementTableCell>("td");
+	RegisterElement<AccessibleElementTableHeaderCell>("th");
+	RegisterElement<AccessibleElementTableRowGroup>("thead");
+	RegisterElement<AccessibleElementTableRowGroup>("tbody");
+	RegisterElement<AccessibleElementTableRowGroup>("tfoot");
+	RegisterElement<AccessibleElementMain>("main");
+	RegisterElement<AccessibleElementNavigation>("nav");
+	RegisterElement<AccessibleElementSection>("section");
+	RegisterElement<AccessibleElementArticle>("article");
+	RegisterElement<AccessibleElementAside>("aside");
+	RegisterElement<AccessibleElementHeader>("header");
+	RegisterElement<AccessibleElementFooter>("footer");
+	RegisterElement<AccessibleElementFigure>("figure");
+	RegisterElement<AccessibleElementFigureCaption>("figcaption");
+	RegisterElement<AccessibleElementForm>("form");
+	RegisterElement<AccessibleElementMenu>("menu");
+	RegisterElement<AccessibleElementMenuItem>("menuitem");
+	RegisterElement<AccessibleElementDescriptionList>("dl");
+	RegisterElement<AccessibleElementDescriptionTerm>("dt");
+	RegisterElement<AccessibleElementDescriptionDetails>("dd");
+	RegisterElement<AccessibleElementDisclosure>("summary");
 }
 
 void AccessibilityBridge::AttachDocument(ElementDocument& new_document)

@@ -98,6 +98,9 @@ public:
 	/// Register an accessibility-aware element instancer for an exact RmlUI tag.
 	/// The bridge retains the instancer for RmlUI's required lifetime.
 	void RegisterElementInstancer(const String& tag, ElementInstancer& instancer);
+	/// Register the prototype's complete set of opt-in HTML-like semantic tags.
+	/// Applications may call this convenience method or register only the tags they use.
+	void RegisterStandardElementSemantics();
 	template <typename ElementType>
 	void RegisterElement(const String& tag)
 	{
