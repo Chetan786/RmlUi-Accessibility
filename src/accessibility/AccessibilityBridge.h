@@ -155,9 +155,15 @@ private:
 		bool is_vertical = false;
 		bool is_checked = false;
 		bool is_disabled = false;
+		bool has_required = false;
+		bool is_required = false;
+		bool has_read_only = false;
+		bool is_read_only = false;
 		bool has_expanded = false;
 		bool is_expanded = false;
 		bool is_selected = false;
+		bool has_url = false;
+		String url;
 		AccessibilityNodeId active_descendant = 0;
 		bool has_live = false;
 		LivePoliteness live = LivePoliteness::Off;

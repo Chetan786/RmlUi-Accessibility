@@ -45,6 +45,15 @@ String GetAccessibilityStringAttribute(const Element& element, const char* data_
 	return element.GetAttribute<String>(aria_name, "");
 }
 
+bool GetAccessibilityBoolAttribute(const Element& element, const char* data_name, const char* aria_name, bool fallback)
+{
+	if (element.HasAttribute(data_name))
+		return element.GetAttribute<bool>(data_name, fallback);
+	if (element.HasAttribute(aria_name))
+		return element.GetAttribute<bool>(aria_name, fallback);
+	return fallback;
+}
+
 bool IsAccessibilityHidden(const Element& element)
 {
 	return element.GetAttribute<bool>("data-a11y-hidden", false) || element.GetAttribute<bool>("aria-hidden", false);
@@ -538,12 +547,28 @@ bool AccessibilityBridge::ProcessPendingActions()
 				select->ShowSelectBox();
 				handled_action = true;
 			}
+			else if (GetAccessibilityRole(*target) == "disclosure-triangle")
+			{
+				if (Element* details = target->GetParentNode())
+				{
+					details->SetAttribute("open", true);
+					handled_action = true;
+				}
+			}
 			break;
 		case PendingActionType::Collapse:
 			if (auto* select = rmlui_dynamic_cast<ElementFormControlSelect*>(target); select && !select->IsDisabled())
 			{
 				select->HideSelectBox();
 				handled_action = true;
+			}
+			else if (GetAccessibilityRole(*target) == "disclosure-triangle")
+			{
+				if (Element* details = target->GetParentNode())
+				{
+					details->RemoveAttribute("open");
+					handled_action = true;
+				}
 			}
 			break;
 		case PendingActionType::Decrement:
@@ -1279,6 +1304,22 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 	}
 	node.name = GetAccessibleName(element);
 	node.description = GetAccessibleDescription(element);
+	node.is_disabled = GetAccessibilityBoolAttribute(element, "data-a11y-disabled", "aria-disabled", false);
+	if (element.HasAttribute("data-a11y-required") || element.HasAttribute("aria-required"))
+	{
+		node.has_required = true;
+		node.is_required = GetAccessibilityBoolAttribute(element, "data-a11y-required", "aria-required", false);
+	}
+	if (element.HasAttribute("data-a11y-readonly") || element.HasAttribute("aria-readonly"))
+	{
+		node.has_read_only = true;
+		node.is_read_only = GetAccessibilityBoolAttribute(element, "data-a11y-readonly", "aria-readonly", false);
+	}
+	if (node.role == "link" && element.HasAttribute("href"))
+	{
+		node.url = element.GetAttribute<String>("href", "");
+		node.has_url = !node.url.empty();
+	}
 	const String live = GetAccessibilityStringAttribute(element, "data-a11y-live", "aria-live");
 	if (live == "off")
 	{
@@ -1301,7 +1342,9 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 		element.GetAttribute<bool>("aria-atomic", default_live_atomic);
 
 	const String& tag_name = element.GetTagName();
-	if (node.role == "heading" && tag_name.size() == 2 && tag_name[0] == 'h' && tag_name[1] >= '1' &&
+	if (element.HasAttribute("aria-level"))
+		node.level = element.GetAttribute<std::size_t>("aria-level", 0);
+	else if (node.role == "heading" && tag_name.size() == 2 && tag_name[0] == 'h' && tag_name[1] >= '1' &&
 		tag_name[1] <= '6')
 		node.level = std::size_t(tag_name[1] - '0');
 	if (node.role == "checkbox" || node.role == "radio-button" || IsSingleLineTextInputRole(node.role) ||
@@ -1309,7 +1352,7 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 	{
 		if (auto* input = rmlui_dynamic_cast<ElementFormControlInput*>(&element))
 		{
-			node.is_disabled = input->IsDisabled();
+			node.is_disabled = node.is_disabled || input->IsDisabled();
 			if (IsSingleLineTextInputRole(node.role))
 			{
 				if (state && state->text_run_node_ids.empty())
@@ -1344,7 +1387,8 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 				AddRadioGroupMetadata(*input, node);
 		}
 		if (node.role == "checkbox" || node.role == "radio-button")
-			node.is_checked = element.HasAttribute("checked");
+			node.is_checked = element.HasAttribute("aria-checked") ?
+				GetAccessibilityBoolAttribute(element, "checked", "aria-checked", false) : element.HasAttribute("checked");
 		else if (IsSingleLineTextInputRole(node.role))
 			node.placeholder = element.GetAttribute<String>("placeholder", "");
 	}
@@ -1352,7 +1396,7 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 	{
 		if (auto* text_area = rmlui_dynamic_cast<ElementFormControlTextArea*>(&element))
 		{
-			node.is_disabled = text_area->IsDisabled();
+			node.is_disabled = node.is_disabled || text_area->IsDisabled();
 			if (state)
 			{
 				const String& value = text_area->GetValue();
@@ -1427,7 +1471,7 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 	{
 		if (auto* select = rmlui_dynamic_cast<ElementFormControlSelect*>(&element))
 		{
-			node.is_disabled = select->IsDisabled();
+			node.is_disabled = node.is_disabled || select->IsDisabled();
 			node.has_expanded = true;
 			node.is_expanded = select->IsSelectBoxVisible();
 
@@ -1448,8 +1492,20 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 	}
 	else if (node.role == "menu-list-option" || node.role == "tab")
 	{
-		node.is_selected = node.role == "tab" ? element.IsPseudoClassSet("selected") : element.HasAttribute("selected");
-		node.is_disabled = element.HasAttribute("disabled");
+		node.is_selected = node.is_selected || (node.role == "tab" ? element.IsPseudoClassSet("selected") : element.HasAttribute("selected"));
+		node.is_disabled = node.is_disabled || element.HasAttribute("disabled");
+	}
+	if (element.HasAttribute("aria-selected") || element.HasAttribute("data-a11y-selected"))
+		node.is_selected = GetAccessibilityBoolAttribute(element, "data-a11y-selected", "aria-selected", node.is_selected);
+	if (element.HasAttribute("aria-expanded") || element.HasAttribute("data-a11y-expanded"))
+	{
+		node.has_expanded = true;
+		node.is_expanded = GetAccessibilityBoolAttribute(element, "data-a11y-expanded", "aria-expanded", false);
+	}
+	else if (node.role == "disclosure-triangle" && element.GetParentNode())
+	{
+		node.has_expanded = true;
+		node.is_expanded = element.GetParentNode()->HasAttribute("open");
 	}
 	node.has_bounds = GetElementBounds(element, node.bounds);
 
@@ -1647,6 +1703,9 @@ bool AccessibilityBridge::UpdateNodeSnapshot(NodeSnapshot node, std::vector<Node
 		(!node.has_bounds || iterator->bounds == node.bounds) && iterator->is_checked == node.is_checked &&
 		iterator->is_disabled == node.is_disabled && iterator->has_expanded == node.has_expanded &&
 		iterator->is_expanded == node.is_expanded && iterator->is_selected == node.is_selected &&
+		iterator->has_required == node.has_required && iterator->is_required == node.is_required &&
+		iterator->has_read_only == node.has_read_only && iterator->is_read_only == node.is_read_only &&
+		iterator->has_url == node.has_url && iterator->url == node.url &&
 		iterator->active_descendant == node.active_descendant &&
 		iterator->has_live == node.has_live && iterator->live == node.live &&
 		iterator->is_live_atomic == node.is_live_atomic && iterator->has_text_selection == node.has_text_selection &&
@@ -1769,7 +1828,7 @@ String AccessibilityBridge::GetAccessibleName(const Element& element) const
 	if (role != "heading" && role != "paragraph" && role != "button" && role != "status" && role != "alert" &&
 		role != "menu-list-option" && role != "tab" && role != "link" && role != "list-item" && role != "legend" &&
 		role != "caption" && role != "cell" && role != "row-header" && role != "column-header" &&
-		role != "figure-caption" && role != "menu-item" && role != "description-list")
+		role != "figure-caption" && role != "menu-item" && role != "description-list" && role != "disclosure-triangle")
 		return {};
 	return GetAccessibleText(element);
 }
@@ -2000,6 +2059,8 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 		accesskit_node_set_label(node, snapshot_node.name.c_str());
 	if (!snapshot_node.description.empty())
 		accesskit_node_set_description(node, snapshot_node.description.c_str());
+	if (snapshot_node.has_url)
+		accesskit_node_set_url(node, snapshot_node.url.c_str());
 	if (snapshot_node.level != 0)
 		accesskit_node_set_level(node, snapshot_node.level);
 	if (snapshot_node.has_bounds)
@@ -2080,6 +2141,15 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 		accesskit_node_set_live_atomic(node);
 	if (snapshot_node.is_disabled)
 		accesskit_node_set_disabled(node);
+	if (snapshot_node.has_required && snapshot_node.is_required)
+		accesskit_node_set_required(node);
+	if (snapshot_node.has_read_only && snapshot_node.is_read_only)
+		accesskit_node_set_read_only(node);
+	if (snapshot_node.has_expanded)
+		accesskit_node_set_expanded(node, snapshot_node.is_expanded);
+	if (snapshot_node.role == "tab" || snapshot_node.role == "menu-list-option" || snapshot_node.role == "menu-item" ||
+		snapshot_node.role == "cell" || snapshot_node.role == "row-header" || snapshot_node.role == "column-header")
+		accesskit_node_set_selected(node, snapshot_node.is_selected);
 	if ((snapshot_node.role == "button" || snapshot_node.role == "checkbox" || snapshot_node.role == "radio-button" ||
 		snapshot_node.role == "tab" || snapshot_node.role == "link") &&
 		!snapshot_node.is_disabled)
@@ -2108,8 +2178,14 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 		accesskit_node_add_action(
 			node, snapshot_node.is_expanded ? ACCESSKIT_ACTION_COLLAPSE : ACCESSKIT_ACTION_EXPAND);
 	}
-	else if ((snapshot_node.role == "menu-list-option" || snapshot_node.role == "tab") && !snapshot_node.is_disabled)
+	else if ((snapshot_node.role == "menu-list-option" || snapshot_node.role == "tab" ||
+		snapshot_node.role == "menu-item") && !snapshot_node.is_disabled)
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_CLICK);
+	else if (snapshot_node.role == "disclosure-triangle" && !snapshot_node.is_disabled)
+	{
+		accesskit_node_add_action(node, ACCESSKIT_ACTION_FOCUS);
+		accesskit_node_add_action(node, snapshot_node.is_expanded ? ACCESSKIT_ACTION_COLLAPSE : ACCESSKIT_ACTION_EXPAND);
+	}
 	for (const AccessibilityNodeId child_id : snapshot_node.children)
 		accesskit_node_push_child(node, child_id);
 	return node;
