@@ -332,6 +332,23 @@ def test_document_mode_exposes_read_only_static_text_runs(
     assert "Visible details" in document_text
     assert Atspi.Action.get_n_actions(document) == 0
 
+    first_line = Atspi.Text.get_string_at_offset(document, 0, Atspi.TextGranularity.LINE)
+    assert (first_line.content, first_line.start_offset, first_line.end_offset) == (
+        "Hello world\n", 0, 12
+    )
+    second_line = Atspi.Text.get_string_at_offset(
+        document, first_line.end_offset, Atspi.TextGranularity.LINE
+    )
+    assert (second_line.content, second_line.start_offset, second_line.end_offset) == (
+        "Overview\n", 12, 21
+    )
+    first_word = Atspi.Text.get_string_at_offset(document, 0, Atspi.TextGranularity.WORD)
+    # The current AccessKit AT-SPI adapter exposes the containing run for
+    # word-granularity requests rather than splitting it into word ranges.
+    assert first_word.start_offset == 0
+    assert "Hello" in first_word.content
+    assert Atspi.Text.get_text(document, 0, 12) == "Hello world\n"
+
     toggle = find_node(lege_application, Atspi.Role.PUSH_BUTTON, "Use application mode")
     assert Atspi.Action.do_action(toggle, 0)
     wait_for(lambda: find_content_root(lege_application).get_role() == Atspi.Role.EMBEDDED)
@@ -350,7 +367,20 @@ def test_document_text_runs_follow_dynamic_content(
     wait_for(lambda: Atspi.Text.get_text(find_content_root(lege_application), 0, -1).startswith(
         "Hello from an incremental update"
     ))
-    assert "Hello world" not in Atspi.Text.get_text(find_content_root(lege_application), 0, -1)
+    document = find_content_root(lege_application)
+    document_text = Atspi.Text.get_text(document, 0, -1)
+    assert "Hello world" not in document_text
+    assert "New paragraph added dynamically\n" in document_text
+    updated_line = Atspi.Text.get_string_at_offset(document, 0, Atspi.TextGranularity.LINE)
+    assert updated_line.content == "Hello from an incremental update\n"
+
+    assert Atspi.Action.do_action(change_button, 0)
+    wait_for(lambda: Atspi.Text.get_text(find_content_root(lege_application), 0, -1).startswith(
+        "Hello world\n"
+    ))
+    restored_text = Atspi.Text.get_text(find_content_root(lege_application), 0, -1)
+    assert "Hello from an incremental update" not in restored_text
+    assert "New paragraph added dynamically" not in restored_text
 
 
 def test_progress_indicator_updates_incrementally(

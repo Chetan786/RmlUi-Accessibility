@@ -1394,6 +1394,10 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildDocumentTextRunSnaps
 	node.id = node_id;
 	node.role = "text-run";
 	node.value = GetAccessibleText(element, false);
+	// Document-mode runs represent block-level semantic elements. Delimit them
+	// so consumers can expose useful line boundaries while concatenating the
+	// direct runs into the document's read-only text stream.
+	node.value += "\n";
 	node.has_bounds = GetElementBounds(element, node.bounds);
 
 	const char* character = node.value.data();
