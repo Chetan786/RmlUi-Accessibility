@@ -6,7 +6,7 @@ AccessKit consumers currently filter `TextRun` nodes from the exposed tree. On A
 
 ## Why it matters
 
-Small interactive documents need both semantic objects and continuous browse-mode text. LEGE currently compromises by placing every projected run directly under the document root. This permits reading and line navigation, but loses the natural paragraph/heading hierarchy in the text stream and cannot represent embedded links or objects portably. A different layout would also be needed for Windows UI Automation if consumers interpret nested runs differently.
+Small interactive documents need both semantic objects and continuous browse-mode text. `rmlui-accessibility` currently compromises by placing every projected run directly under the document root. This permits reading and line navigation, but loses the natural paragraph/heading hierarchy in the text stream and cannot represent embedded links or objects portably. A different layout would also be needed for Windows UI Automation if consumers interpret nested runs differently.
 
 ## Possible upstream fixes
 
@@ -14,4 +14,4 @@ Small interactive documents need both semantic objects and continuous browse-mod
 2. Extend each platform adapter to expose the filtered text model appropriately—for example, AT-SPI Text plus Hypertext and Windows text-range/embedded-element APIs.
 3. Document and test a constrained direct-run model as the supported minimum, including ordering, newline, geometry, and dynamic update rules.
 
-The design must specify how ranges cross run boundaries, how hidden/presentational elements are skipped, and how embedded controls participate. LEGE uses direct root runs until that contract exists.
+The design must specify how ranges cross run boundaries, how hidden/presentational elements are skipped, and how embedded controls participate. `rmlui-accessibility` uses direct root runs until that contract exists.

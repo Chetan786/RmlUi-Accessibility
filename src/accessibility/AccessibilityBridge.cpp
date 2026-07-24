@@ -1,5 +1,11 @@
 #include "AccessibilityBridge.h"
+#include "AccessibleElementFormControlInput.h"
+#include "AccessibleElementFormControlSelect.h"
+#include "AccessibleElementFormControlTextArea.h"
+#include "AccessibleElementImage.h"
+#include "AccessibleElementProgress.h"
 #include "AccessibleElementSemantic.h"
+#include "AccessibleElementTabSet.h"
 
 #if defined(__clang__) || defined(__GNUC__)
 	#pragma GCC diagnostic push
@@ -333,15 +339,23 @@ AccessibilityRelationSource::AccessibilityRelationSource(Element& source_element
 AccessibilityBridge::AccessibilityBridge(AccessibilityWakeCallback new_wake_callback, void* new_wake_callback_userdata) :
 	wake_callback(new_wake_callback), wake_callback_userdata(new_wake_callback_userdata)
 {
-	Factory::RegisterElementInstancer("*", &element_instancer);
-	Factory::RegisterElementInstancer("body", &document_instancer);
-	Factory::RegisterElementInstancer("input", &input_instancer);
-	Factory::RegisterElementInstancer("select", &select_instancer);
-	Factory::RegisterElementInstancer("textarea", &text_area_instancer);
-	Factory::RegisterElementInstancer("img", &image_instancer);
-	Factory::RegisterElementInstancer("progress", &progress_instancer);
-	Factory::RegisterElementInstancer("progressbar", &progress_instancer);
-	Factory::RegisterElementInstancer("tabset", &tab_set_instancer);
+	element_instancer = std::make_unique<ElementInstancerGeneric<AccessibleElement>>();
+	document_instancer = std::make_unique<ElementInstancerGeneric<AccessibleElementDocument>>();
+	input_instancer = std::make_unique<ElementInstancerGeneric<AccessibleElementFormControlInput>>();
+	select_instancer = std::make_unique<ElementInstancerGeneric<AccessibleElementFormControlSelect>>();
+	text_area_instancer = std::make_unique<ElementInstancerGeneric<AccessibleElementFormControlTextArea>>();
+	image_instancer = std::make_unique<ElementInstancerGeneric<AccessibleElementImage>>();
+	progress_instancer = std::make_unique<ElementInstancerGeneric<AccessibleElementProgress>>();
+	tab_set_instancer = std::make_unique<ElementInstancerGeneric<AccessibleElementTabSet>>();
+	Factory::RegisterElementInstancer("*", element_instancer.get());
+	Factory::RegisterElementInstancer("body", document_instancer.get());
+	Factory::RegisterElementInstancer("input", input_instancer.get());
+	Factory::RegisterElementInstancer("select", select_instancer.get());
+	Factory::RegisterElementInstancer("textarea", text_area_instancer.get());
+	Factory::RegisterElementInstancer("img", image_instancer.get());
+	Factory::RegisterElementInstancer("progress", progress_instancer.get());
+	Factory::RegisterElementInstancer("progressbar", progress_instancer.get());
+	Factory::RegisterElementInstancer("tabset", tab_set_instancer.get());
 	RegisterPlugin(this);
 	InitialiseAccessKit();
 }
@@ -2394,7 +2408,7 @@ accesskit_node* AccessibilityBridge::BuildAccessKitWindowNode(
 	AccessibilityNodeId document_node_id, AccessibilityNodeId announcement_node_id) const
 {
 	accesskit_node* node = accesskit_node_new(ACCESSKIT_ROLE_WINDOW);
-	accesskit_node_set_label(node, "LEGE");
+	accesskit_node_set_label(node, "RmlUi");
 	if (document_node_id != 0)
 		accesskit_node_push_child(node, document_node_id);
 	if (announcement_node_id != 0)

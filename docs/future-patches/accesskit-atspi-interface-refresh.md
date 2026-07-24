@@ -2,7 +2,7 @@
 
 ## Problem
 
-Changing the LEGE document root from AccessKit `Application` to `Document` in place updates its role, but an existing AT-SPI object can retain its original interface set (`Accessible` and `Component`). It does not begin exposing the `Text` interface needed for document mode.
+Changing the `rmlui-accessibility` document root from AccessKit `Application` to `Document` in place updates its role, but an existing AT-SPI object can retain its original interface set (`Accessible` and `Component`). It does not begin exposing the `Text` interface needed for document mode.
 
 ## Why it matters
 
@@ -14,4 +14,4 @@ Applications may switch between control-oriented and browse-oriented presentatio
 2. Publish a documented node-replacement protocol for capability-changing updates, including correct `AddAccessible`/`RemoveAccessible` ordering and object-path behavior.
 3. Define interface capability changes as immutable and require providers to replace the node, while documenting that requirement in AccessKit's platform guidance.
 
-LEGE currently replaces the document node ID when presentation mode changes. This is a safe workaround, but it causes object identity churn and should not be required for ordinary role updates.
+`rmlui-accessibility` currently replaces the document node ID when presentation mode changes. This is a safe workaround, but it causes object identity churn and should not be required for ordinary role updates.

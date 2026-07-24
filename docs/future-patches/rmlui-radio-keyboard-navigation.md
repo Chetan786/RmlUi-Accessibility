@@ -70,7 +70,7 @@ Document a recipe in which applications set one radio's `tab-index` to `auto`, t
 
 ### 5. Implement the behavior only in an accessibility integration
 
-LEGE could intercept key events in `AccessibleElementFormControlInput` and update local tab-index properties. That would validate the interaction quickly, but it would make ordinary keyboard behavior depend on installing an accessibility bridge and would mix semantic exposure with widget mechanics. This should not become the permanent solution.
+`rmlui-accessibility` could intercept key events in `AccessibleElementFormControlInput` and update local tab-index properties. That would validate the interaction quickly, but it would make ordinary keyboard behavior depend on installing an accessibility bridge and would mix semantic exposure with widget mechanics. This should not become the permanent solution.
 
 ## Interaction with spatial navigation
 
@@ -100,7 +100,7 @@ First factor radio-set discovery and ordered enabled-member enumeration out of `
 
 For sequential focus, begin by special-casing native radio groups during tab traversal rather than writing dynamic local RCSS properties. This confines the policy to the operation it modifies and avoids destroying author state. If that makes `ElementDocument` too dependent on form-control internals, use the experiment to motivate a small internal effective-sequential-focus hook which `InputTypeRadio` can answer.
 
-The patch should be developed and tested in RmlUi without AccessKit. LEGE can then remove no bridge code—the bridge already exposes all group members and their checked states—and simply verify that assistive technologies observe the resulting native focus and selection events.
+The patch should be developed and tested in RmlUi without AccessKit. `rmlui-accessibility` can then remove no bridge code—the bridge already exposes all group members and their checked states—and simply verify that assistive technologies observe the resulting native focus and selection events.
 
 ## Acceptance criteria
 

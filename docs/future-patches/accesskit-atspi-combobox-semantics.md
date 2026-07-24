@@ -8,7 +8,7 @@ This is an adapter-mapping issue, not a reason for toolkit integrations to put t
 
 ## Current behavior and why it is a problem
 
-LEGE publishes all of the following:
+`rmlui-accessibility` publishes all of the following:
 
 - role `ComboBox`;
 - a label such as “Difficulty”;
@@ -20,7 +20,7 @@ LEGE publishes all of the following:
 
 In `accesskit_atspi_common` 0.19.1, the AT-SPI `Accessible` attributes map contains placeholder, set-position, set-size, and braille attributes, but not AccessKit's string value. The AT-SPI `Value` interface is enabled only when `numeric_value()` is present, and its current-value implementation is numeric. The state mapping also does not currently add AT-SPI's collapsed, expanded, expandable, or has-popup states from AccessKit's corresponding properties.
 
-Orca's combo-box value generator first looks for an accessible attribute named `valuetext`. If the collapsed combo has no accessible children, it falls back to the combo's name or text, producing “Difficulty” rather than “Normal.” While expanded, LEGE's active-descendant mapping now makes option navigation work correctly, but it cannot repair the missing collapsed value.
+Orca's combo-box value generator first looks for an accessible attribute named `valuetext`. If the collapsed combo has no accessible children, it falls back to the combo's name or text, producing “Difficulty” rather than “Normal.” While expanded, `rmlui-accessibility`'s active-descendant mapping now makes option navigation work correctly, but it cannot repair the missing collapsed value.
 
 AT-SPI also defines a human-readable `Value.Text` property. Upstream discussion should determine whether AccessKit should expose that property, the widely consumed `valuetext` accessible attribute, or both.
 

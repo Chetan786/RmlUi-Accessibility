@@ -1,12 +1,13 @@
 cmake_minimum_required(VERSION 3.25)
 
-project(LEGE
+project(rmlui-accessibility
     VERSION 0.1.0
-    DESCRIPTION "Lower Elements Game Engine"
+    DESCRIPTION "Accessibility plugin for RmlUi"
     LANGUAGES CXX
 )
 
 include(CTest)
+include(GNUInstallDirs)
 
 # CPM normally downloads dependencies.  Opt in to its find_package() pass first
 # so a compatible SDL3 installation can be reused when one is already present.
@@ -111,34 +112,34 @@ if(ACCESSKIT_ADDED)
     target_include_directories(accesskit SYSTEM INTERFACE "${ACCESSKIT_SOURCE_DIR}/include")
 endif()
 
-add_library(lege_rmlui_sdl_gpu_backend STATIC)
-add_library(LEGE::rmlui_sdl_gpu_backend ALIAS lege_rmlui_sdl_gpu_backend)
+add_library(rmlui_accessibility_sdl_gpu_backend STATIC)
+add_library(RmlUi::AccessibilitySDLBackend ALIAS rmlui_accessibility_sdl_gpu_backend)
 
-target_sources(lege_rmlui_sdl_gpu_backend
+target_sources(rmlui_accessibility_sdl_gpu_backend
     PRIVATE
         third_party/rmlui_sdl_gpu_backend/RmlUi_Backend_SDL_GPU.cpp
         third_party/rmlui_sdl_gpu_backend/RmlUi_Platform_SDL.cpp
         third_party/rmlui_sdl_gpu_backend/RmlUi_Renderer_SDL_GPU.cpp
 )
 
-target_include_directories(lege_rmlui_sdl_gpu_backend
+target_include_directories(rmlui_accessibility_sdl_gpu_backend
     SYSTEM PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/third_party/rmlui_sdl_gpu_backend"
 )
 
-target_compile_features(lege_rmlui_sdl_gpu_backend PUBLIC cxx_std_20)
-target_compile_definitions(lege_rmlui_sdl_gpu_backend PUBLIC RMLUI_SDL_VERSION_MAJOR=3)
-target_link_libraries(lege_rmlui_sdl_gpu_backend
+target_compile_features(rmlui_accessibility_sdl_gpu_backend PUBLIC cxx_std_20)
+target_compile_definitions(rmlui_accessibility_sdl_gpu_backend PUBLIC RMLUI_SDL_VERSION_MAJOR=3)
+target_link_libraries(rmlui_accessibility_sdl_gpu_backend
     PUBLIC
         RmlUi::RmlUi
         SDL3::SDL3
         SDL3_image::SDL3_image
 )
 
-add_executable(lege)
-add_executable(LEGE::lege ALIAS lege)
+add_library(rmlui_accessibility STATIC)
+add_library(RmlUi::Accessibility ALIAS rmlui_accessibility)
 
-target_sources(lege
+target_sources(rmlui_accessibility
     PRIVATE
         src/accessibility/AccessibilityBridge.cpp
         src/accessibility/AccessibleElement.cpp
@@ -151,69 +152,104 @@ target_sources(lege
         src/accessibility/AccessibleElementProgress.cpp
         src/accessibility/AccessibleElementTabSet.cpp
         src/accessibility/ElementAccessibilityState.cpp
-        src/application.cpp
-        src/main.cpp
+)
+
+target_include_directories(rmlui_accessibility
+    PUBLIC
+        "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+        "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
+    PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/include/RmlUi/Accessibility"
+)
+
+target_compile_features(rmlui_accessibility PUBLIC cxx_std_20)
+set_target_properties(rmlui_accessibility PROPERTIES CXX_EXTENSIONS OFF)
+target_link_libraries(rmlui_accessibility PUBLIC RmlUi::RmlUi accesskit)
+
+add_executable(rmlui_accessibility_example)
+add_executable(RmlUi::AccessibilityExample ALIAS rmlui_accessibility_example)
+
+target_sources(rmlui_accessibility_example
+    PRIVATE
+        examples/accessibility/application.cpp
+        examples/accessibility/main.cpp
 )
 
 # ElementImage is not currently installed as a public RmlUi header. The
-# prototype subclasses it through the source tree when CPM builds RmlUi.
+# The plugin subclasses it through the source tree when CPM builds RmlUi.
 if(DEFINED RmlUi_SOURCE_DIR)
-    target_include_directories(lege PRIVATE "${RmlUi_SOURCE_DIR}/Source")
+    target_include_directories(rmlui_accessibility PRIVATE "${RmlUi_SOURCE_DIR}/Source")
 endif()
 
-target_compile_features(lege PRIVATE cxx_std_20)
-set_target_properties(lege PROPERTIES
+if(DEFINED RmlUi_SOURCE_DIR)
+    target_include_directories(rmlui_accessibility_example PRIVATE "${RmlUi_SOURCE_DIR}/Source")
+endif()
+
+target_compile_features(rmlui_accessibility_example PRIVATE cxx_std_20)
+set_target_properties(rmlui_accessibility_example PROPERTIES
     CXX_EXTENSIONS OFF
 )
 
-target_link_libraries(lege
+target_link_libraries(rmlui_accessibility_example
     PRIVATE
-        LEGE::rmlui_sdl_gpu_backend
-        accesskit
+        RmlUi::Accessibility
+        RmlUi::AccessibilitySDLBackend
 )
 
-add_custom_command(TARGET lege POST_BUILD
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:lege>/assets/fonts"
+add_custom_command(TARGET rmlui_accessibility_example POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:rmlui_accessibility_example>/assets/fonts"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-        "${CMAKE_CURRENT_SOURCE_DIR}/assets/fonts/LatoLatin-Regular.ttf"
-        "$<TARGET_FILE_DIR:lege>/assets/fonts/LatoLatin-Regular.ttf"
+        "${CMAKE_CURRENT_SOURCE_DIR}/examples/accessibility/assets/fonts/LatoLatin-Regular.ttf"
+        "$<TARGET_FILE_DIR:rmlui_accessibility_example>/assets/fonts/LatoLatin-Regular.ttf"
     COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-        "${CMAKE_CURRENT_SOURCE_DIR}/assets/accessibility-image.svg"
-        "$<TARGET_FILE_DIR:lege>/assets/accessibility-image.svg"
+        "${CMAKE_CURRENT_SOURCE_DIR}/examples/accessibility/assets/accessibility-image.svg"
+        "$<TARGET_FILE_DIR:rmlui_accessibility_example>/assets/accessibility-image.svg"
     VERBATIM
 )
 
 if(MSVC)
-    target_compile_options(lege PRIVATE /W4 /permissive-)
+    target_compile_options(rmlui_accessibility PRIVATE /W4 /permissive-)
+    target_compile_options(rmlui_accessibility_example PRIVATE /W4 /permissive-)
 else()
-    target_compile_options(lege PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+    target_compile_options(rmlui_accessibility PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+    target_compile_options(rmlui_accessibility_example PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
 endif()
+
+install(TARGETS rmlui_accessibility
+    ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+    LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+    RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+)
+install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
+    FILES_MATCHING PATTERN "*.h"
+    PATTERN "AccessibleElementImage.h" EXCLUDE
+)
 
 if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
     add_test(
-        NAME lege-accessibility
+        NAME rmlui-accessibility-atspi
         COMMAND
             "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/accessibility/private_session.py"
-            "$<TARGET_FILE:lege>"
+            "$<TARGET_FILE:rmlui_accessibility_example>"
     )
-    set_tests_properties(lege-accessibility PROPERTIES
+    set_tests_properties(rmlui-accessibility-atspi PROPERTIES
         LABELS accessibility
         SKIP_RETURN_CODE 77
         TIMEOUT 60
     )
 
     add_test(
-        NAME lege-accessibility-orca
+        NAME rmlui-accessibility-orca
         COMMAND
-            "${CMAKE_COMMAND}" -E env "LEGE_ACCESSIBILITY_TEST=orca"
+            "${CMAKE_COMMAND}" -E env "RMLUI_ACCESSIBILITY_TEST=orca"
             "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/accessibility/private_session.py"
-            "$<TARGET_FILE:lege>"
+            "$<TARGET_FILE:rmlui_accessibility_example>"
     )
-    set_tests_properties(lege-accessibility-orca PROPERTIES
+    set_tests_properties(rmlui-accessibility-orca PROPERTIES
         LABELS "accessibility;accessibility-orca"
         SKIP_RETURN_CODE 77
         TIMEOUT 90

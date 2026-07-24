@@ -12,7 +12,7 @@ RmlUi provides useful `OnResize()` and `OnLayout()` virtual methods, but they do
 
 There is also no plugin callback that reports completed geometry changes after layout. Subclass hooks are consequently useful hints but cannot be the sole correctness mechanism.
 
-LEGE currently keeps a flat collection of bound accessible states. After every `Context::Update()`, it calls `ElementUtilities::GetBoundingBox()` for every visible accessible element and compares the result with the retained snapshot. Only changed nodes are sent to AccessKit, so the operating-system service is not spammed, but bounds calculation and comparison remain O(number of accessible elements) on every update—including idle frames.
+`rmlui-accessibility` currently keeps a flat collection of bound accessible states. After every `Context::Update()`, it calls `ElementUtilities::GetBoundingBox()` for every visible accessible element and compares the result with the retained snapshot. Only changed nodes are sent to AccessKit, so the operating-system service is not spammed, but bounds calculation and comparison remain O(number of accessible elements) on every update—including idle frames.
 
 Relevant APIs:
 

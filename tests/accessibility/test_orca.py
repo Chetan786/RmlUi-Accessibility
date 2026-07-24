@@ -1,4 +1,4 @@
-"""Small end-to-end check that Orca presents LEGE accessibility events."""
+"""Small end-to-end check that Orca presents plugin accessibility events."""
 
 from __future__ import annotations
 
@@ -76,7 +76,7 @@ def wait_for_application(pid: int) -> Atspi.Accessible:
         except GLib.GError:
             pass
         time.sleep(0.05)
-    raise TimeoutError("LEGE did not register with AT-SPI")
+    raise TimeoutError("RmlUi accessibility example did not register with AT-SPI")
 
 
 def walk(root: Atspi.Accessible):
@@ -155,7 +155,7 @@ def test_orca_presents_accessibility_updates(tmp_path: Path) -> None:
     if orca_binary is None:
         pytest.skip("Orca is not installed")
 
-    app = subprocess.Popen([os.environ["LEGE_TEST_BINARY"]])
+    app = subprocess.Popen([os.environ["RMLUI_ACCESSIBILITY_TEST_BINARY"]])
     orca: subprocess.Popen[bytes] | None = None
     try:
         application = wait_for_application(app.pid)

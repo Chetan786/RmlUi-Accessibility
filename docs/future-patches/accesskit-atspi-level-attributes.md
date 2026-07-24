@@ -2,7 +2,7 @@
 
 ## Introduction
 
-AccessKit nodes can carry a hierarchical level. LEGE derives levels 1 through 6 from RmlUi tags such as `<h1>` and calls `accesskit_node_set_level()`. On Linux, that value is not currently exposed through AT-SPI, so Orca identifies a heading but cannot announce its level.
+AccessKit nodes can carry a hierarchical level. `rmlui-accessibility` derives levels 1 through 6 from RmlUi tags such as `<h1>` and calls `accesskit_node_set_level()`. On Linux, that value is not currently exposed through AT-SPI, so Orca identifies a heading but cannot announce its level.
 
 ## Current behavior and why it is a problem
 
@@ -10,7 +10,7 @@ AT-SPI documents that a heading's level may be obtained from the object's access
 
 This affects more than headings. Hierarchical levels can also help consumers present tree items, nested lists, outlines, and other structures where role and parentage alone may not capture the author-provided level.
 
-The problem was first visible in LEGE when Orca and Accerciser showed a heading with an unknown level despite the AccessKit node containing level 1.
+The problem was first visible in `rmlui-accessibility` when Orca and Accerciser showed a heading with an unknown level despite the AccessKit node containing level 1.
 
 References:
 

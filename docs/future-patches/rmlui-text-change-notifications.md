@@ -12,7 +12,7 @@ This matters beyond accessibility. Debuggers, automation tools, localization dia
 
 Replacing the `#text` instancer does not solve the problem cleanly. RmlUi's factory requires it to return an `ElementText` derivative, while the class is final. Even if `final` were removed, calls made through `ElementText*` would still bypass a hidden non-virtual `SetText()` in a subclass.
 
-LEGE therefore tracks every live text node and compares its current string with a retained copy after each `Context::Update()`. This avoids a DOM traversal but remains O(number of text nodes) per update, retains a second copy of every raw string, and detects the mutation later than the point where RmlUi already knows it occurred.
+`rmlui-accessibility` therefore tracks every live text node and compares its current string with a retained copy after each `Context::Update()`. This avoids a DOM traversal but remains O(number of text nodes) per update, retains a second copy of every raw string, and detects the mutation later than the point where RmlUi already knows it occurred.
 
 Relevant current APIs:
 
@@ -48,7 +48,7 @@ The tradeoffs are a global callback dispatch for every changed text node, plugin
 
 ### 3. Add a general mutation-observer API
 
-RmlUi could support scoped observers for text, attributes, properties, and topology, attached to an element, document, or context. This is the most general solution and could support several future tools, but it is substantially larger than the problem demonstrated by LEGE. Ownership, observer invalidation, callback order, subtree filtering, and mutations from inside callbacks all need explicit contracts.
+RmlUi could support scoped observers for text, attributes, properties, and topology, attached to an element, document, or context. This is the most general solution and could support several future tools, but it is substantially larger than the problem demonstrated by `rmlui-accessibility`. Ownership, observer invalidation, callback order, subtree filtering, and mutations from inside callbacks all need explicit contracts.
 
 ### 4. Dispatch an RmlUi DOM event
 

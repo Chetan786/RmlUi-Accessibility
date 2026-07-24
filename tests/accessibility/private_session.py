@@ -114,7 +114,7 @@ def run_inside_session(binary: str) -> int:
         "GSETTINGS_BACKEND": "memory",
         "SDL_VIDEO_DRIVER": "x11",
         "SDL_GPU_DRIVER": "vulkan",
-        "LEGE_TEST_BINARY": str(Path(binary).resolve()),
+        "RMLUI_ACCESSIBILITY_TEST_BINARY": str(Path(binary).resolve()),
     })
     lavapipe = Path("/usr/share/vulkan/icd.d/lvp_icd.json")
     if lavapipe.exists():
@@ -143,7 +143,7 @@ def run_inside_session(binary: str) -> int:
 
         test_name = (
             "test_orca.py"
-            if environment.get("LEGE_ACCESSIBILITY_TEST") == "orca"
+            if environment.get("RMLUI_ACCESSIBILITY_TEST") == "orca"
             else "test_accessibility.py"
         )
         test_file = Path(__file__).with_name(test_name)
@@ -160,7 +160,7 @@ def main() -> int:
     if len(sys.argv) == 3 and sys.argv[1] == INSIDE_SESSION:
         return run_inside_session(sys.argv[2])
     if len(sys.argv) != 2:
-        print(f"Usage: {sys.argv[0]} <lege-binary>", file=sys.stderr)
+        print(f"Usage: {sys.argv[0]} <rmlui-accessibility-example>", file=sys.stderr)
         return 2
 
     for command in ("Xvfb", "dbus-run-session", "gdbus"):
@@ -171,7 +171,7 @@ def main() -> int:
             return skip(f"{executable} is not installed")
 
     with tempfile.TemporaryDirectory(
-        prefix="lege-accessibility-", ignore_cleanup_errors=True
+        prefix="rmlui-accessibility-", ignore_cleanup_errors=True
     ) as sandbox:
         environment = os.environ.copy()
         environment["XDG_RUNTIME_DIR"] = str(Path(sandbox) / "runtime")

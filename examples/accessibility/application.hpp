@@ -11,7 +11,7 @@
 
 #include "RmlUi_Platform_SDL.h"
 #include "RmlUi_Renderer_SDL_GPU.h"
-#include "accessibility/AccessibilityBridge.h"
+#include <RmlUi/Accessibility/AccessibilityBridge.h>
 
 #if defined(__clang__) || defined(__GNUC__)
     #pragma GCC diagnostic pop

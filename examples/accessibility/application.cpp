@@ -1,6 +1,6 @@
 #include "application.hpp"
-#include "accessibility/AccessibleElementFormControlTextArea.h"
-#include "accessibility/AccessibleElementSemantic.h"
+#include <RmlUi/Accessibility/AccessibleElementFormControlTextArea.h>
+#include <RmlUi/Accessibility/AccessibleElementSemantic.h>
 
 #include <RmlUi/Core/ElementText.h>
 
@@ -11,7 +11,7 @@ namespace {
 constexpr auto hello_world_document = R"RML(
 <rml>
 <head>
-    <title>LEGE Accessibility Prototype</title>
+    <title>RmlUi Accessibility Example</title>
     <style>
         body {
             display: flex;
@@ -23,7 +23,7 @@ constexpr auto hello_world_document = R"RML(
             margin: 0;
             background-color: #111827;
             color: #f9fafb;
-            font-family: LEGE;
+            font-family: RmlUi;
         }
 
         h1 {
@@ -865,7 +865,7 @@ void Application::WakeAccessibility(void* userdata) {
 
 bool Application::CreateWindowAndGpuDevice() {
     window_ = SDL_CreateWindow(
-        "Lower Elements Game Engine",
+        "RmlUi Accessibility Example",
         1280,
         720,
         SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY
@@ -939,7 +939,7 @@ bool Application::InitialiseRmlUi() {
 
     if (!Rml::LoadFontFace(
             AssetPath("assets/fonts/LatoLatin-Regular.ttf"),
-            "LEGE",
+            "RmlUi",
             Rml::Style::FontStyle::Normal,
             Rml::Style::FontWeight::Normal)) {
         SDL_Log("Could not load the bundled RmlUi font");

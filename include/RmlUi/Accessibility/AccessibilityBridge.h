@@ -1,12 +1,6 @@
 #pragma once
 
 #include "AccessibleElement.h"
-#include "AccessibleElementFormControlInput.h"
-#include "AccessibleElementFormControlSelect.h"
-#include "AccessibleElementFormControlTextArea.h"
-#include "AccessibleElementImage.h"
-#include "AccessibleElementProgress.h"
-#include "AccessibleElementTabSet.h"
 
 #if defined(__clang__) || defined(__GNUC__)
 	#pragma GCC diagnostic push
@@ -42,6 +36,8 @@ namespace Rml {
 enum class AccessibilityPresentationMode { Application, Document };
 
 class ElementText;
+class ElementFormControlInput;
+class ElementFormControlTextArea;
 
 enum class AccessibilityRelationType { LabelledBy, DescribedBy, Label, Controls, Owns };
 
@@ -303,14 +299,14 @@ private:
 	static void HandleAccessKitAction(accesskit_action_request* request, void* userdata);
 	static void HandleAccessKitDeactivation(void* userdata);
 
-	ElementInstancerGeneric<AccessibleElement> element_instancer;
-	ElementInstancerGeneric<AccessibleElementDocument> document_instancer;
-	ElementInstancerGeneric<AccessibleElementFormControlInput> input_instancer;
-	ElementInstancerGeneric<AccessibleElementFormControlSelect> select_instancer;
-	ElementInstancerGeneric<AccessibleElementFormControlTextArea> text_area_instancer;
-	ElementInstancerGeneric<AccessibleElementImage> image_instancer;
-	ElementInstancerGeneric<AccessibleElementProgress> progress_instancer;
-	ElementInstancerGeneric<AccessibleElementTabSet> tab_set_instancer;
+	std::unique_ptr<ElementInstancer> element_instancer;
+	std::unique_ptr<ElementInstancer> document_instancer;
+	std::unique_ptr<ElementInstancer> input_instancer;
+	std::unique_ptr<ElementInstancer> select_instancer;
+	std::unique_ptr<ElementInstancer> text_area_instancer;
+	std::unique_ptr<ElementInstancer> image_instancer;
+	std::unique_ptr<ElementInstancer> progress_instancer;
+	std::unique_ptr<ElementInstancer> tab_set_instancer;
 	struct RegisteredElementInstancer {
 		String tag;
 		ElementInstancer* previous = nullptr;

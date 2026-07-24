@@ -52,7 +52,7 @@ def find_application(pid: int, timeout: float = 15) -> Atspi.Accessible:
         except GLib.GError:
             pass
         time.sleep(0.05)
-    raise TimeoutError("LEGE did not register with AT-SPI")
+    raise TimeoutError("RmlUi accessibility example did not register with AT-SPI")
 
 
 def walk(root: Atspi.Accessible) -> Iterator[Atspi.Accessible]:
@@ -160,14 +160,14 @@ def format_tree(root: Atspi.Accessible) -> str:
 @pytest.fixture
 def lege_application():
     process = subprocess.Popen(
-        [os.environ["LEGE_TEST_BINARY"]],
+        [os.environ["RMLUI_ACCESSIBILITY_TEST_BINARY"]],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
     )
     try:
         if process.poll() is not None:
-            pytest.fail(f"LEGE exited immediately with {process.returncode}")
+            pytest.fail(f"RmlUi accessibility example exited immediately with {process.returncode}")
         application = find_application(process.pid)
         wait_for(lambda: any(
             node.get_role() == Atspi.Role.HEADING and node.get_name() == "Hello world"
@@ -183,18 +183,18 @@ def lege_application():
             process.kill()
             output, _ = process.communicate()
         if process.returncode not in (-15, 0):
-            pytest.fail(f"LEGE exited with {process.returncode}:\n{output}")
+            pytest.fail(f"RmlUi accessibility example exited with {process.returncode}:\n{output}")
 
 
 def test_application_is_exposed(lege_application: Atspi.Accessible) -> None:
-    assert lege_application.get_name() == "lege"
+    assert lege_application.get_name() == "rmlui_accessibility_example"
     assert lege_application.get_role() == Atspi.Role.APPLICATION
     assert lege_application.get_child_count() == 1
 
 
 def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> None:
     window = find_node(
-        lege_application, Atspi.Role.FRAME, "LEGE"
+        lege_application, Atspi.Role.FRAME, "RmlUi"
     )
     document = find_content_root(lege_application)
     # Application mode exposes the document as an embedded application root.
@@ -203,7 +203,7 @@ def test_document_semantics_are_exposed(lege_application: Atspi.Accessible) -> N
     # milestone).
     assert document.get_role() == Atspi.Role.EMBEDDED
     assert not document.is_text()
-    assert document.get_name() == "LEGE Accessibility Prototype"
+    assert document.get_name() == "RmlUi Accessibility Example"
     heading = find_node(lege_application, Atspi.Role.HEADING, "Hello world")
     image = find_node(lege_application, Atspi.Role.IMAGE, "A decorative blue panel")
     link = find_node(lege_application, Atspi.Role.LINK, "Read the accessibility notes")
@@ -801,7 +801,7 @@ def test_hidden_document_leaves_the_window_and_can_announce(
             for node in walk(lege_application)
         ))
 
-        window = find_node(lege_application, Atspi.Role.FRAME, "LEGE")
+        window = find_node(lege_application, Atspi.Role.FRAME, "RmlUi")
         assert window.get_child_count() == 0
 
         assert Atspi.generate_keyboard_event(
@@ -840,7 +840,7 @@ def test_unloaded_document_is_replaced_without_stale_nodes(
             is_content_root(node)
         for node in walk(lege_application)
     ))
-    window = find_node(lege_application, Atspi.Role.FRAME, "LEGE")
+    window = find_node(lege_application, Atspi.Role.FRAME, "RmlUi")
     assert window.get_child_count() == 0
 
     assert Atspi.generate_keyboard_event(XK_F5, None, Atspi.KeySynthType.SYM)

@@ -2,15 +2,15 @@
 
 ## Introduction
 
-LEGE uses CPM to prefer an installed AccessKit C package and fall back to building a pinned source release. AccessKit C provides CMake files and an `accesskit` target, but its installed package currently lacks version metadata, while its source-build Corrosion target does not export the source header directory in the same way as the installed target.
+`rmlui-accessibility` uses CPM to prefer an installed AccessKit C package and fall back to building a pinned source release. AccessKit C provides CMake files and an `accesskit` target, but its installed package currently lacks version metadata, while its source-build Corrosion target does not export the source header directory in the same way as the installed target.
 
 This forces consumers to distinguish installed and source builds and weakens dependency version checking.
 
 ## Current behavior and why it is a problem
 
-LEGE wants to request AccessKit C 0.22.3 while allowing `find_package()` to use a compatible system installation. Without an `accesskit-config-version.cmake` file, a normal versioned config-mode lookup cannot accept the system package. LEGE instead performs an unversioned `find_package(ACCESSKIT CONFIG QUIET)` before asking CPM to fetch the pinned source.
+`rmlui-accessibility` wants to request AccessKit C 0.22.3 while allowing `find_package()` to use a compatible system installation. Without an `accesskit-config-version.cmake` file, a normal versioned config-mode lookup cannot accept the system package. The project instead performs an unversioned `find_package(ACCESSKIT CONFIG QUIET)` before asking CPM to fetch the pinned source.
 
-When CPM builds AccessKit C from source, the imported Corrosion target does not currently expose `${ACCESSKIT_SOURCE_DIR}/include`. LEGE adds that directory to the `accesskit` interface target conditionally. Consumers should receive the same include and link usage requirements regardless of how the dependency was obtained.
+When CPM builds AccessKit C from source, the imported Corrosion target does not currently expose `${ACCESSKIT_SOURCE_DIR}/include`. `rmlui-accessibility` adds that directory to the `accesskit` interface target conditionally. Consumers should receive the same include and link usage requirements regardless of how the dependency was obtained.
 
 Relevant files:
 
@@ -56,7 +56,7 @@ Propose a small two-part patch:
 1. install a version file matching the AccessKit C release; and
 2. make the source-build `accesskit` target export the public include directory.
 
-That removes both LEGE workarounds without requiring an immediate target-namespace migration. A later cleanup can adopt exported namespaced targets if upstream wants a more conventional package.
+That removes both `rmlui-accessibility` workarounds without requiring an immediate target-namespace migration. A later cleanup can adopt exported namespaced targets if upstream wants a more conventional package.
 
 ## Acceptance criteria
 

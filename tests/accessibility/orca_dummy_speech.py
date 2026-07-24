@@ -6,7 +6,7 @@ from orca import speechserver
 class SpeechServer(speechserver.SpeechServer):
     @staticmethod
     def get_factory_name() -> str:
-        return "LEGE test (no audio)"
+        return "RmlUi accessibility test (no audio)"
 
     def __init__(self, server_id: str = speechserver.SpeechServer.DEFAULT_SERVER_ID):
         super().__init__(server_id)
