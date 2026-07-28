@@ -806,13 +806,13 @@ void AccessibilityBridge::Update()
 		for (const AccessibilityNodeId node_id : inaccessible_node_ids)
 			tree_changed |= RemoveNodeSnapshot(node_id);
 
-		pending_node_update.clear();
+		pending_node_update_ids.clear();
 		for (Element* element : affected_elements)
-			tree_changed |= UpdateElementSnapshots(*element, pending_node_update);
-		tree_changed |= CollectChangedGeometry(pending_node_update);
+			tree_changed |= UpdateElementSnapshots(*element, pending_node_update_ids);
+		tree_changed |= CollectChangedGeometry(pending_node_update_ids);
 
 		if (tree_changed)
-			LogUpdate(pending_node_update);
+			LogUpdate(pending_node_update_ids);
 	}
 
 	const bool focus_changed = UpdateFocusedNodeId();
@@ -821,7 +821,7 @@ void AccessibilityBridge::Update()
 		PublishAccessKitUpdate();
 	{
 		const std::lock_guard lock(snapshot_mutex);
-		pending_node_update.clear();
+		pending_node_update_ids.clear();
 	}
 }
 
@@ -1235,7 +1235,7 @@ bool AccessibilityBridge::GetElementBounds(Element& element, Rectanglef& bounds)
 	return ElementUtilities::GetBoundingBox(bounds, &element, BoxArea::Border);
 }
 
-bool AccessibilityBridge::CollectChangedGeometry(std::vector<NodeSnapshot>& changed_nodes)
+bool AccessibilityBridge::CollectChangedGeometry(std::vector<AccessibilityNodeId>& changed_node_ids)
 {
 	bool geometry_changed = false;
 	for (ElementAccessibilityState* state : bound_elements)
@@ -1256,12 +1256,8 @@ bool AccessibilityBridge::CollectChangedGeometry(std::vector<NodeSnapshot>& chan
 		if (has_bounds)
 			snapshot->bounds = bounds;
 
-		auto changed_iterator = std::find_if(changed_nodes.begin(), changed_nodes.end(),
-			[state](const NodeSnapshot& node) { return node.id == state->GetNodeId(); });
-		if (changed_iterator == changed_nodes.end())
-			changed_nodes.push_back(*snapshot);
-		else
-			*changed_iterator = *snapshot;
+		if (std::find(changed_node_ids.begin(), changed_node_ids.end(), state->GetNodeId()) == changed_node_ids.end())
+			changed_node_ids.push_back(state->GetNodeId());
 
 		if (state->document_text_run_node_id != 0)
 		{
@@ -1272,12 +1268,8 @@ bool AccessibilityBridge::CollectChangedGeometry(std::vector<NodeSnapshot>& chan
 				run_snapshot->has_bounds = has_bounds;
 				if (has_bounds)
 					run_snapshot->bounds = bounds;
-				auto run_changed_iterator = std::find_if(changed_nodes.begin(), changed_nodes.end(),
-					[state](const NodeSnapshot& node) { return node.id == state->document_text_run_node_id; });
-				if (run_changed_iterator == changed_nodes.end())
-					changed_nodes.push_back(*run_snapshot);
-				else
-					*run_changed_iterator = *run_snapshot;
+				if (std::find(changed_node_ids.begin(), changed_node_ids.end(), state->document_text_run_node_id) == changed_node_ids.end())
+					changed_node_ids.push_back(state->document_text_run_node_id);
 				geometry_changed = true;
 			}
 		}
@@ -1286,7 +1278,7 @@ bool AccessibilityBridge::CollectChangedGeometry(std::vector<NodeSnapshot>& chan
 	return geometry_changed;
 }
 
-bool AccessibilityBridge::UpdateElementSnapshots(Element& element, std::vector<NodeSnapshot>& changed_nodes)
+bool AccessibilityBridge::UpdateElementSnapshots(Element& element, std::vector<AccessibilityNodeId>& changed_node_ids)
 {
 	if (!IsElementIncludedInAccessibilityTree(element))
 		return false;
@@ -1299,23 +1291,23 @@ bool AccessibilityBridge::UpdateElementSnapshots(Element& element, std::vector<N
 	const bool has_document_text_run = IsDocumentTextRole(node.role) &&
 		GetPresentationMode() == AccessibilityPresentationMode::Document;
 
-	bool changed = UpdateNodeSnapshot(std::move(node), changed_nodes);
+	bool changed = UpdateNodeSnapshot(std::move(node), changed_node_ids);
 	if (has_text_run && state)
 	{
 		if (auto* input = rmlui_dynamic_cast<ElementFormControlInput*>(&element))
 		{
 			if (!state->text_run_node_ids.empty())
-				changed |= UpdateNodeSnapshot(BuildTextRunSnapshot(*input, state->text_run_node_ids.front()), changed_nodes);
+				changed |= UpdateNodeSnapshot(BuildTextRunSnapshot(*input, state->text_run_node_ids.front()), changed_node_ids);
 		}
 		else if (auto* text_area = rmlui_dynamic_cast<ElementFormControlTextArea*>(&element))
 		{
 			for (NodeSnapshot text_run : BuildTextRunSnapshots(*text_area, state->text_run_node_ids))
-				changed |= UpdateNodeSnapshot(std::move(text_run), changed_nodes);
+				changed |= UpdateNodeSnapshot(std::move(text_run), changed_node_ids);
 		}
 	}
 	if (has_document_text_run && state && state->document_text_run_node_id != 0)
 		changed |= UpdateNodeSnapshot(
-			BuildDocumentTextRunSnapshot(element, state->document_text_run_node_id), changed_nodes);
+			BuildDocumentTextRunSnapshot(element, state->document_text_run_node_id), changed_node_ids);
 	const auto& current_text_run_node_ids = state ? state->text_run_node_ids : old_text_run_node_ids;
 	for (const AccessibilityNodeId old_id : old_text_run_node_ids)
 	{
@@ -1356,13 +1348,13 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 			if (!source_state || source_state->GetNodeId() == 0)
 				continue;
 			if (relation->type == AccessibilityRelationType::LabelledBy || relation->type == AccessibilityRelationType::Label)
-				node.labelled_by.push_back(source_state->GetNodeId());
+				node.relations.labelled_by.push_back(source_state->GetNodeId());
 			else if (relation->type == AccessibilityRelationType::DescribedBy)
-				node.described_by.push_back(source_state->GetNodeId());
+				node.relations.described_by.push_back(source_state->GetNodeId());
 			else if (relation->type == AccessibilityRelationType::Controls)
-				node.controls.push_back(source_state->GetNodeId());
+				node.relations.controls.push_back(source_state->GetNodeId());
 			else if (relation->type == AccessibilityRelationType::Owns)
-				node.owns.push_back(source_state->GetNodeId());
+				node.relations.owns.push_back(source_state->GetNodeId());
 		}
 	}
 	node.is_disabled = GetAccessibilityBoolAttribute(element, "data-a11y-disabled", "aria-disabled", false);
@@ -1380,20 +1372,20 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 	if (!invalid.empty() && invalid != "false")
 	{
 		node.has_invalid = true;
-		node.invalid_state = invalid == "grammar" ? 1 : invalid == "spelling" ? 2 : 0;
+		node.invalid_state = invalid == "grammar" ? InvalidState::Grammar : invalid == "spelling" ? InvalidState::Spelling : InvalidState::True;
 	}
 	const String current = GetAccessibilityStringAttribute(element, "data-a11y-current", "aria-current");
 	if (!current.empty() && current != "false")
 	{
 		node.has_current = true;
-		node.current_state = current == "page" ? 2 : current == "step" ? 3 : current == "location" ? 4 :
-		current == "date" ? 5 : current == "time" ? 6 : 1;
+		node.current_state = current == "page" ? AriaCurrent::Page : current == "step" ? AriaCurrent::Step : current == "location" ? AriaCurrent::Location :
+		current == "date" ? AriaCurrent::Date : current == "time" ? AriaCurrent::Time : AriaCurrent::True;
 	}
 	const String popup = GetAccessibilityStringAttribute(element, "data-a11y-haspopup", "aria-haspopup");
 	if (!popup.empty() && popup != "false")
 	{
 		node.has_popup = true;
-		node.popup_type = popup == "listbox" ? 1 : popup == "tree" ? 2 : popup == "grid" ? 3 : popup == "dialog" ? 4 : 0;
+		node.popup_type = popup == "listbox" ? PopupType::Listbox : popup == "tree" ? PopupType::Tree : popup == "grid" ? PopupType::Grid : popup == "dialog" ? PopupType::Dialog : PopupType::Menu;
 	}
 	node.is_busy = GetAccessibilityBoolAttribute(element, "data-a11y-busy", "aria-busy", false);
 	node.is_modal = GetAccessibilityBoolAttribute(element, "data-a11y-modal", "aria-modal", false);
@@ -1450,19 +1442,21 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 				}
 				const std::size_t character_count = StringUtilities::LengthUTF8(input->GetValue());
 				node.has_text_selection = state && !state->text_run_node_ids.empty();
-				node.text_selection_anchor_node_id = node.has_text_selection ? state->text_run_node_ids.front() : 0;
-				node.text_selection_focus_node_id = node.text_selection_anchor_node_id;
-				node.text_selection_anchor_offset = std::min(std::size_t(std::max(selection_start, 0)), character_count);
-				node.text_selection_focus_offset = std::min(std::size_t(std::max(selection_end, 0)), character_count);
+				auto& selection = node.EnsureTextSelectionData();
+				selection.anchor_node_id = node.has_text_selection ? state->text_run_node_ids.front() : 0;
+				selection.focus_node_id = selection.anchor_node_id;
+				selection.anchor_offset = std::min(std::size_t(std::max(selection_start, 0)), character_count);
+				selection.focus_offset = std::min(std::size_t(std::max(selection_end, 0)), character_count);
 			}
 			else if (node.role == "slider")
 			{
 				node.has_numeric_value = true;
-				node.numeric_value = input->GetAttribute<float>("value", 0.f);
-				node.min_numeric_value = input->GetAttribute<float>("min", 0.f);
-				node.max_numeric_value = input->GetAttribute<float>("max", 100.f);
+				auto& numeric = node.EnsureNumericData();
+				numeric.value = input->GetAttribute<float>("value", 0.f);
+				numeric.minimum = input->GetAttribute<float>("min", 0.f);
+				numeric.maximum = input->GetAttribute<float>("max", 100.f);
 				const double step = input->GetAttribute<float>("step", 1.f);
-				node.numeric_value_step = step == 0 ? 1 : std::abs(step);
+				numeric.step = step == 0 ? 1 : std::abs(step);
 				node.is_vertical = input->GetAttribute<String>("orientation", "horizontal") == "vertical";
 			}
 			else if (node.role == "radio-button")
@@ -1501,8 +1495,9 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 			}
 			const std::size_t character_count = StringUtilities::LengthUTF8(text_area->GetValue());
 			node.has_text_selection = state && !state->text_run_node_ids.empty();
-			node.text_selection_anchor_offset = std::min(std::size_t(std::max(selection_start, 0)), character_count);
-			node.text_selection_focus_offset = std::min(std::size_t(std::max(selection_end, 0)), character_count);
+			auto& selection = node.EnsureTextSelectionData();
+			selection.anchor_offset = std::min(std::size_t(std::max(selection_start, 0)), character_count);
+			selection.focus_offset = std::min(std::size_t(std::max(selection_end, 0)), character_count);
 			if (node.has_text_selection)
 			{
 				const String& value = text_area->GetValue();
@@ -1527,14 +1522,15 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 					}
 					return std::pair{line, offset - line_start};
 				};
-				auto [anchor_line, anchor_offset] = get_position(node.text_selection_anchor_offset);
-				auto [focus_line, focus_offset] = get_position(node.text_selection_focus_offset);
+				auto& selection_position = node.EnsureTextSelectionData();
+				auto [anchor_line, anchor_offset] = get_position(selection_position.anchor_offset);
+				auto [focus_line, focus_offset] = get_position(selection_position.focus_offset);
 				anchor_line = std::min(anchor_line, state->text_run_node_ids.size() - 1);
 				focus_line = std::min(focus_line, state->text_run_node_ids.size() - 1);
-				node.text_selection_anchor_node_id = state->text_run_node_ids[anchor_line];
-				node.text_selection_focus_node_id = state->text_run_node_ids[focus_line];
-				node.text_selection_anchor_offset = anchor_offset;
-				node.text_selection_focus_offset = focus_offset;
+				selection_position.anchor_node_id = state->text_run_node_ids[anchor_line];
+				selection_position.focus_node_id = state->text_run_node_ids[focus_line];
+				selection_position.anchor_offset = anchor_offset;
+				selection_position.focus_offset = focus_offset;
 			}
 			node.placeholder = text_area->GetAttribute<String>("placeholder", "");
 		}
@@ -1544,9 +1540,10 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 		if (auto* progress = rmlui_dynamic_cast<ElementProgress*>(&element))
 		{
 			node.has_numeric_value = true;
-			node.numeric_value = progress->GetValue();
-			node.min_numeric_value = 0;
-			node.max_numeric_value = progress->GetMax();
+			auto& numeric = node.EnsureNumericData();
+			numeric.value = progress->GetValue();
+			numeric.minimum = 0;
+			numeric.maximum = progress->GetMax();
 		}
 	}
 	else if (node.role == "combo-box")
@@ -1613,9 +1610,9 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 					++count;
 				}
 			}
-			node.has_row_index = count != 0;
-			node.row_index = index;
-			node.row_count = count;
+			node.table.has_row_index = count != 0;
+			node.table.row_index = index;
+			node.table.row_count = count;
 		}
 	}
 	else if (node.role == "cell" || node.role == "row-header" || node.role == "column-header")
@@ -1635,9 +1632,9 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 					++count;
 				}
 			}
-			node.has_column_index = count != 0;
-			node.column_index = index;
-			node.column_count = count;
+			node.table.has_column_index = count != 0;
+			node.table.column_index = index;
+			node.table.column_count = count;
 		}
 	}
 	if (element.HasAttribute("aria-selected") || element.HasAttribute("data-a11y-selected"))
@@ -1655,12 +1652,21 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 	if (element.HasAttribute("aria-valuenow"))
 	{
 		node.has_numeric_value = true;
-		node.numeric_value = element.GetAttribute<double>("aria-valuenow", 0.0);
+		auto& numeric = node.EnsureNumericData();
+		numeric.value = element.GetAttribute<double>("aria-valuenow", 0.0);
 	}
 	if (element.HasAttribute("aria-valuemin"))
-		node.min_numeric_value = element.GetAttribute<double>("aria-valuemin", node.min_numeric_value);
+	{
+		node.has_numeric_value = true;
+		auto& numeric = node.EnsureNumericData();
+		numeric.minimum = element.GetAttribute<double>("aria-valuemin", numeric.minimum);
+	}
 	if (element.HasAttribute("aria-valuemax"))
-		node.max_numeric_value = element.GetAttribute<double>("aria-valuemax", node.max_numeric_value);
+	{
+		node.has_numeric_value = true;
+		auto& numeric = node.EnsureNumericData();
+		numeric.maximum = element.GetAttribute<double>("aria-valuemax", numeric.maximum);
+	}
 	if (element.HasAttribute("aria-valuetext"))
 	node.value = element.GetAttribute<String>("aria-valuetext", "");
 	node.has_bounds = GetElementBounds(element, node.bounds);
@@ -1849,9 +1855,7 @@ bool AccessibilityBridge::NodeSnapshot::IsEquivalentTo(const NodeSnapshot& other
 {
 	return id == other.id && role == other.role && name == other.name && description == other.description &&
 		value == other.value && placeholder == other.placeholder && level == other.level &&
-		has_numeric_value == other.has_numeric_value && numeric_value == other.numeric_value &&
-		min_numeric_value == other.min_numeric_value && max_numeric_value == other.max_numeric_value &&
-		numeric_value_step == other.numeric_value_step && is_vertical == other.is_vertical &&
+		has_numeric_value == other.has_numeric_value && role_data == other.role_data && is_vertical == other.is_vertical &&
 		has_bounds == other.has_bounds && (!has_bounds || bounds == other.bounds) &&
 		is_checked == other.is_checked && is_disabled == other.is_disabled &&
 		has_expanded == other.has_expanded && is_expanded == other.is_expanded &&
@@ -1862,17 +1866,14 @@ bool AccessibilityBridge::NodeSnapshot::IsEquivalentTo(const NodeSnapshot& other
 		current_state == other.current_state && has_popup == other.has_popup &&
 		popup_type == other.popup_type && is_busy == other.is_busy && is_modal == other.is_modal &&
 		has_url == other.has_url && url == other.url && active_descendant == other.active_descendant &&
-		labelled_by == other.labelled_by && described_by == other.described_by && controls == other.controls &&
-		owns == other.owns && has_live == other.has_live && live == other.live &&
+		relations.labelled_by == other.relations.labelled_by && relations.described_by == other.relations.described_by &&
+		relations.controls == other.relations.controls && relations.owns == other.relations.owns &&
+		has_live == other.has_live && live == other.live &&
 		is_live_atomic == other.is_live_atomic && has_text_selection == other.has_text_selection &&
-		text_selection_anchor_node_id == other.text_selection_anchor_node_id &&
-		text_selection_focus_node_id == other.text_selection_focus_node_id &&
-		text_selection_anchor_offset == other.text_selection_anchor_offset &&
-		text_selection_focus_offset == other.text_selection_focus_offset &&
 		position_in_set == other.position_in_set && size_of_set == other.size_of_set &&
-		has_row_index == other.has_row_index && has_column_index == other.has_column_index &&
-		row_index == other.row_index && column_index == other.column_index && row_count == other.row_count &&
-		column_count == other.column_count && character_lengths == other.character_lengths &&
+		table.has_row_index == other.table.has_row_index && table.has_column_index == other.table.has_column_index &&
+		table.row_index == other.table.row_index && table.column_index == other.table.column_index && table.row_count == other.table.row_count &&
+		table.column_count == other.table.column_count && character_lengths == other.character_lengths &&
 		radio_group == other.radio_group && children == other.children;
 }
 
@@ -1890,7 +1891,7 @@ const AccessibilityBridge::NodeSnapshot* AccessibilityBridge::FindNodeSnapshot(A
 	return iterator != node_snapshot.end() ? &*iterator : nullptr;
 }
 
-bool AccessibilityBridge::UpdateNodeSnapshot(NodeSnapshot node, std::vector<NodeSnapshot>& changed_nodes)
+bool AccessibilityBridge::UpdateNodeSnapshot(NodeSnapshot node, std::vector<AccessibilityNodeId>& changed_node_ids)
 {
 	auto iterator = std::find_if(node_snapshot.begin(), node_snapshot.end(),
 		[&node](const NodeSnapshot& existing) { return existing.id == node.id; });
@@ -1901,7 +1902,8 @@ bool AccessibilityBridge::UpdateNodeSnapshot(NodeSnapshot node, std::vector<Node
 		node_snapshot.push_back(node);
 	else
 		*iterator = node;
-	changed_nodes.push_back(std::move(node));
+	if (std::find(changed_node_ids.begin(), changed_node_ids.end(), node.id) == changed_node_ids.end())
+		changed_node_ids.push_back(node.id);
 	return true;
 }
 
@@ -2099,64 +2101,73 @@ void AccessibilityBridge::AppendAccessibleText(
 	}
 }
 
-void AccessibilityBridge::LogUpdate(const std::vector<NodeSnapshot>& changed_nodes) const
+void AccessibilityBridge::LogUpdate(const std::vector<AccessibilityNodeId>& changed_node_ids) const
 {
-	Log::Message(Log::LT_INFO, "Accessibility tree updated (%zu changed nodes, %zu total):", changed_nodes.size(), node_snapshot.size());
-	for (const NodeSnapshot& node : changed_nodes)
+	Log::Message(Log::LT_INFO, "Accessibility tree updated (%zu changed nodes, %zu total):", changed_node_ids.size(), node_snapshot.size());
+	for (const AccessibilityNodeId node_id : changed_node_ids)
 	{
+		const NodeSnapshot* node = FindNodeSnapshot(node_id);
+		if (!node)
+			continue;
 		String child_ids;
-		for (AccessibilityNodeId child_id : node.children)
+		for (AccessibilityNodeId child_id : node->children)
 		{
 			if (!child_ids.empty())
 				child_ids += ", ";
 			child_ids += CreateString("%llu", static_cast<unsigned long long>(child_id));
 		}
 		String radio_group_ids;
-		for (AccessibilityNodeId member_id : node.radio_group)
+		for (AccessibilityNodeId member_id : node->radio_group)
 		{
 			if (!radio_group_ids.empty())
 				radio_group_ids += ", ";
 			radio_group_ids += CreateString("%llu", static_cast<unsigned long long>(member_id));
 		}
 
-		const String bounds = node.has_bounds ?
-			CreateString("[%.1f, %.1f, %.1f, %.1f]", node.bounds.Left(), node.bounds.Top(), node.bounds.Right(),
-				node.bounds.Bottom()) :
+		const String bounds = node->has_bounds ?
+			CreateString("[%.1f, %.1f, %.1f, %.1f]", node->bounds.Left(), node->bounds.Top(), node->bounds.Right(),
+				node->bounds.Bottom()) :
 			"none";
 		String state;
-		if (node.role == "checkbox")
-			state = CreateString(" checked=%s disabled=%s", node.is_checked ? "true" : "false", node.is_disabled ? "true" : "false");
-		else if (node.role == "radio-button")
-			state = CreateString(" checked=%s disabled=%s position=%zu/%zu group=[%s]", node.is_checked ? "true" : "false",
-				node.is_disabled ? "true" : "false", node.position_in_set + 1, node.size_of_set, radio_group_ids.c_str());
-		else if (node.role == "slider")
-			state = CreateString(" value=%g range=[%g, %g] step=%g orientation=%s disabled=%s", node.numeric_value,
-				node.min_numeric_value, node.max_numeric_value, node.numeric_value_step,
-				node.is_vertical ? "vertical" : "horizontal", node.is_disabled ? "true" : "false");
-		else if (node.role == "progress-indicator")
-			state = CreateString(" value=%g range=[%g, %g] read-only=true", node.numeric_value,
-				node.min_numeric_value, node.max_numeric_value);
-		else if (IsTextInputRole(node.role))
-			state = CreateString(" placeholder=\"%s\" disabled=%s selection=[%zu, %zu]", node.placeholder.c_str(),
-				node.is_disabled ? "true" : "false", node.text_selection_anchor_offset, node.text_selection_focus_offset);
-		else if (node.role == "text-run")
-			state = CreateString(" value=\"%s\" characters=%zu", node.value.c_str(), node.character_lengths.size());
-		else if (node.role == "combo-box")
-			state = CreateString(" value=\"%s\" expanded=%s disabled=%s active-descendant=%llu", node.value.c_str(),
-				node.is_expanded ? "true" : "false", node.is_disabled ? "true" : "false",
-				static_cast<unsigned long long>(node.active_descendant));
-		else if (node.role == "menu-list-option")
-			state = CreateString(" selected=%s disabled=%s", node.is_selected ? "true" : "false",
-				node.is_disabled ? "true" : "false");
-
-		if (node.has_live)
+		if (node->role == "checkbox")
+			state = CreateString(" checked=%s disabled=%s", node->is_checked ? "true" : "false", node->is_disabled ? "true" : "false");
+		else if (node->role == "radio-button")
+			state = CreateString(" checked=%s disabled=%s position=%zu/%zu group=[%s]", node->is_checked ? "true" : "false",
+				node->is_disabled ? "true" : "false", node->position_in_set + 1, node->size_of_set, radio_group_ids.c_str());
+		else if (node->role == "slider")
 		{
-			const char* live = node.live == LivePoliteness::Polite ? "polite" :
-				node.live == LivePoliteness::Assertive ? "assertive" : "off";
-			state += CreateString(" live=%s atomic=%s", live, node.is_live_atomic ? "true" : "false");
+			const auto& numeric = node->GetNumericData();
+			state = CreateString(" value=%g range=[%g, %g] step=%g orientation=%s disabled=%s", numeric.value,
+				numeric.minimum, numeric.maximum, numeric.step,
+				node->is_vertical ? "vertical" : "horizontal", node->is_disabled ? "true" : "false");
+		}
+		else if (node->role == "progress-indicator")
+		{
+			const auto& numeric = node->GetNumericData();
+			state = CreateString(" value=%g range=[%g, %g] read-only=true", numeric.value,
+				numeric.minimum, numeric.maximum);
+		}
+		else if (IsTextInputRole(node->role))
+			state = CreateString(" placeholder=\"%s\" disabled=%s selection=[%zu, %zu]", node->placeholder.c_str(),
+				 node->is_disabled ? "true" : "false", node->GetTextSelectionData().anchor_offset, node->GetTextSelectionData().focus_offset);
+		else if (node->role == "text-run")
+			state = CreateString(" value=\"%s\" characters=%zu", node->value.c_str(), node->character_lengths.size());
+		else if (node->role == "combo-box")
+			state = CreateString(" value=\"%s\" expanded=%s disabled=%s active-descendant=%llu", node->value.c_str(),
+				node->is_expanded ? "true" : "false", node->is_disabled ? "true" : "false",
+				static_cast<unsigned long long>(node->active_descendant));
+		else if (node->role == "menu-list-option")
+			state = CreateString(" selected=%s disabled=%s", node->is_selected ? "true" : "false",
+				node->is_disabled ? "true" : "false");
+
+		if (node->has_live)
+		{
+			const char* live = node->live == LivePoliteness::Polite ? "polite" :
+				node->live == LivePoliteness::Assertive ? "assertive" : "off";
+			state += CreateString(" live=%s atomic=%s", live, node->is_live_atomic ? "true" : "false");
 		}
 		Log::Message(Log::LT_INFO, "  node=%llu role=%s name=\"%s\" description=\"%s\"%s bounds=%s children=[%s]",
-			static_cast<unsigned long long>(node.id), node.role.c_str(), node.name.c_str(), node.description.c_str(),
+			static_cast<unsigned long long>(node->id), node->role.c_str(), node->name.c_str(), node->description.c_str(),
 			state.c_str(), bounds.c_str(), child_ids.c_str());
 	}
 }
@@ -2242,14 +2253,14 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 		accesskit_node_set_value(node, snapshot_node.value.c_str());
 	if (snapshot_node.has_url)
 		accesskit_node_set_url(node, snapshot_node.url.c_str());
-	if (!snapshot_node.labelled_by.empty())
-		accesskit_node_set_labelled_by(node, snapshot_node.labelled_by.size(), snapshot_node.labelled_by.data());
-	if (!snapshot_node.described_by.empty())
-		accesskit_node_set_described_by(node, snapshot_node.described_by.size(), snapshot_node.described_by.data());
-	if (!snapshot_node.controls.empty())
-		accesskit_node_set_controls(node, snapshot_node.controls.size(), snapshot_node.controls.data());
-	if (!snapshot_node.owns.empty())
-		accesskit_node_set_owns(node, snapshot_node.owns.size(), snapshot_node.owns.data());
+	if (!snapshot_node.relations.labelled_by.empty())
+		accesskit_node_set_labelled_by(node, snapshot_node.relations.labelled_by.size(), snapshot_node.relations.labelled_by.data());
+	if (!snapshot_node.relations.described_by.empty())
+		accesskit_node_set_described_by(node, snapshot_node.relations.described_by.size(), snapshot_node.relations.described_by.data());
+	if (!snapshot_node.relations.controls.empty())
+		accesskit_node_set_controls(node, snapshot_node.relations.controls.size(), snapshot_node.relations.controls.data());
+	if (!snapshot_node.relations.owns.empty())
+		accesskit_node_set_owns(node, snapshot_node.relations.owns.size(), snapshot_node.relations.owns.data());
 	if (snapshot_node.level != 0)
 		accesskit_node_set_level(node, snapshot_node.level);
 	if (snapshot_node.has_bounds)
@@ -2274,28 +2285,29 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 		accesskit_node_set_position_in_set(node, snapshot_node.position_in_set);
 		accesskit_node_set_size_of_set(node, snapshot_node.size_of_set);
 	}
-	if (snapshot_node.has_row_index)
-		accesskit_node_set_row_index(node, snapshot_node.row_index);
-	if (snapshot_node.has_column_index)
-		accesskit_node_set_column_index(node, snapshot_node.column_index);
-	if (snapshot_node.row_count != 0)
-		accesskit_node_set_row_count(node, snapshot_node.row_count);
-	if (snapshot_node.column_count != 0)
-		accesskit_node_set_column_count(node, snapshot_node.column_count);
+	if (snapshot_node.table.has_row_index)
+		accesskit_node_set_row_index(node, snapshot_node.table.row_index);
+	if (snapshot_node.table.has_column_index)
+		accesskit_node_set_column_index(node, snapshot_node.table.column_index);
+	if (snapshot_node.table.row_count != 0)
+		accesskit_node_set_row_count(node, snapshot_node.table.row_count);
+	if (snapshot_node.table.column_count != 0)
+		accesskit_node_set_column_count(node, snapshot_node.table.column_count);
 	if (snapshot_node.role == "slider" && snapshot_node.has_numeric_value)
 	{
-		accesskit_node_set_numeric_value(node, snapshot_node.numeric_value);
-		accesskit_node_set_min_numeric_value(node, snapshot_node.min_numeric_value);
-		accesskit_node_set_max_numeric_value(node, snapshot_node.max_numeric_value);
-		accesskit_node_set_numeric_value_step(node, snapshot_node.numeric_value_step);
+		const auto& numeric = snapshot_node.GetNumericData();
+		accesskit_node_set_numeric_value(node, numeric.value);
+		accesskit_node_set_min_numeric_value(node, numeric.minimum);
+		accesskit_node_set_max_numeric_value(node, numeric.maximum);
+		accesskit_node_set_numeric_value_step(node, numeric.step);
 		accesskit_node_set_orientation(node,
 			snapshot_node.is_vertical ? ACCESSKIT_ORIENTATION_VERTICAL : ACCESSKIT_ORIENTATION_HORIZONTAL);
 	}
 	if (snapshot_node.role == "progress-indicator" && snapshot_node.has_numeric_value)
 	{
-		accesskit_node_set_numeric_value(node, snapshot_node.numeric_value);
-		accesskit_node_set_min_numeric_value(node, snapshot_node.min_numeric_value);
-		accesskit_node_set_max_numeric_value(node, snapshot_node.max_numeric_value);
+		accesskit_node_set_numeric_value(node, snapshot_node.GetNumericData().value);
+		accesskit_node_set_min_numeric_value(node, snapshot_node.GetNumericData().minimum);
+		accesskit_node_set_max_numeric_value(node, snapshot_node.GetNumericData().maximum);
 		accesskit_node_set_read_only(node);
 	}
 	if (snapshot_node.role == "combo-box")
@@ -2318,8 +2330,8 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 		if (snapshot_node.has_text_selection)
 		{
 			const accesskit_text_selection selection = {
-				{snapshot_node.text_selection_anchor_node_id, snapshot_node.text_selection_anchor_offset},
-				{snapshot_node.text_selection_focus_node_id, snapshot_node.text_selection_focus_offset},
+				{snapshot_node.GetTextSelectionData().anchor_node_id, snapshot_node.GetTextSelectionData().anchor_offset},
+				{snapshot_node.GetTextSelectionData().focus_node_id, snapshot_node.GetTextSelectionData().focus_offset},
 			};
 			accesskit_node_set_text_selection(node, selection);
 		}
@@ -2462,9 +2474,13 @@ accesskit_tree_update* AccessibilityBridge::BuildAccessKitUpdate()
 		announcement_node_id != published_direct_announcement_node_id;
 	accesskit_tree_update* update =
 		accesskit_tree_update_with_capacity_and_focus(
-			pending_node_update.size() + announcement_node_count + std::size_t(window_node_changed), focused_node_id);
-	for (const NodeSnapshot& snapshot_node : pending_node_update)
-		accesskit_tree_update_push_node(update, snapshot_node.id, BuildAccessKitNode(snapshot_node));
+			pending_node_update_ids.size() + announcement_node_count + std::size_t(window_node_changed), focused_node_id);
+	for (const AccessibilityNodeId node_id : pending_node_update_ids)
+	{
+		const NodeSnapshot* snapshot_node = FindNodeSnapshot(node_id);
+		if (snapshot_node)
+			accesskit_tree_update_push_node(update, snapshot_node->id, BuildAccessKitNode(*snapshot_node));
+	}
 
 	if (window_node_changed)
 	{

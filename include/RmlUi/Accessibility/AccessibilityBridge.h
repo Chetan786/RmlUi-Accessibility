@@ -131,9 +131,61 @@ public:
 private:
 	friend class ElementAccessibilityState;
 
-	enum class LivePoliteness { Off, Polite, Assertive };
+	enum class InvalidState : std::uint8_t { True, Grammar, Spelling };
+	enum class AriaCurrent : std::uint8_t { True, Page, Step, Location, Date, Time };
+	enum class PopupType : std::uint8_t { Menu, Listbox, Tree, Grid, Dialog };
+	enum class LivePoliteness : std::uint8_t { Off, Polite, Assertive };
+
+	struct NumericValueData {
+		double value = 0;
+		double minimum = 0;
+		double maximum = 0;
+		double step = 0;
+		bool operator==(const NumericValueData&) const = default;
+	};
+
+	struct TextSelectionData {
+		AccessibilityNodeId anchor_node_id = 0;
+		AccessibilityNodeId focus_node_id = 0;
+		std::size_t anchor_offset = 0;
+		std::size_t focus_offset = 0;
+		bool operator==(const TextSelectionData&) const = default;
+	};
+
+	struct RelationMetadata {
+		std::vector<AccessibilityNodeId> labelled_by;
+		std::vector<AccessibilityNodeId> described_by;
+		std::vector<AccessibilityNodeId> controls;
+		std::vector<AccessibilityNodeId> owns;
+	};
+
+	struct TableMetadata {
+		bool has_row_index : 1 = false;
+		bool has_column_index : 1 = false;
+		std::size_t row_index = 0;
+		std::size_t column_index = 0;
+		std::size_t row_count = 0;
+		std::size_t column_count = 0;
+	};
 
 	struct NodeSnapshot {
+		using RoleData = std::variant<std::monostate, NumericValueData, TextSelectionData>;
+
+		NumericValueData& EnsureNumericData()
+		{
+			if (!std::holds_alternative<NumericValueData>(role_data))
+				return role_data.emplace<NumericValueData>();
+			return std::get<NumericValueData>(role_data);
+		}
+		TextSelectionData& EnsureTextSelectionData()
+		{
+			if (!std::holds_alternative<TextSelectionData>(role_data))
+				return role_data.emplace<TextSelectionData>();
+			return std::get<TextSelectionData>(role_data);
+		}
+		const NumericValueData& GetNumericData() const { return std::get<NumericValueData>(role_data); }
+		const TextSelectionData& GetTextSelectionData() const { return std::get<TextSelectionData>(role_data); }
+
 		AccessibilityNodeId id = 0;
 		String role;
 		String name;
@@ -142,10 +194,7 @@ private:
 		String placeholder;
 		std::size_t level = 0;
 		Rectanglef bounds;
-		double numeric_value = 0;
-		double min_numeric_value = 0;
-		double max_numeric_value = 0;
-		double numeric_value_step = 0;
+		RoleData role_data;
 		bool has_bounds : 1 = false;
 		bool has_numeric_value : 1 = false;
 		bool is_vertical : 1 = false;
@@ -156,11 +205,11 @@ private:
 		bool has_read_only : 1 = false;
 		bool is_read_only : 1 = false;
 		bool has_invalid : 1 = false;
-		std::uint8_t invalid_state = 0;
+		InvalidState invalid_state = InvalidState::True;
 		bool has_current : 1 = false;
-		std::uint8_t current_state = 0;
+		AriaCurrent current_state = AriaCurrent::True;
 		bool has_popup : 1 = false;
-		std::uint8_t popup_type = 0;
+		PopupType popup_type = PopupType::Menu;
 		bool is_busy : 1 = false;
 		bool is_modal : 1 = false;
 		bool has_expanded : 1 = false;
@@ -169,27 +218,15 @@ private:
 		bool has_url : 1 = false;
 		String url;
 		AccessibilityNodeId active_descendant = 0;
-		std::vector<AccessibilityNodeId> labelled_by;
-		std::vector<AccessibilityNodeId> described_by;
-		std::vector<AccessibilityNodeId> controls;
-		std::vector<AccessibilityNodeId> owns;
+		RelationMetadata relations;
 		bool has_live : 1 = false;
 		LivePoliteness live = LivePoliteness::Off;
 		bool is_live_atomic : 1 = false;
 		bool has_text_selection : 1 = false;
-		AccessibilityNodeId text_selection_anchor_node_id = 0;
-		AccessibilityNodeId text_selection_focus_node_id = 0;
-		std::size_t text_selection_anchor_offset = 0;
-		std::size_t text_selection_focus_offset = 0;
 		std::vector<AccessibilityNodeId> text_run_node_ids;
 		std::size_t position_in_set = 0;
 		std::size_t size_of_set = 0;
-		bool has_row_index : 1 = false;
-		bool has_column_index : 1 = false;
-		std::size_t row_index = 0;
-		std::size_t column_index = 0;
-		std::size_t row_count = 0;
-		std::size_t column_count = 0;
+		TableMetadata table;
 		std::vector<std::uint8_t> character_lengths;
 		std::vector<AccessibilityNodeId> radio_group;
 		std::vector<AccessibilityNodeId> children;
@@ -261,10 +298,10 @@ private:
 	void ReconcileAccessibleSubtree(Element& element, std::vector<Element*>& affected_elements,
 		std::vector<AccessibilityNodeId>& inaccessible_node_ids) const;
 	bool GetElementBounds(Element& element, Rectanglef& bounds) const;
-	bool CollectChangedGeometry(std::vector<NodeSnapshot>& changed_nodes);
+	bool CollectChangedGeometry(std::vector<AccessibilityNodeId>& changed_node_ids);
 	NodeSnapshot* FindNodeSnapshot(AccessibilityNodeId node_id);
 	const NodeSnapshot* FindNodeSnapshot(AccessibilityNodeId node_id) const;
-	bool UpdateElementSnapshots(Element& element, std::vector<NodeSnapshot>& changed_nodes);
+	bool UpdateElementSnapshots(Element& element, std::vector<AccessibilityNodeId>& changed_node_ids);
 	NodeSnapshot BuildNodeSnapshot(Element& element);
 	void AddRadioGroupMetadata(ElementFormControlInput& input, NodeSnapshot& node) const;
 	NodeSnapshot BuildDocumentTextRunSnapshot(Element& element, AccessibilityNodeId node_id) const;
@@ -273,7 +310,7 @@ private:
 		ElementFormControlTextArea& text_area, const std::vector<AccessibilityNodeId>& node_ids) const;
 	void AppendSnapshotChildren(Element& element, std::vector<AccessibilityNodeId>& children) const;
 	void AppendDocumentTextRunChildren(Element& element, std::vector<AccessibilityNodeId>& children);
-	bool UpdateNodeSnapshot(NodeSnapshot node, std::vector<NodeSnapshot>& changed_nodes);
+	bool UpdateNodeSnapshot(NodeSnapshot node, std::vector<AccessibilityNodeId>& changed_node_ids);
 	bool RemoveNodeSnapshot(AccessibilityNodeId node_id);
 	String GetAccessibilityRole(const Element& element) const;
 	String GetAccessibleName(const Element& element) const;
@@ -281,7 +318,7 @@ private:
 	String GetAccessibilityRelationText(const Element& element, AccessibilityRelationType type, bool& has_relation) const;
 	String GetAccessibleText(const Element& element, bool include_hidden = false) const;
 	void AppendAccessibleText(const Element& element, const Element* name_root, String& text, bool include_hidden) const;
-	void LogUpdate(const std::vector<NodeSnapshot>& changed_nodes) const;
+	void LogUpdate(const std::vector<AccessibilityNodeId>& changed_node_ids) const;
 	Element* FindElementByNodeId(Element& element, AccessibilityNodeId node_id) const;
 	AccessibilityNodeId GetFocusedNodeId() const;
 	bool UpdateFocusedNodeId();
@@ -327,7 +364,7 @@ private:
 	AccessibilityNodeId next_node_id = 1;
 	mutable std::mutex snapshot_mutex;
 	std::vector<NodeSnapshot> node_snapshot;
-	std::vector<NodeSnapshot> pending_node_update;
+	std::vector<AccessibilityNodeId> pending_node_update_ids;
 	std::optional<DirectAnnouncement> pending_direct_announcement;
 	std::optional<AccessibilityPresentationMode> presentation_mode_override;
 	std::optional<AccessibilityPresentationMode> observed_presentation_mode;
