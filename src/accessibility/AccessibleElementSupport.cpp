@@ -8,14 +8,9 @@
 
 namespace Rml {
 
-ElementDocument* AccessibleElementSupport::GetOwnerDocument() const
-{
-	return GetOwnerElement().GetOwnerDocument();
-}
-
 AccessibleElementDocument* AccessibleElementSupport::GetAccessibleDocument() const
 {
-	return rmlui_dynamic_cast<AccessibleElementDocument*>(GetOwnerDocument());
+	return rmlui_dynamic_cast<AccessibleElementDocument*>(GetOwnerElement().GetOwnerDocument());
 }
 
 namespace {

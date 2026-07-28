@@ -65,7 +65,7 @@ public:
 	{
 		auto instancer = std::make_unique<ElementInstancerGeneric<ElementType>>();
 		RegisterElementInstancer(tag, *instancer);
-		custom_element_instancers.push_back(std::move(instancer));
+		owned_element_instancers.push_back(std::move(instancer));
 	}
 	/// Set a runtime presentation-mode override for the attached document.
 	void SetPresentationMode(AccessibilityPresentationMode mode);
@@ -299,39 +299,39 @@ private:
 	static void HandleAccessKitAction(accesskit_action_request* request, void* userdata);
 	static void HandleAccessKitDeactivation(void* userdata);
 
-	std::unique_ptr<ElementInstancer> element_instancer;
-	std::unique_ptr<ElementInstancer> document_instancer;
-	std::unique_ptr<ElementInstancer> input_instancer;
-	std::unique_ptr<ElementInstancer> select_instancer;
-	std::unique_ptr<ElementInstancer> text_area_instancer;
-	std::unique_ptr<ElementInstancer> image_instancer;
-	std::unique_ptr<ElementInstancer> progress_instancer;
-	std::unique_ptr<ElementInstancer> tab_set_instancer;
 	struct RegisteredElementInstancer {
 		String tag;
 		ElementInstancer* previous = nullptr;
 	};
-	std::vector<std::unique_ptr<ElementInstancer>> custom_element_instancers;
-	std::vector<RegisteredElementInstancer> registered_element_instancers;
-	bool registered_element_instancers_restored = false;
+	std::vector<std::unique_ptr<ElementInstancer>> owned_element_instancers;
+	std::vector<RegisteredElementInstancer> element_instancer_registrations;
+	bool element_instancers_restored = false;
+
+	// RmlUi lifecycle and global invalidation state.
 	ObserverPtr<Element> document;
 	ElementAccessibilityState* dirty_head = nullptr;
 	AccessibilityNodeId next_node_id = 1;
+
+	// Canonical state for the single AccessKit application tree.
 	mutable std::mutex snapshot_mutex;
-	std::vector<NodeSnapshot> node_snapshot;
+	std::vector<NodeSnapshot> node_snapshots;
 	std::vector<AccessibilityNodeId> pending_node_update_ids;
+	std::vector<AccessibilityNodeId> removed_node_ids;
 	std::optional<DirectAnnouncement> pending_direct_announcement;
 	AccessibilityNodeId published_document_node_id = 0;
 	AccessibilityNodeId published_direct_announcement_node_id = 0;
+	AccessibilityNodeId focused_node_id = 0;
 	bool direct_announcement_update_built = false;
-	std::vector<AccessibilityNodeId> removed_node_ids;
+
+	// Worker-thread actions awaiting delivery on the RmlUi thread.
 	std::mutex pending_action_mutex;
 	std::vector<PendingAction> pending_actions;
+
+	// Host and platform adapter state.
 	AccessibilityWakeCallback wake_callback = nullptr;
 	void* wake_callback_userdata = nullptr;
 	accesskit_unix_adapter* accesskit_adapter = nullptr;
 	std::atomic_bool accesskit_active = false;
-	AccessibilityNodeId focused_node_id = 0;
 	bool window_focused = false;
 };
 

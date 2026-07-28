@@ -337,23 +337,15 @@ AccessibilityRelationSource::AccessibilityRelationSource(Element& source_element
 AccessibilityBridge::AccessibilityBridge(AccessibilityWakeCallback new_wake_callback, void* new_wake_callback_userdata) :
 	wake_callback(new_wake_callback), wake_callback_userdata(new_wake_callback_userdata)
 {
-	element_instancer = std::make_unique<ElementInstancerGeneric<AccessibleElement>>();
-	document_instancer = std::make_unique<ElementInstancerGeneric<AccessibleElementDocument>>();
-	input_instancer = std::make_unique<ElementInstancerGeneric<AccessibleElementFormControlInput>>();
-	select_instancer = std::make_unique<ElementInstancerGeneric<AccessibleElementFormControlSelect>>();
-	text_area_instancer = std::make_unique<ElementInstancerGeneric<AccessibleElementFormControlTextArea>>();
-	image_instancer = std::make_unique<ElementInstancerGeneric<AccessibleElementImage>>();
-	progress_instancer = std::make_unique<ElementInstancerGeneric<AccessibleElementProgress>>();
-	tab_set_instancer = std::make_unique<ElementInstancerGeneric<AccessibleElementTabSet>>();
-	Factory::RegisterElementInstancer("*", element_instancer.get());
-	Factory::RegisterElementInstancer("body", document_instancer.get());
-	Factory::RegisterElementInstancer("input", input_instancer.get());
-	Factory::RegisterElementInstancer("select", select_instancer.get());
-	Factory::RegisterElementInstancer("textarea", text_area_instancer.get());
-	Factory::RegisterElementInstancer("img", image_instancer.get());
-	Factory::RegisterElementInstancer("progress", progress_instancer.get());
-	Factory::RegisterElementInstancer("progressbar", progress_instancer.get());
-	Factory::RegisterElementInstancer("tabset", tab_set_instancer.get());
+	RegisterElement<AccessibleElement>("*");
+	RegisterElement<AccessibleElementDocument>("body");
+	RegisterElement<AccessibleElementFormControlInput>("input");
+	RegisterElement<AccessibleElementFormControlSelect>("select");
+	RegisterElement<AccessibleElementFormControlTextArea>("textarea");
+	RegisterElement<AccessibleElementImage>("img");
+	RegisterElement<AccessibleElementProgress>("progress");
+	RegisterElement<AccessibleElementProgress>("progressbar");
+	RegisterElement<AccessibleElementTabSet>("tabset");
 	RegisterPlugin(this);
 	InitialiseAccessKit();
 }
@@ -376,20 +368,20 @@ AccessibilityBridge::~AccessibilityBridge()
 void AccessibilityBridge::RegisterElementInstancer(const String& tag, ElementInstancer& instancer)
 {
 	const String normalized_tag = StringUtilities::ToLower(tag);
-	const auto existing = std::find_if(registered_element_instancers.begin(), registered_element_instancers.end(),
+	const auto existing = std::find_if(element_instancer_registrations.begin(), element_instancer_registrations.end(),
 		[&normalized_tag](const RegisteredElementInstancer& registration) { return registration.tag == normalized_tag; });
-	if (existing == registered_element_instancers.end())
-		registered_element_instancers.push_back({normalized_tag, Factory::GetElementInstancer(normalized_tag)});
+	if (existing == element_instancer_registrations.end())
+		element_instancer_registrations.push_back({normalized_tag, Factory::GetElementInstancer(normalized_tag)});
 	Factory::RegisterElementInstancer(tag, &instancer);
 }
 
 void AccessibilityBridge::RestoreRegisteredElementInstancers()
 {
-	if (registered_element_instancers_restored)
+	if (element_instancers_restored)
 		return;
-	for (auto iterator = registered_element_instancers.rbegin(); iterator != registered_element_instancers.rend(); ++iterator)
+	for (auto iterator = element_instancer_registrations.rbegin(); iterator != element_instancer_registrations.rend(); ++iterator)
 		Factory::RegisterElementInstancer(iterator->tag, iterator->previous);
-	registered_element_instancers_restored = true;
+	element_instancers_restored = true;
 }
 
 void AccessibilityBridge::RegisterStandardElementSemantics()
@@ -2044,27 +2036,27 @@ bool AccessibilityBridge::NodeSnapshot::IsEquivalentTo(const NodeSnapshot& other
 
 AccessibilityBridge::NodeSnapshot* AccessibilityBridge::FindNodeSnapshot(AccessibilityNodeId node_id)
 {
-	const auto iterator = std::find_if(node_snapshot.begin(), node_snapshot.end(),
+	const auto iterator = std::find_if(node_snapshots.begin(), node_snapshots.end(),
 		[node_id](const NodeSnapshot& node) { return node.id == node_id; });
-	return iterator != node_snapshot.end() ? &*iterator : nullptr;
+	return iterator != node_snapshots.end() ? &*iterator : nullptr;
 }
 
 const AccessibilityBridge::NodeSnapshot* AccessibilityBridge::FindNodeSnapshot(AccessibilityNodeId node_id) const
 {
-	const auto iterator = std::find_if(node_snapshot.begin(), node_snapshot.end(),
+	const auto iterator = std::find_if(node_snapshots.begin(), node_snapshots.end(),
 		[node_id](const NodeSnapshot& node) { return node.id == node_id; });
-	return iterator != node_snapshot.end() ? &*iterator : nullptr;
+	return iterator != node_snapshots.end() ? &*iterator : nullptr;
 }
 
 bool AccessibilityBridge::UpdateNodeSnapshot(NodeSnapshot node, std::vector<AccessibilityNodeId>& changed_node_ids)
 {
-	auto iterator = std::find_if(node_snapshot.begin(), node_snapshot.end(),
+	auto iterator = std::find_if(node_snapshots.begin(), node_snapshots.end(),
 		[&node](const NodeSnapshot& existing) { return existing.id == node.id; });
-	if (iterator != node_snapshot.end() && iterator->IsEquivalentTo(node))
+	if (iterator != node_snapshots.end() && iterator->IsEquivalentTo(node))
 		return false;
 
-	if (iterator == node_snapshot.end())
-		node_snapshot.push_back(node);
+	if (iterator == node_snapshots.end())
+		node_snapshots.push_back(node);
 	else
 		*iterator = node;
 	if (std::find(changed_node_ids.begin(), changed_node_ids.end(), node.id) == changed_node_ids.end())
@@ -2075,7 +2067,7 @@ bool AccessibilityBridge::UpdateNodeSnapshot(NodeSnapshot node, std::vector<Acce
 bool AccessibilityBridge::RemoveNodeSnapshot(AccessibilityNodeId node_id)
 {
 	std::erase(pending_node_update_ids, node_id);
-	return std::erase_if(node_snapshot, [node_id](const NodeSnapshot& node) { return node.id == node_id; }) != 0;
+	return std::erase_if(node_snapshots, [node_id](const NodeSnapshot& node) { return node.id == node_id; }) != 0;
 }
 
 String AccessibilityBridge::GetAccessibilityRole(const Element& element) const
@@ -2269,7 +2261,7 @@ void AccessibilityBridge::AppendAccessibleText(
 
 void AccessibilityBridge::LogUpdate(const std::vector<AccessibilityNodeId>& changed_node_ids) const
 {
-	Log::Message(Log::LT_INFO, "Accessibility tree updated (%zu changed nodes, %zu total):", changed_node_ids.size(), node_snapshot.size());
+	Log::Message(Log::LT_INFO, "Accessibility tree updated (%zu changed nodes, %zu total):", changed_node_ids.size(), node_snapshots.size());
 	for (const AccessibilityNodeId node_id : changed_node_ids)
 	{
 		const NodeSnapshot* node = FindNodeSnapshot(node_id);
@@ -2607,21 +2599,21 @@ accesskit_node* AccessibilityBridge::BuildAccessKitAnnouncementNode(const Direct
 accesskit_tree_update* AccessibilityBridge::BuildAccessKitInitialTree()
 {
 	const std::lock_guard lock(snapshot_mutex);
-	const std::size_t node_count = node_snapshot.size() + 1;
+	const std::size_t node_count = node_snapshots.size() + 1;
 	accesskit_tree_update* update = accesskit_tree_update_with_capacity_and_focus(node_count, focused_node_id);
 
 	accesskit_tree* tree = accesskit_tree_new(accesskit_window_node_id);
 	accesskit_tree_set_toolkit_name(tree, "RmlUi");
 	accesskit_tree_update_set_tree(update, tree);
 
-	const auto document_iterator = std::find_if(node_snapshot.begin(), node_snapshot.end(),
+	const auto document_iterator = std::find_if(node_snapshots.begin(), node_snapshots.end(),
 		[](const NodeSnapshot& node) { return node.role == "document" || node.role == "application"; });
-	published_document_node_id = document_iterator != node_snapshot.end() ? document_iterator->id : 0;
+	published_document_node_id = document_iterator != node_snapshots.end() ? document_iterator->id : 0;
 	published_direct_announcement_node_id = 0;
 	accesskit_tree_update_push_node(
 		update, accesskit_window_node_id, BuildAccessKitWindowNode(published_document_node_id, 0));
 
-	for (const NodeSnapshot& snapshot_node : node_snapshot)
+	for (const NodeSnapshot& snapshot_node : node_snapshots)
 		accesskit_tree_update_push_node(update, snapshot_node.id, BuildAccessKitNode(snapshot_node));
 
 	return update;
@@ -2631,9 +2623,9 @@ accesskit_tree_update* AccessibilityBridge::BuildAccessKitUpdate()
 {
 	const std::lock_guard lock(snapshot_mutex);
 	const std::size_t announcement_node_count = pending_direct_announcement ? 1 : 0;
-	const auto document_iterator = std::find_if(node_snapshot.begin(), node_snapshot.end(),
+	const auto document_iterator = std::find_if(node_snapshots.begin(), node_snapshots.end(),
 		[](const NodeSnapshot& node) { return node.role == "document" || node.role == "application"; });
-	const AccessibilityNodeId document_node_id = document_iterator != node_snapshot.end() ? document_iterator->id : 0;
+	const AccessibilityNodeId document_node_id = document_iterator != node_snapshots.end() ? document_iterator->id : 0;
 	const AccessibilityNodeId announcement_node_id = pending_direct_announcement ? pending_direct_announcement->node_id :
 		published_direct_announcement_node_id;
 	const bool window_node_changed = document_node_id != published_document_node_id ||

@@ -7,7 +7,6 @@
 namespace Rml {
 
 class Element;
-class ElementDocument;
 class AccessibleElementDocument;
 class PropertyIdSet;
 
@@ -20,7 +19,6 @@ class AccessibleElementSupport {
 public:
 	virtual ~AccessibleElementSupport() = default;
 
-	ElementDocument* GetOwnerDocument() const;
 	AccessibleElementDocument* GetAccessibleDocument() const;
 	void SetDefaultRole(String role) { GetAccessibilityState().SetDefaultRole(std::move(role)); }
 	AccessibilityNodeId GetNodeId() const { return GetAccessibilityState().GetNodeId(); }
