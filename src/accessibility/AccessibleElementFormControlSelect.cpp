@@ -14,7 +14,7 @@
 namespace Rml {
 
 AccessibleElementFormControlSelect::AccessibleElementFormControlSelect(const String& element_tag) :
-	ElementFormControlSelect(element_tag), accessibility_state(*this)
+	ElementFormControlSelect(element_tag)
 {}
 
 AccessibleElementFormControlSelect::~AccessibleElementFormControlSelect() = default;
@@ -79,13 +79,13 @@ void AccessibleElementFormControlSelect::OnPseudoClassChange(const String& pseud
 void AccessibleElementFormControlSelect::OnChildAdd(Element* child)
 {
 	ElementFormControlSelect::OnChildAdd(child);
-	accessibility_state.OnChildAdd(child);
+	AccessibleElementSupport::OnChildAdd(child);
 }
 
 void AccessibleElementFormControlSelect::OnChildRemove(Element* child)
 {
 	ElementFormControlSelect::OnChildRemove(child);
-	accessibility_state.OnChildRemove(child);
+	AccessibleElementSupport::OnChildRemove(child);
 }
 
 } // namespace Rml

@@ -16,15 +16,17 @@
 
 namespace Rml {
 
-class AccessibleElementFormControlTextArea : public ElementFormControlTextArea {
+class AccessibleElementFormControlTextArea : public ElementFormControlTextArea, public AccessibleElementSupport {
 public:
 	RMLUI_RTTI_DefineWithParent(AccessibleElementFormControlTextArea, ElementFormControlTextArea)
 
 	explicit AccessibleElementFormControlTextArea(const String& element_tag);
 	~AccessibleElementFormControlTextArea() override;
 
-	ElementAccessibilityState& GetAccessibilityState() { return accessibility_state.GetAccessibilityState(); }
-	const ElementAccessibilityState& GetAccessibilityState() const { return accessibility_state.GetAccessibilityState(); }
+	Element& GetOwnerElement() override { return *this; }
+	const Element& GetOwnerElement() const override { return *this; }
+	ElementAccessibilityState& GetAccessibilityState() override { return accessibility_state; }
+	const ElementAccessibilityState& GetAccessibilityState() const override { return accessibility_state; }
 
 	// RmlUi's widget currently loses vertical cursor movement for some short,
 	// explicit-newline layouts. Keep the accessibility-facing caret usable by
@@ -43,7 +45,7 @@ protected:
 	void OnChildRemove(Element* child) override;
 
 private:
-	AccessibleElementSupport accessibility_state;
+	ElementAccessibilityState accessibility_state{*this};
 	String observed_value;
 	int observed_selection_start = 0;
 	int observed_selection_end = 0;

@@ -16,15 +16,17 @@
 
 namespace Rml {
 
-class AccessibleElementProgress : public ElementProgress {
+class AccessibleElementProgress : public ElementProgress, public AccessibleElementSupport {
 public:
 	RMLUI_RTTI_DefineWithParent(AccessibleElementProgress, ElementProgress)
 
 	explicit AccessibleElementProgress(const String& element_tag);
 	~AccessibleElementProgress() override;
 
-	ElementAccessibilityState& GetAccessibilityState() { return accessibility_state.GetAccessibilityState(); }
-	const ElementAccessibilityState& GetAccessibilityState() const { return accessibility_state.GetAccessibilityState(); }
+	Element& GetOwnerElement() override { return *this; }
+	const Element& GetOwnerElement() const override { return *this; }
+	ElementAccessibilityState& GetAccessibilityState() override { return accessibility_state; }
+	const ElementAccessibilityState& GetAccessibilityState() const override { return accessibility_state; }
 
 protected:
 	void OnResize() override;
@@ -35,7 +37,7 @@ protected:
 	void OnChildRemove(Element* child) override;
 
 private:
-	AccessibleElementSupport accessibility_state;
+	ElementAccessibilityState accessibility_state{*this};
 };
 
 } // namespace Rml

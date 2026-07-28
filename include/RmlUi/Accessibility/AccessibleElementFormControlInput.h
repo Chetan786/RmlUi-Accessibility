@@ -16,15 +16,17 @@
 
 namespace Rml {
 
-class AccessibleElementFormControlInput : public ElementFormControlInput {
+class AccessibleElementFormControlInput : public ElementFormControlInput, public AccessibleElementSupport {
 public:
 	RMLUI_RTTI_DefineWithParent(AccessibleElementFormControlInput, ElementFormControlInput)
 
 	explicit AccessibleElementFormControlInput(const String& element_tag);
 	~AccessibleElementFormControlInput() override;
 
-	ElementAccessibilityState& GetAccessibilityState() { return accessibility_state.GetAccessibilityState(); }
-	const ElementAccessibilityState& GetAccessibilityState() const { return accessibility_state.GetAccessibilityState(); }
+	Element& GetOwnerElement() override { return *this; }
+	const Element& GetOwnerElement() const override { return *this; }
+	ElementAccessibilityState& GetAccessibilityState() override { return accessibility_state; }
+	const ElementAccessibilityState& GetAccessibilityState() const override { return accessibility_state; }
 
 protected:
 	void OnUpdate() override;
@@ -37,7 +39,7 @@ protected:
 	void OnChildRemove(Element* child) override;
 
 private:
-	AccessibleElementSupport accessibility_state;
+	ElementAccessibilityState accessibility_state{*this};
 	String observed_range_value;
 	int observed_selection_start = 0;
 	int observed_selection_end = 0;

@@ -14,7 +14,7 @@
 namespace Rml {
 
 AccessibleElementImage::AccessibleElementImage(const String& element_tag) :
-	ElementImage(element_tag), accessibility_state(*this)
+	ElementImage(element_tag)
 {}
 
 AccessibleElementImage::~AccessibleElementImage() = default;
@@ -58,7 +58,7 @@ void AccessibleElementImage::OnDpRatioChange()
 void AccessibleElementImage::OnChildAdd(Element* child)
 {
 	ElementImage::OnChildAdd(child);
-	accessibility_state.OnChildAdd(child);
+	AccessibleElementSupport::OnChildAdd(child);
 }
 
 } // namespace Rml

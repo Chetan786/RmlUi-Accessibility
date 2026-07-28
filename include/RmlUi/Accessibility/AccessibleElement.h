@@ -17,15 +17,17 @@
 
 namespace Rml {
 
-class AccessibleElement : public Element {
+class AccessibleElement : public Element, public AccessibleElementSupport {
 public:
 	RMLUI_RTTI_DefineWithParent(AccessibleElement, Element)
 
 	explicit AccessibleElement(const String& element_tag);
 	~AccessibleElement() override;
 
-	ElementAccessibilityState& GetAccessibilityState() { return accessibility_support.GetAccessibilityState(); }
-	const ElementAccessibilityState& GetAccessibilityState() const { return accessibility_support.GetAccessibilityState(); }
+	Element& GetOwnerElement() override { return *this; }
+	const Element& GetOwnerElement() const override { return *this; }
+	ElementAccessibilityState& GetAccessibilityState() override { return accessibility_state; }
+	const ElementAccessibilityState& GetAccessibilityState() const override { return accessibility_state; }
 
 protected:
 	void OnResize() override;
@@ -39,18 +41,20 @@ protected:
 
 	// Derived semantic elements use the support object to set their default role.
 	protected:
-	AccessibleElementSupport accessibility_support;
+	ElementAccessibilityState accessibility_state{*this};
 };
 
-class AccessibleElementDocument : public ElementDocument {
+class AccessibleElementDocument : public ElementDocument, public AccessibleElementSupport {
 public:
 	RMLUI_RTTI_DefineWithParent(AccessibleElementDocument, ElementDocument)
 
 	explicit AccessibleElementDocument(const String& element_tag);
 	~AccessibleElementDocument() override;
 
-	ElementAccessibilityState& GetAccessibilityState() { return accessibility_support.GetAccessibilityState(); }
-	const ElementAccessibilityState& GetAccessibilityState() const { return accessibility_support.GetAccessibilityState(); }
+	Element& GetOwnerElement() override { return *this; }
+	const Element& GetOwnerElement() const override { return *this; }
+	ElementAccessibilityState& GetAccessibilityState() override { return accessibility_state; }
+	const ElementAccessibilityState& GetAccessibilityState() const override { return accessibility_state; }
 
 protected:
 	void OnResize() override;
@@ -62,7 +66,7 @@ protected:
 	void OnChildRemove(Element* child) override;
 
 private:
-	AccessibleElementSupport accessibility_support;
+	ElementAccessibilityState accessibility_state{*this};
 };
 
 } // namespace Rml

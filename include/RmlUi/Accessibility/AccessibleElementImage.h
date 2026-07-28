@@ -9,15 +9,17 @@
 
 namespace Rml {
 
-class AccessibleElementImage : public ElementImage {
+class AccessibleElementImage : public ElementImage, public AccessibleElementSupport {
 public:
 	RMLUI_RTTI_DefineWithParent(AccessibleElementImage, ElementImage)
 
 	explicit AccessibleElementImage(const String& element_tag);
 	~AccessibleElementImage() override;
 
-	ElementAccessibilityState& GetAccessibilityState() { return accessibility_state.GetAccessibilityState(); }
-	const ElementAccessibilityState& GetAccessibilityState() const { return accessibility_state.GetAccessibilityState(); }
+	Element& GetOwnerElement() override { return *this; }
+	const Element& GetOwnerElement() const override { return *this; }
+	ElementAccessibilityState& GetAccessibilityState() override { return accessibility_state; }
+	const ElementAccessibilityState& GetAccessibilityState() const override { return accessibility_state; }
 
 protected:
 	void OnResize() override;
@@ -29,7 +31,7 @@ protected:
 	void OnChildAdd(Element* child) override;
 
 private:
-	AccessibleElementSupport accessibility_state;
+	ElementAccessibilityState accessibility_state{*this};
 };
 
 } // namespace Rml

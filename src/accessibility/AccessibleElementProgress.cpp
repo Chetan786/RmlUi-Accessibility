@@ -14,7 +14,7 @@
 namespace Rml {
 
 AccessibleElementProgress::AccessibleElementProgress(const String& element_tag) :
-	ElementProgress(element_tag), accessibility_state(*this)
+	ElementProgress(element_tag)
 {}
 
 AccessibleElementProgress::~AccessibleElementProgress() = default;
@@ -53,13 +53,13 @@ void AccessibleElementProgress::OnPropertyChange(const PropertyIdSet& changed_pr
 void AccessibleElementProgress::OnChildAdd(Element* child)
 {
 	ElementProgress::OnChildAdd(child);
-	accessibility_state.OnChildAdd(child);
+	AccessibleElementSupport::OnChildAdd(child);
 }
 
 void AccessibleElementProgress::OnChildRemove(Element* child)
 {
 	ElementProgress::OnChildRemove(child);
-	accessibility_state.OnChildRemove(child);
+	AccessibleElementSupport::OnChildRemove(child);
 }
 
 } // namespace Rml

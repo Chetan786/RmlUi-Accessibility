@@ -19,7 +19,7 @@
 namespace Rml {
 
 AccessibleElementFormControlTextArea::AccessibleElementFormControlTextArea(const String& element_tag) :
-	ElementFormControlTextArea(element_tag), accessibility_state(*this)
+	ElementFormControlTextArea(element_tag)
 {}
 
 AccessibleElementFormControlTextArea::~AccessibleElementFormControlTextArea() = default;
@@ -225,13 +225,13 @@ void AccessibleElementFormControlTextArea::OnPseudoClassChange(const String& pse
 void AccessibleElementFormControlTextArea::OnChildAdd(Element* child)
 {
 	ElementFormControlTextArea::OnChildAdd(child);
-	accessibility_state.OnChildAdd(child);
+	AccessibleElementSupport::OnChildAdd(child);
 }
 
 void AccessibleElementFormControlTextArea::OnChildRemove(Element* child)
 {
 	ElementFormControlTextArea::OnChildRemove(child);
-	accessibility_state.OnChildRemove(child);
+	AccessibleElementSupport::OnChildRemove(child);
 }
 
 } // namespace Rml

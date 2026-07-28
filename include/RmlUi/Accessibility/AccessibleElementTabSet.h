@@ -7,15 +7,17 @@
 
 namespace Rml {
 
-class AccessibleElementTabSet : public ElementTabSet {
+class AccessibleElementTabSet : public ElementTabSet, public AccessibleElementSupport {
 public:
 	RMLUI_RTTI_DefineWithParent(AccessibleElementTabSet, ElementTabSet)
 
 	explicit AccessibleElementTabSet(const String& element_tag);
 	~AccessibleElementTabSet() override;
 
-	ElementAccessibilityState& GetAccessibilityState() { return accessibility_state.GetAccessibilityState(); }
-	const ElementAccessibilityState& GetAccessibilityState() const { return accessibility_state.GetAccessibilityState(); }
+	Element& GetOwnerElement() override { return *this; }
+	const Element& GetOwnerElement() const override { return *this; }
+	ElementAccessibilityState& GetAccessibilityState() override { return accessibility_state; }
+	const ElementAccessibilityState& GetAccessibilityState() const override { return accessibility_state; }
 
 protected:
 	void OnUpdate() override;
@@ -27,7 +29,7 @@ protected:
 	void OnChildRemove(Element* child) override;
 
 private:
-	AccessibleElementSupport accessibility_state;
+	ElementAccessibilityState accessibility_state{*this};
 	int observed_active_tab = -1;
 	int observed_tab_count = -1;
 };

@@ -5,7 +5,7 @@
 namespace Rml {
 
 AccessibleElementTabSet::AccessibleElementTabSet(const String& element_tag) :
-	ElementTabSet(element_tag), accessibility_state(*this)
+	ElementTabSet(element_tag)
 {}
 
 AccessibleElementTabSet::~AccessibleElementTabSet() = default;
@@ -51,14 +51,14 @@ void AccessibleElementTabSet::OnPropertyChange(const PropertyIdSet& changed_prop
 void AccessibleElementTabSet::OnChildAdd(Element* child)
 {
 	ElementTabSet::OnChildAdd(child);
-	accessibility_state.OnChildAdd(child);
+	AccessibleElementSupport::OnChildAdd(child);
 	accessibility_state.MarkDirty(AccessibilityDirtyFlag::Children | AccessibilityDirtyFlag::Subtree);
 }
 
 void AccessibleElementTabSet::OnChildRemove(Element* child)
 {
 	ElementTabSet::OnChildRemove(child);
-	accessibility_state.OnChildRemove(child);
+	AccessibleElementSupport::OnChildRemove(child);
 	accessibility_state.MarkDirty(AccessibilityDirtyFlag::Children | AccessibilityDirtyFlag::Subtree);
 }
 

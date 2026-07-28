@@ -16,15 +16,17 @@
 
 namespace Rml {
 
-class AccessibleElementFormControlSelect : public ElementFormControlSelect {
+class AccessibleElementFormControlSelect : public ElementFormControlSelect, public AccessibleElementSupport {
 public:
 	RMLUI_RTTI_DefineWithParent(AccessibleElementFormControlSelect, ElementFormControlSelect)
 
 	explicit AccessibleElementFormControlSelect(const String& element_tag);
 	~AccessibleElementFormControlSelect() override;
 
-	ElementAccessibilityState& GetAccessibilityState() { return accessibility_state.GetAccessibilityState(); }
-	const ElementAccessibilityState& GetAccessibilityState() const { return accessibility_state.GetAccessibilityState(); }
+	Element& GetOwnerElement() override { return *this; }
+	const Element& GetOwnerElement() const override { return *this; }
+	ElementAccessibilityState& GetAccessibilityState() override { return accessibility_state; }
+	const ElementAccessibilityState& GetAccessibilityState() const override { return accessibility_state; }
 
 protected:
 	void OnUpdate() override;
@@ -39,7 +41,7 @@ protected:
 private:
 	void UpdateAccessibilityState();
 
-	AccessibleElementSupport accessibility_state;
+	ElementAccessibilityState accessibility_state{*this};
 	String observed_value;
 	int observed_selection = -1;
 	bool observed_expanded = false;

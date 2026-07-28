@@ -4,81 +4,81 @@
 
 namespace Rml {
 
-AccessibleElementForm::AccessibleElementForm(const String& element_tag) : ElementForm(element_tag), accessibility_state(*this)
+AccessibleElementForm::AccessibleElementForm(const String& element_tag) : ElementForm(element_tag)
 {
-	accessibility_state.SetDefaultRole("form");
+	SetDefaultRole("form");
 }
-void AccessibleElementForm::OnResize() { ElementForm::OnResize(); accessibility_state.OnResize(); }
-void AccessibleElementForm::OnLayout() { ElementForm::OnLayout(); accessibility_state.OnLayout(); }
-void AccessibleElementForm::OnAttributeChange(const ElementAttributes& attributes) { ElementForm::OnAttributeChange(attributes); accessibility_state.OnAttributeChange(); }
-void AccessibleElementForm::OnPropertyChange(const PropertyIdSet& properties) { ElementForm::OnPropertyChange(properties); accessibility_state.OnPropertyChange(properties); }
-void AccessibleElementForm::OnPseudoClassChange(const String& pseudo_class, bool activate) { ElementForm::OnPseudoClassChange(pseudo_class, activate); accessibility_state.OnPseudoClassChange(pseudo_class); }
-void AccessibleElementForm::OnChildAdd(Element* child) { ElementForm::OnChildAdd(child); accessibility_state.OnChildAdd(child); }
-void AccessibleElementForm::OnChildRemove(Element* child) { ElementForm::OnChildRemove(child); accessibility_state.OnChildRemove(child); }
+void AccessibleElementForm::OnResize() { ElementForm::OnResize(); AccessibleElementSupport::OnResize(); }
+void AccessibleElementForm::OnLayout() { ElementForm::OnLayout(); AccessibleElementSupport::OnLayout(); }
+void AccessibleElementForm::OnAttributeChange(const ElementAttributes& attributes) { ElementForm::OnAttributeChange(attributes); AccessibleElementSupport::OnAttributeChange(); }
+void AccessibleElementForm::OnPropertyChange(const PropertyIdSet& properties) { ElementForm::OnPropertyChange(properties); AccessibleElementSupport::OnPropertyChange(properties); }
+void AccessibleElementForm::OnPseudoClassChange(const String& pseudo_class, bool activate) { ElementForm::OnPseudoClassChange(pseudo_class, activate); AccessibleElementSupport::OnPseudoClassChange(pseudo_class); }
+void AccessibleElementForm::OnChildAdd(Element* child) { ElementForm::OnChildAdd(child); AccessibleElementSupport::OnChildAdd(child); }
+void AccessibleElementForm::OnChildRemove(Element* child) { ElementForm::OnChildRemove(child); AccessibleElementSupport::OnChildRemove(child); }
 
 AccessibleElementLink::AccessibleElementLink(const String& element_tag) : AccessibleElement(element_tag)
 {
-	accessibility_support.SetDefaultRole("link");
+	SetDefaultRole("link");
 }
 
 AccessibleElementList::AccessibleElementList(const String& element_tag) : AccessibleElement(element_tag)
 {
-	accessibility_support.SetDefaultRole("list");
+	SetDefaultRole("list");
 }
 
 AccessibleElementListItem::AccessibleElementListItem(const String& element_tag) : AccessibleElement(element_tag)
 {
-	accessibility_support.SetDefaultRole("list-item");
+	SetDefaultRole("list-item");
 }
 
 AccessibleElementSeparator::AccessibleElementSeparator(const String& element_tag) : AccessibleElement(element_tag)
 {
-	accessibility_support.SetDefaultRole("separator");
+	SetDefaultRole("separator");
 }
 
 AccessibleElementFieldSet::AccessibleElementFieldSet(const String& element_tag) : AccessibleElement(element_tag)
 {
-	accessibility_support.SetDefaultRole("group");
+	SetDefaultRole("group");
 }
 
 AccessibleElementLegend::AccessibleElementLegend(const String& element_tag) : AccessibleElement(element_tag)
 {
-	accessibility_support.SetDefaultRole("legend");
+	SetDefaultRole("legend");
 }
 
 AccessibleElementTable::AccessibleElementTable(const String& element_tag) : AccessibleElement(element_tag)
 {
-	accessibility_support.SetDefaultRole("table");
+	SetDefaultRole("table");
 }
 
 AccessibleElementTableCaption::AccessibleElementTableCaption(const String& element_tag) : AccessibleElement(element_tag)
 {
-	accessibility_support.SetDefaultRole("caption");
+	SetDefaultRole("caption");
 }
 
 AccessibleElementTableRow::AccessibleElementTableRow(const String& element_tag) : AccessibleElement(element_tag)
 {
-	accessibility_support.SetDefaultRole("row");
+	SetDefaultRole("row");
 }
 
 AccessibleElementTableCell::AccessibleElementTableCell(const String& element_tag) : AccessibleElement(element_tag)
 {
-	accessibility_support.SetDefaultRole("cell");
+	SetDefaultRole("cell");
 }
 
 AccessibleElementTableHeaderCell::AccessibleElementTableHeaderCell(const String& element_tag) : AccessibleElement(element_tag)
 {
-	accessibility_support.SetDefaultRole("column-header");
+	SetDefaultRole("column-header");
 }
 
 AccessibleElementTableRowGroup::AccessibleElementTableRowGroup(const String& element_tag) : AccessibleElement(element_tag)
 {
-	accessibility_support.SetDefaultRole("row-group");
+	SetDefaultRole("row-group");
 }
 
 #define RML_DEFINE_SEMANTIC_ELEMENT(ClassName, RoleName) \
 	ClassName::ClassName(const String& element_tag) : AccessibleElement(element_tag) \
-	{ accessibility_support.SetDefaultRole(RoleName); }
+	{ SetDefaultRole(RoleName); }
 
 RML_DEFINE_SEMANTIC_ELEMENT(AccessibleElementMain, "main")
 RML_DEFINE_SEMANTIC_ELEMENT(AccessibleElementNavigation, "navigation")
@@ -94,7 +94,7 @@ RML_DEFINE_SEMANTIC_ELEMENT(AccessibleElementFigureCaption, "figure-caption")
 
 #define RML_DEFINE_SIMPLE_SEMANTIC_ELEMENT(ClassName, RoleName) \
 	ClassName::ClassName(const String& element_tag) : AccessibleElement(element_tag) \
-	{ accessibility_support.SetDefaultRole(RoleName); }
+	{ SetDefaultRole(RoleName); }
 RML_DEFINE_SIMPLE_SEMANTIC_ELEMENT(AccessibleElementMenu, "menu")
 RML_DEFINE_SIMPLE_SEMANTIC_ELEMENT(AccessibleElementMenuItem, "menu-item")
 RML_DEFINE_SIMPLE_SEMANTIC_ELEMENT(AccessibleElementDescriptionList, "description-list")
@@ -102,7 +102,7 @@ RML_DEFINE_SIMPLE_SEMANTIC_ELEMENT(AccessibleElementDescriptionTerm, "list-item"
 RML_DEFINE_SIMPLE_SEMANTIC_ELEMENT(AccessibleElementDescriptionDetails, "list-item")
 AccessibleElementDisclosure::AccessibleElementDisclosure(const String& element_tag) : AccessibleElement(element_tag)
 {
-	accessibility_support.SetDefaultRole("disclosure-triangle");
+	SetDefaultRole("disclosure-triangle");
 	// RmlUi does not have native <summary> behavior. Match the conventional
 	// disclosure control by making it a sequential focus stop by default;
 	// document CSS can still override this with tab-index: none.
