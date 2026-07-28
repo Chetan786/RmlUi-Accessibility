@@ -23,7 +23,7 @@ void ElementAccessibilityState::MarkDirty(AccessibilityDirtyFlag flags)
 void ElementAccessibilityState::InvalidateRadioGroupMembership()
 {
 	if (bridge)
-		bridge->radio_groups_dirty = true;
+		bridge->InvalidateRadioGroups(element);
 }
 
 void ElementAccessibilityState::OnChildAdd(Element* child)

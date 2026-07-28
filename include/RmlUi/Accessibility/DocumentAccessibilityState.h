@@ -1,0 +1,92 @@
+#pragma once
+
+#include "ElementAccessibilityState.h"
+
+#include <RmlUi/Core/ObserverPtr.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <deque>
+#include <limits>
+#include <optional>
+#include <unordered_map>
+#include <variant>
+#include <vector>
+
+namespace Rml {
+
+class Element;
+class ElementText;
+
+enum class AccessibilityPresentationMode;
+enum class AccessibilityRelationType { LabelledBy, DescribedBy, Label, Controls, Owns };
+
+struct AccessibilityRelation;
+
+struct AccessibilityRelationLink {
+	AccessibilityRelation** previous_next = nullptr;
+	AccessibilityRelation* next = nullptr;
+};
+
+struct AccessibilityRelationSource {
+	explicit AccessibilityRelationSource(Element& source_element);
+
+	ObserverPtr<Element> element;
+	AccessibilityRelation* dependents_head = nullptr;
+	std::uint64_t propagation_generation = 0;
+};
+
+struct AccessibilityRelation {
+	AccessibilityRelation(AccessibilityRelationType relation_type, AccessibilityRelationSource* relation_source,
+		ElementAccessibilityState* relation_target, std::size_t relation_slot_index) :
+		type(relation_type), source(relation_source), target(relation_target), slot_index(relation_slot_index)
+	{}
+
+	AccessibilityRelation(const AccessibilityRelation&) = delete;
+	AccessibilityRelation& operator=(const AccessibilityRelation&) = delete;
+	AccessibilityRelation(AccessibilityRelation&&) = delete;
+	AccessibilityRelation& operator=(AccessibilityRelation&&) = delete;
+
+	AccessibilityRelationType type;
+	AccessibilityRelationSource* source = nullptr;
+	ElementAccessibilityState* target = nullptr;
+	AccessibilityRelationLink source_link;
+	AccessibilityRelationLink target_link;
+	std::size_t slot_index = 0;
+};
+
+using AccessibilityRelationSlot = std::variant<std::size_t, AccessibilityRelation>;
+
+struct TrackedAccessibilityTextElement {
+	ObserverPtr<Element> element;
+	String text;
+};
+
+// Document-scoped ownership and reconciliation state. Global dirty queuing,
+// node snapshots, node identifiers, and AccessKit publication remain on the
+// bridge because all documents contribute to one application accessibility tree.
+class DocumentAccessibilityState {
+public:
+	DocumentAccessibilityState() = default;
+
+	DocumentAccessibilityState(const DocumentAccessibilityState&) = delete;
+	DocumentAccessibilityState& operator=(const DocumentAccessibilityState&) = delete;
+
+private:
+	friend class AccessibilityBridge;
+	friend class AccessibleElementDocument;
+
+	std::vector<ElementAccessibilityState*> bound_elements;
+	std::vector<TrackedAccessibilityTextElement> tracked_text_elements;
+	std::deque<AccessibilityRelationSlot> relation_slots;
+	std::unordered_map<Element*, AccessibilityRelationSource> relation_sources;
+	std::size_t first_free_relation_slot = std::numeric_limits<std::size_t>::max();
+	std::uint64_t relation_propagation_generation = 0;
+	bool accessibility_relations_dirty = false;
+	bool radio_groups_dirty = false;
+	String observed_title;
+	std::optional<AccessibilityPresentationMode> presentation_mode_override;
+	std::optional<AccessibilityPresentationMode> observed_presentation_mode;
+};
+
+} // namespace Rml

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "AccessibleElement.h"
+#include "DocumentAccessibilityState.h"
 
 #if defined(__clang__) || defined(__GNUC__)
 	#pragma GCC diagnostic push
@@ -38,44 +39,6 @@ enum class AccessibilityPresentationMode { Application, Document };
 class ElementText;
 class ElementFormControlInput;
 class ElementFormControlTextArea;
-
-enum class AccessibilityRelationType { LabelledBy, DescribedBy, Label, Controls, Owns };
-
-struct AccessibilityRelation;
-
-struct AccessibilityRelationLink {
-	AccessibilityRelation** previous_next = nullptr;
-	AccessibilityRelation* next = nullptr;
-};
-
-struct AccessibilityRelationSource {
-	explicit AccessibilityRelationSource(Element& source_element);
-
-	ObserverPtr<Element> element;
-	AccessibilityRelation* dependents_head = nullptr;
-	std::uint64_t propagation_generation = 0;
-};
-
-struct AccessibilityRelation {
-	AccessibilityRelation(AccessibilityRelationType relation_type, AccessibilityRelationSource* relation_source,
-		ElementAccessibilityState* relation_target, std::size_t relation_slot_index) :
-		type(relation_type), source(relation_source), target(relation_target), slot_index(relation_slot_index)
-	{}
-
-	AccessibilityRelation(const AccessibilityRelation&) = delete;
-	AccessibilityRelation& operator=(const AccessibilityRelation&) = delete;
-	AccessibilityRelation(AccessibilityRelation&&) = delete;
-	AccessibilityRelation& operator=(AccessibilityRelation&&) = delete;
-
-	AccessibilityRelationType type;
-	AccessibilityRelationSource* source = nullptr;
-	ElementAccessibilityState* target = nullptr;
-	AccessibilityRelationLink source_link;
-	AccessibilityRelationLink target_link;
-	std::size_t slot_index = 0;
-};
-
-using AccessibilityRelationSlot = std::variant<std::size_t, AccessibilityRelation>;
 
 enum class AccessibilityAnnouncementPriority { Polite, Assertive };
 
@@ -257,11 +220,6 @@ private:
 		std::size_t selection_focus = 0;
 	};
 
-	struct TrackedTextElement {
-		ObserverPtr<Element> element;
-		String text;
-	};
-
 	struct DirectAnnouncement {
 		AccessibilityNodeId node_id = 0;
 		StringView message;
@@ -271,9 +229,12 @@ private:
 	void BindSubtree(Element& element);
 	void UnbindSubtree(Element& element);
 	void DetachDocument();
+	AccessibleElementDocument* GetAttachedAccessibleDocument() const;
+	DocumentAccessibilityState* GetDocumentAccessibilityState(const Element& element) const;
 	void BindElement(ElementAccessibilityState& state);
 	void UnbindElement(ElementAccessibilityState& state);
 	void QueueDirtyElement(ElementAccessibilityState& state, AccessibilityDirtyFlag dirty_flags);
+	void InvalidateRadioGroups(Element& element);
 	void RemoveDirtyElement(ElementAccessibilityState& state);
 	void RebuildAccessibilityRelations();
 	void ResolveAccessibilityRelations(ElementAccessibilityState& target);
@@ -352,27 +313,16 @@ private:
 	std::vector<RegisteredElementInstancer> registered_element_instancers;
 	bool registered_element_instancers_restored = false;
 	ObserverPtr<Element> document;
-	String observed_document_title;
 	ElementAccessibilityState* dirty_head = nullptr;
-	std::vector<ElementAccessibilityState*> bound_elements;
-	std::deque<AccessibilityRelationSlot> relation_slots;
-	std::unordered_map<Element*, AccessibilityRelationSource> relation_sources;
-	std::size_t first_free_relation_slot = std::numeric_limits<std::size_t>::max();
-	std::uint64_t relation_propagation_generation = 0;
-	bool accessibility_relations_dirty = false;
-	bool radio_groups_dirty = false;
 	AccessibilityNodeId next_node_id = 1;
 	mutable std::mutex snapshot_mutex;
 	std::vector<NodeSnapshot> node_snapshot;
 	std::vector<AccessibilityNodeId> pending_node_update_ids;
 	std::optional<DirectAnnouncement> pending_direct_announcement;
-	std::optional<AccessibilityPresentationMode> presentation_mode_override;
-	std::optional<AccessibilityPresentationMode> observed_presentation_mode;
 	AccessibilityNodeId published_document_node_id = 0;
 	AccessibilityNodeId published_direct_announcement_node_id = 0;
 	bool direct_announcement_update_built = false;
 	std::vector<AccessibilityNodeId> removed_node_ids;
-	std::vector<TrackedTextElement> tracked_text_elements;
 	std::mutex pending_action_mutex;
 	std::vector<PendingAction> pending_actions;
 	AccessibilityWakeCallback wake_callback = nullptr;

@@ -2,6 +2,7 @@
 
 #include "ElementAccessibilityState.h"
 #include "AccessibleElementSupport.h"
+#include "DocumentAccessibilityState.h"
 
 #if defined(__clang__) || defined(__GNUC__)
 	#pragma GCC diagnostic push
@@ -66,7 +67,13 @@ protected:
 	void OnChildRemove(Element* child) override;
 
 private:
+	friend class AccessibilityBridge;
+
+	DocumentAccessibilityState& GetDocumentAccessibilityState() { return document_accessibility_state; }
+	const DocumentAccessibilityState& GetDocumentAccessibilityState() const { return document_accessibility_state; }
+
 	ElementAccessibilityState accessibility_state{*this};
+	DocumentAccessibilityState document_accessibility_state;
 };
 
 } // namespace Rml

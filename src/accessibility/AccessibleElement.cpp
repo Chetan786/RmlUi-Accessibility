@@ -68,7 +68,16 @@ void AccessibleElement::OnChildRemove(Element* child)
 
 AccessibleElementDocument::AccessibleElementDocument(const String& element_tag) : ElementDocument(element_tag) {}
 
-AccessibleElementDocument::~AccessibleElementDocument() = default;
+AccessibleElementDocument::~AccessibleElementDocument()
+{
+	// RmlUi destroys the document object before the Element base releases its
+	// descendants. The bridge must therefore detach all element-owned state in
+	// OnDocumentUnload while the complete subtree is still valid.
+	RMLUI_ASSERT(document_accessibility_state.bound_elements.empty());
+	RMLUI_ASSERT(document_accessibility_state.tracked_text_elements.empty());
+	RMLUI_ASSERT(document_accessibility_state.relation_sources.empty());
+	RMLUI_ASSERT(document_accessibility_state.relation_slots.empty());
+}
 
 void AccessibleElementDocument::OnResize()
 {
