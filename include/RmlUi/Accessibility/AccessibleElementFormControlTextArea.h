@@ -23,11 +23,13 @@ public:
 	explicit AccessibleElementFormControlTextArea(const String& element_tag);
 	~AccessibleElementFormControlTextArea() override;
 
+private:
 	Element& GetOwnerElement() override { return *this; }
 	const Element& GetOwnerElement() const override { return *this; }
 	ElementAccessibilityState& GetAccessibilityState() override { return accessibility_state; }
 	const ElementAccessibilityState& GetAccessibilityState() const override { return accessibility_state; }
 
+public:
 	// RmlUi's widget currently loses vertical cursor movement for some short,
 	// explicit-newline layouts. Keep the accessibility-facing caret usable by
 	// applying the same line/column movement to the textarea's canonical value.

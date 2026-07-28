@@ -229,6 +229,8 @@ private:
 	void BindSubtree(Element& element);
 	void UnbindSubtree(Element& element);
 	void DetachDocument();
+	ElementAccessibilityState* GetElementAccessibilityState(Element* element) const;
+	const ElementAccessibilityState* GetElementAccessibilityState(const Element* element) const;
 	AccessibleElementDocument* GetAttachedAccessibleDocument() const;
 	DocumentAccessibilityState* GetDocumentAccessibilityState(const Element& element) const;
 	void BindElement(ElementAccessibilityState& state);

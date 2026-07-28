@@ -32,6 +32,7 @@ public:
 	void InvalidateRadioGroupMembership() { GetAccessibilityState().InvalidateRadioGroupMembership(); }
 	bool ReapplyTextSelectionOverride(int anchor, int focus) { return GetAccessibilityState().ReapplyTextSelectionOverride(anchor, focus); }
 
+protected:
 	void OnResize();
 	void OnLayout();
 	void OnAttributeChange();
@@ -41,6 +42,8 @@ public:
 	void OnChildRemove(Element* child);
 
 private:
+	friend class AccessibilityBridge;
+
 	virtual Element& GetOwnerElement() = 0;
 	virtual const Element& GetOwnerElement() const = 0;
 	virtual ElementAccessibilityState& GetAccessibilityState() = 0;

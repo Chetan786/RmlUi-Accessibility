@@ -14,6 +14,7 @@ public:
 	explicit AccessibleElementTabSet(const String& element_tag);
 	~AccessibleElementTabSet() override;
 
+private:
 	Element& GetOwnerElement() override { return *this; }
 	const Element& GetOwnerElement() const override { return *this; }
 	ElementAccessibilityState& GetAccessibilityState() override { return accessibility_state; }

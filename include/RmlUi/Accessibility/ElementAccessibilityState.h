@@ -122,7 +122,4 @@ private:
 	AccessibilityRelation** relations_tail_next = &relations_head;
 };
 
-ElementAccessibilityState* GetElementAccessibilityState(Element* element);
-const ElementAccessibilityState* GetElementAccessibilityState(const Element* element);
-
 } // namespace Rml

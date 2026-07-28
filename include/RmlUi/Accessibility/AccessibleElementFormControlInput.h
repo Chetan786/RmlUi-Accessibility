@@ -23,6 +23,7 @@ public:
 	explicit AccessibleElementFormControlInput(const String& element_tag);
 	~AccessibleElementFormControlInput() override;
 
+private:
 	Element& GetOwnerElement() override { return *this; }
 	const Element& GetOwnerElement() const override { return *this; }
 	ElementAccessibilityState& GetAccessibilityState() override { return accessibility_state; }

@@ -179,22 +179,20 @@ bool SetTextSelection(TextControl& control, std::size_t anchor, std::size_t focu
 }
 
 bool ConvertTextRunOffsetToTextAreaOffset(
-	ElementFormControlTextArea& text_area, AccessibilityNodeId node_id, std::size_t run_offset, std::size_t& result)
+	ElementFormControlTextArea& text_area, const ElementAccessibilityState& state,
+	AccessibilityNodeId node_id, std::size_t run_offset, std::size_t& result)
 {
-	const ElementAccessibilityState* state = GetElementAccessibilityState(&text_area);
-	if (!state)
-		return false;
 	const String& value = text_area.GetValue();
 	const std::size_t character_count = StringUtilities::LengthUTF8(value);
 	// Some AT-SPI implementations address the text container itself rather than
 	// the text run containing the position. In that case the offset is already
 	// relative to the complete textarea value.
-	if (node_id == state->GetNodeId() || node_id == 0)
+	if (node_id == state.GetNodeId() || node_id == 0)
 	{
 		result = std::min(run_offset, character_count);
 		return true;
 	}
-	const auto& text_run_node_ids = state->GetTextRunNodeIds();
+	const auto& text_run_node_ids = state.GetTextRunNodeIds();
 	const auto iterator = std::find(text_run_node_ids.begin(), text_run_node_ids.end(), node_id);
 	if (iterator == text_run_node_ids.end())
 		return false;
@@ -680,19 +678,20 @@ bool AccessibilityBridge::ProcessPendingActions()
 				text_area->GetSelection(&native_anchor, &native_focus, nullptr);
 				std::size_t anchor = 0;
 				std::size_t focus = 0;
-				const bool anchor_valid = ConvertTextRunOffsetToTextAreaOffset(
-					*text_area, action.selection_anchor_node, action.selection_anchor, anchor);
-				const bool focus_valid = ConvertTextRunOffsetToTextAreaOffset(
-					*text_area, action.selection_focus_node, action.selection_focus, focus);
+				ElementAccessibilityState* text_state = GetElementAccessibilityState(text_area);
+				const bool anchor_valid = text_state && ConvertTextRunOffsetToTextAreaOffset(
+					*text_area, *text_state, action.selection_anchor_node, action.selection_anchor, anchor);
+				const bool focus_valid = text_state && ConvertTextRunOffsetToTextAreaOffset(
+					*text_area, *text_state, action.selection_focus_node, action.selection_focus, focus);
 				if (anchor_valid && focus_valid)
 					handled_action = SetTextSelection(*text_area, anchor, focus);
 				if (handled_action)
 				{
-					if (ElementAccessibilityState* state = GetElementAccessibilityState(text_area))
+					if (text_state)
 					{
-						state->SetTextSelectionOverride(static_cast<int>(anchor), static_cast<int>(focus),
+						text_state->SetTextSelectionOverride(static_cast<int>(anchor), static_cast<int>(focus),
 							native_anchor, native_focus);
-						state->MarkDirty(AccessibilityDirtyFlag::Semantics);
+						text_state->MarkDirty(AccessibilityDirtyFlag::Semantics);
 					}
 				}
 			}
@@ -929,6 +928,42 @@ void AccessibilityBridge::DetachDocument()
 AccessibleElementDocument* AccessibilityBridge::GetAttachedAccessibleDocument() const
 {
 	return document ? rmlui_dynamic_cast<AccessibleElementDocument*>(document.get()) : nullptr;
+}
+
+ElementAccessibilityState* AccessibilityBridge::GetElementAccessibilityState(Element* element) const
+{
+	if (!element)
+		return nullptr;
+
+	auto get_state = [](AccessibleElementSupport& support) {
+		return &support.GetAccessibilityState();
+	};
+
+	if (auto* accessible_document = rmlui_dynamic_cast<AccessibleElementDocument*>(element))
+		return get_state(*accessible_document);
+	if (auto* accessible_input = rmlui_dynamic_cast<AccessibleElementFormControlInput*>(element))
+		return get_state(*accessible_input);
+	if (auto* accessible_select = rmlui_dynamic_cast<AccessibleElementFormControlSelect*>(element))
+		return get_state(*accessible_select);
+	if (auto* accessible_text_area = rmlui_dynamic_cast<AccessibleElementFormControlTextArea*>(element))
+		return get_state(*accessible_text_area);
+	if (auto* accessible_image = rmlui_dynamic_cast<AccessibleElementImage*>(element))
+		return get_state(*accessible_image);
+	if (auto* accessible_progress = rmlui_dynamic_cast<AccessibleElementProgress*>(element))
+		return get_state(*accessible_progress);
+	if (auto* accessible_tab_set = rmlui_dynamic_cast<AccessibleElementTabSet*>(element))
+		return get_state(*accessible_tab_set);
+	if (auto* accessible_form = rmlui_dynamic_cast<AccessibleElementForm*>(element))
+		return get_state(*accessible_form);
+	if (auto* accessible_element = rmlui_dynamic_cast<AccessibleElement*>(element))
+		return get_state(*accessible_element);
+
+	return nullptr;
+}
+
+const ElementAccessibilityState* AccessibilityBridge::GetElementAccessibilityState(const Element* element) const
+{
+	return GetElementAccessibilityState(const_cast<Element*>(element));
 }
 
 DocumentAccessibilityState* AccessibilityBridge::GetDocumentAccessibilityState(const Element& element) const
