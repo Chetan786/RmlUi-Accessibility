@@ -471,9 +471,9 @@ void AccessibilityBridge::RemoveDocument(ElementDocument& removed_document)
 		return;
 
 	auto* accessible_document = rmlui_dynamic_cast<AccessibleElementDocument*>(&removed_document);
+	documents.erase(item);
 	if (accessible_document)
 		DetachDocument(*accessible_document);
-	documents.erase(item);
 }
 
 void AccessibilityBridge::OnDocumentLoad(ElementDocument* loaded_document)
@@ -834,6 +834,8 @@ void AccessibilityBridge::Update()
 			if (auto* accessible_document = rmlui_dynamic_cast<AccessibleElementDocument*>(document.get()))
 				tree_changed |= CollectChangedGeometry(*accessible_document, pending_node_update_ids);
 		}
+		document_node_ids = CollectVisibleDocumentNodeIds();
+		tree_changed |= document_node_ids != published_document_node_ids;
 
 		if (tree_changed)
 			LogUpdate(pending_node_update_ids);
@@ -909,6 +911,8 @@ void AccessibilityBridge::DetachDocument(AccessibleElementDocument& accessible_d
 		for (const AccessibilityNodeId node_id : removed_node_ids)
 			tree_changed |= RemoveNodeSnapshot(node_id);
 		removed_node_ids.clear();
+		document_node_ids = CollectVisibleDocumentNodeIds();
+		tree_changed |= document_node_ids != published_document_node_ids;
 	}
 	const bool focus_changed = UpdateFocusedNodeId();
 	if (tree_changed || focus_changed)
@@ -2379,6 +2383,32 @@ bool AccessibilityBridge::UpdateFocusedNodeId()
 	return true;
 }
 
+std::vector<AccessibilityNodeId> AccessibilityBridge::CollectVisibleDocumentNodeIds() const
+{
+	std::vector<AccessibilityNodeId> result;
+	if (documents.empty() || !documents.front())
+		return result;
+
+	Context* context = documents.front()->GetContext();
+	if (!context)
+		return result;
+
+	result.reserve(documents.size());
+	for (int index = 0; index < context->GetNumDocuments(); ++index)
+	{
+		ElementDocument* current_document = context->GetDocument(index);
+		const auto tracked = std::find_if(documents.begin(), documents.end(),
+			[current_document](const ObserverPtr<Element>& candidate) { return candidate == current_document; });
+		if (tracked == documents.end() || !current_document || !current_document->IsVisible(true))
+			continue;
+
+		const ElementAccessibilityState* state = GetElementAccessibilityState(current_document);
+		if (state && state->GetNodeId() != 0 && FindNodeSnapshot(state->GetNodeId()))
+			result.push_back(state->GetNodeId());
+	}
+	return result;
+}
+
 void AccessibilityBridge::InitialiseAccessKit()
 {
 #if defined(RMLUI_ACCESSKIT_UNIX)
@@ -2574,11 +2604,11 @@ accesskit_node* AccessibilityBridge::BuildAccessKitNode(const NodeSnapshot& snap
 }
 
 accesskit_node* AccessibilityBridge::BuildAccessKitWindowNode(
-	AccessibilityNodeId document_node_id, AccessibilityNodeId announcement_node_id) const
+	const std::vector<AccessibilityNodeId>& child_document_node_ids, AccessibilityNodeId announcement_node_id) const
 {
 	accesskit_node* node = accesskit_node_new(ACCESSKIT_ROLE_WINDOW);
 	accesskit_node_set_label(node, "RmlUi");
-	if (document_node_id != 0)
+	for (const AccessibilityNodeId document_node_id : child_document_node_ids)
 		accesskit_node_push_child(node, document_node_id);
 	if (announcement_node_id != 0)
 		accesskit_node_push_child(node, announcement_node_id);
@@ -2605,12 +2635,10 @@ accesskit_tree_update* AccessibilityBridge::BuildAccessKitInitialTree()
 	accesskit_tree_set_toolkit_name(tree, "RmlUi");
 	accesskit_tree_update_set_tree(update, tree);
 
-	const auto document_iterator = std::find_if(node_snapshots.begin(), node_snapshots.end(),
-		[](const NodeSnapshot& node) { return node.role == "document" || node.role == "application"; });
-	published_document_node_id = document_iterator != node_snapshots.end() ? document_iterator->id : 0;
+	published_document_node_ids = document_node_ids;
 	published_direct_announcement_node_id = 0;
 	accesskit_tree_update_push_node(
-		update, accesskit_window_node_id, BuildAccessKitWindowNode(published_document_node_id, 0));
+		update, accesskit_window_node_id, BuildAccessKitWindowNode(published_document_node_ids, 0));
 
 	for (const NodeSnapshot& snapshot_node : node_snapshots)
 		accesskit_tree_update_push_node(update, snapshot_node.id, BuildAccessKitNode(snapshot_node));
@@ -2622,12 +2650,9 @@ accesskit_tree_update* AccessibilityBridge::BuildAccessKitUpdate()
 {
 	const std::lock_guard lock(snapshot_mutex);
 	const std::size_t announcement_node_count = pending_direct_announcement ? 1 : 0;
-	const auto document_iterator = std::find_if(node_snapshots.begin(), node_snapshots.end(),
-		[](const NodeSnapshot& node) { return node.role == "document" || node.role == "application"; });
-	const AccessibilityNodeId document_node_id = document_iterator != node_snapshots.end() ? document_iterator->id : 0;
 	const AccessibilityNodeId announcement_node_id = pending_direct_announcement ? pending_direct_announcement->node_id :
 		published_direct_announcement_node_id;
-	const bool window_node_changed = document_node_id != published_document_node_id ||
+	const bool window_node_changed = document_node_ids != published_document_node_ids ||
 		announcement_node_id != published_direct_announcement_node_id;
 	accesskit_tree_update* update =
 		accesskit_tree_update_with_capacity_and_focus(
@@ -2642,8 +2667,8 @@ accesskit_tree_update* AccessibilityBridge::BuildAccessKitUpdate()
 	if (window_node_changed)
 	{
 		accesskit_tree_update_push_node(
-			update, accesskit_window_node_id, BuildAccessKitWindowNode(document_node_id, announcement_node_id));
-		published_document_node_id = document_node_id;
+			update, accesskit_window_node_id, BuildAccessKitWindowNode(document_node_ids, announcement_node_id));
+		published_document_node_ids = document_node_ids;
 		published_direct_announcement_node_id = announcement_node_id;
 	}
 	if (pending_direct_announcement)
@@ -2737,7 +2762,7 @@ void AccessibilityBridge::HandleAccessKitDeactivation(void* userdata)
 	AccessibilityBridge& bridge = *static_cast<AccessibilityBridge*>(userdata);
 	bridge.accesskit_active.store(false);
 	const std::lock_guard lock(bridge.snapshot_mutex);
-	bridge.published_document_node_id = 0;
+	bridge.published_document_node_ids.clear();
 	bridge.published_direct_announcement_node_id = 0;
 }
 

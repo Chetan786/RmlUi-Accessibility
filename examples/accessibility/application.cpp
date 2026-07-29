@@ -518,6 +518,32 @@ constexpr auto hello_world_document = R"RML(
 </rml>
 )RML";
 
+constexpr auto overlay_document = R"RML(
+<rml>
+<head>
+    <title>Accessibility Overlay</title>
+    <style>
+        body {
+            position: absolute;
+            right: 24px;
+            top: 24px;
+            padding: 16px;
+            background: #1f2937;
+            color: #f9fafb;
+            font-family: RmlUi;
+        }
+        button {
+            tab-index: auto;
+        }
+    </style>
+</head>
+<body>
+    <h2>Overlay heading</h2>
+    <button>Overlay action</button>
+</body>
+</rml>
+)RML";
+
 [[nodiscard]] std::string AssetPath(const char* relative_path) {
     const char* base_path = SDL_GetBasePath();
     return std::string{base_path != nullptr ? base_path : ""} + relative_path;
@@ -600,6 +626,37 @@ SDL_AppResult Application::OnEvent(SDL_Event& event) {
             }
             SDL_Log("Accessibility prototype radio-group member %s",
                     radio_group_member_visible_ ? "shown" : "hidden");
+            return SDL_APP_CONTINUE;
+        }
+
+        if (event.key.key == SDLK_F7) {
+            if (overlay_document_) {
+                auto* overlay = rmlui_dynamic_cast<Rml::ElementDocument*>(overlay_document_.get());
+                overlay_document_ = nullptr;
+                overlay->Close();
+                SDL_Log("Accessibility overlay document unloaded");
+            } else {
+                Rml::ElementDocument* overlay =
+                    context_->LoadDocumentFromMemory(overlay_document, "overlay.rml");
+                if (overlay == nullptr) {
+                    SDL_Log("Could not load the accessibility overlay document");
+                    return SDL_APP_FAILURE;
+                }
+                overlay_document_ = overlay->GetObserverPtr();
+                overlay->Show();
+                SDL_Log("Accessibility overlay document loaded");
+            }
+            return SDL_APP_CONTINUE;
+        }
+
+        if (event.key.key == SDLK_F8 && overlay_document_) {
+            auto* overlay = rmlui_dynamic_cast<Rml::ElementDocument*>(overlay_document_.get());
+            if (overlay->IsVisible()) {
+                overlay->Hide();
+            } else {
+                overlay->Show();
+            }
+            SDL_Log("Accessibility overlay document %s", overlay->IsVisible() ? "shown" : "hidden");
             return SDL_APP_CONTINUE;
         }
 
@@ -1001,6 +1058,7 @@ void Application::Shutdown() {
     switch (state_) {
     case State::Ready:
     case State::RmlUiInitialised:
+        overlay_document_ = nullptr;
         document_ = nullptr;
         Rml::Shutdown();
         context_ = nullptr;

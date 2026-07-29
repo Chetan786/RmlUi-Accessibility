@@ -47,6 +47,7 @@ private:
     Uint32 accessibility_event_type_ = 0;
     Rml::Context* context_ = nullptr;
     Rml::ObserverPtr<Rml::Element> document_;
+    Rml::ObserverPtr<Rml::Element> overlay_document_;
     std::optional<SystemInterface_SDL> system_interface_;
     std::optional<RenderInterface_SDL_GPU> render_interface_;
     std::optional<Rml::AccessibilityBridge> accessibility_bridge_;

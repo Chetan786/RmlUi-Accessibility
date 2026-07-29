@@ -21,6 +21,8 @@ XK_F3 = 0xFFC0
 XK_F4 = 0xFFC1
 XK_F5 = 0xFFC2
 XK_F6 = 0xFFC3
+XK_F7 = 0xFFC4
+XK_F8 = 0xFFC5
 XK_SPACE = 0x0020
 XK_LEFT = 0xFF51
 XK_UP = 0xFF52
@@ -868,6 +870,47 @@ def test_unloaded_document_is_replaced_without_stale_nodes(
         and node.get_name() == "Hello from an incremental update"
         for node in walk(lege_application)
     ))
+
+
+def test_multiple_documents_follow_visibility_and_lifecycle(
+    lege_application: Atspi.Accessible,
+) -> None:
+    window = find_node(lege_application, Atspi.Role.FRAME, "RmlUi")
+    assert window.get_child_count() == 1
+
+    synthesize_physical_key(XK_F7)
+    wait_for(lambda: any(
+        node.get_role() == Atspi.Role.HEADING and node.get_name() == "Overlay heading"
+        for node in walk(lege_application)
+    ))
+    wait_for(lambda: window.get_child_count() == 2)
+    assert [
+        window.get_child_at_index(index).get_name()
+        for index in range(window.get_child_count())
+    ] == ["RmlUi Accessibility Example", "Accessibility Overlay"]
+
+    overlay_action = find_node(lege_application, Atspi.Role.PUSH_BUTTON, "Overlay action")
+    assert Atspi.Component.grab_focus(overlay_action)
+    wait_for(lambda: overlay_action.get_state_set().contains(Atspi.StateType.FOCUSED))
+
+    synthesize_physical_key(XK_F8)
+    wait_for(lambda: window.get_child_count() == 1)
+    assert not any(
+        node.get_role() == Atspi.Role.HEADING and node.get_name() == "Overlay heading"
+        for node in walk(lege_application)
+    )
+    assert find_node(lege_application, Atspi.Role.HEADING, "Hello world")
+
+    synthesize_physical_key(XK_F8)
+    wait_for(lambda: window.get_child_count() == 2)
+    assert find_node(lege_application, Atspi.Role.HEADING, "Overlay heading")
+
+    synthesize_physical_key(XK_F7)
+    wait_for(lambda: window.get_child_count() == 1)
+    assert not any(
+        node.get_role() == Atspi.Role.HEADING and node.get_name() == "Overlay heading"
+        for node in walk(lege_application)
+    )
 
 
 def test_actions_update_the_accessible_tree(lege_application: Atspi.Accessible) -> None:

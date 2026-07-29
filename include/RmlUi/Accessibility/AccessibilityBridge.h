@@ -282,12 +282,13 @@ private:
 	Element* FindElementByNodeId(Element& element, AccessibilityNodeId node_id) const;
 	AccessibilityNodeId GetFocusedNodeId() const;
 	bool UpdateFocusedNodeId();
+	std::vector<AccessibilityNodeId> CollectVisibleDocumentNodeIds() const;
 	void InitialiseAccessKit();
 	void RestoreRegisteredElementInstancers();
 	void PublishAccessKitUpdate();
 	accesskit_node* BuildAccessKitNode(const NodeSnapshot& snapshot_node) const;
 	accesskit_node* BuildAccessKitWindowNode(
-		AccessibilityNodeId document_node_id, AccessibilityNodeId announcement_node_id) const;
+		const std::vector<AccessibilityNodeId>& child_document_node_ids, AccessibilityNodeId announcement_node_id) const;
 	accesskit_node* BuildAccessKitAnnouncementNode(const DirectAnnouncement& announcement) const;
 	accesskit_tree_update* BuildAccessKitInitialTree();
 	accesskit_tree_update* BuildAccessKitUpdate();
@@ -314,8 +315,9 @@ private:
 	std::vector<NodeSnapshot> node_snapshots;
 	std::vector<AccessibilityNodeId> pending_node_update_ids;
 	std::vector<AccessibilityNodeId> removed_node_ids;
+	std::vector<AccessibilityNodeId> document_node_ids;
 	std::optional<DirectAnnouncement> pending_direct_announcement;
-	AccessibilityNodeId published_document_node_id = 0;
+	std::vector<AccessibilityNodeId> published_document_node_ids;
 	AccessibilityNodeId published_direct_announcement_node_id = 0;
 	AccessibilityNodeId focused_node_id = 0;
 	bool direct_announcement_update_built = false;
