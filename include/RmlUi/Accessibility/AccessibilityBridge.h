@@ -51,7 +51,6 @@ public:
 	AccessibilityBridge(const AccessibilityBridge&) = delete;
 	AccessibilityBridge& operator=(const AccessibilityBridge&) = delete;
 
-	void AttachDocument(ElementDocument& document);
 	/// Register an accessibility-aware element instancer for an exact RmlUI tag.
 	/// The bridge retains the instancer for RmlUI's required lifetime.
 	void RegisterElementInstancer(const String& tag, ElementInstancer& instancer);
@@ -80,6 +79,7 @@ public:
 	void Update();
 
 	int GetEventClasses() override;
+	void OnDocumentLoad(ElementDocument* loaded_document) override;
 	void OnDocumentUnload(ElementDocument* unloaded_document) override;
 	void OnElementDestroy(Element* destroyed_element) override;
 	void OnShutdown() override;
@@ -221,6 +221,8 @@ private:
 
 	void BindSubtree(Element& element);
 	void UnbindSubtree(Element& element);
+	void AddDocument(ElementDocument& document);
+	void RemoveDocument(ElementDocument& document);
 	void DetachDocument();
 	ElementAccessibilityState* GetElementAccessibilityState(Element* element) const;
 	const ElementAccessibilityState* GetElementAccessibilityState(const Element* element) const;
@@ -302,6 +304,7 @@ private:
 	bool element_instancers_restored = false;
 
 	// RmlUi lifecycle and global invalidation state.
+	std::vector<ObserverPtr<Element>> documents;
 	ObserverPtr<Element> document;
 	ElementAccessibilityState* dirty_head = nullptr;
 	AccessibilityNodeId next_node_id = 1;

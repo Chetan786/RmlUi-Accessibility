@@ -966,7 +966,6 @@ bool Application::LoadPrototypeDocument() {
     }
     document_ = document->GetObserverPtr();
     document->Show();
-    accessibility_bridge_->AttachDocument(*document);
 
     alternate_content_visible_ = false;
     visibility_content_visible_ = true;

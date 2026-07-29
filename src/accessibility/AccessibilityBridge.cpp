@@ -354,6 +354,7 @@ AccessibilityBridge::~AccessibilityBridge()
 {
 	UnregisterPlugin(this);
 	DetachDocument();
+	documents.clear();
 	RestoreRegisteredElementInstancers();
 
 #if defined(RMLUI_ACCESSKIT_UNIX)
@@ -419,13 +420,8 @@ void AccessibilityBridge::RegisterStandardElementSemantics()
 	RegisterElement<AccessibleElementDisclosure>("summary");
 }
 
-void AccessibilityBridge::AttachDocument(ElementDocument& new_document)
+void AccessibilityBridge::AddDocument(ElementDocument& new_document)
 {
-	if (document == &new_document)
-		return;
-
-	DetachDocument();
-
 	auto* accessible_document = rmlui_dynamic_cast<AccessibleElementDocument*>(&new_document);
 	if (!accessible_document)
 	{
@@ -435,6 +431,27 @@ void AccessibilityBridge::AttachDocument(ElementDocument& new_document)
 		return;
 	}
 
+	if (!documents.empty())
+	{
+		Context* context = documents.front()->GetContext();
+		if (new_document.GetContext() != context)
+		{
+			Log::Message(Log::LT_WARNING,
+				"AccessibilityBridge ignored document '%s': multiple RmlUi contexts are not supported yet.",
+				new_document.GetSourceURL().c_str());
+			return;
+		}
+	}
+
+	const auto existing = std::find_if(documents.begin(), documents.end(),
+		[accessible_document](const ObserverPtr<Element>& item) { return item == accessible_document; });
+	if (existing != documents.end())
+		return;
+
+	documents.push_back(accessible_document->GetObserverPtr());
+	if (document)
+		return;
+
 	document = new_document.GetObserverPtr();
 	DocumentAccessibilityState& document_state = accessible_document->GetDocumentAccessibilityState();
 	document_state.observed_title = new_document.GetTitle();
@@ -443,15 +460,35 @@ void AccessibilityBridge::AttachDocument(ElementDocument& new_document)
 	document_state.radio_groups_dirty = true;
 }
 
-int AccessibilityBridge::GetEventClasses()
+void AccessibilityBridge::RemoveDocument(ElementDocument& removed_document)
 {
-	return Plugin::EVT_BASIC | Plugin::EVT_DOCUMENT | Plugin::EVT_ELEMENT;
+	const auto item = std::find_if(documents.begin(), documents.end(),
+		[&removed_document](const ObserverPtr<Element>& candidate) {
+			return candidate == &removed_document;
+		});
+	if (item == documents.end())
+		return;
+
+	if (document == &removed_document)
+		DetachDocument();
+	documents.erase(item);
+}
+
+void AccessibilityBridge::OnDocumentLoad(ElementDocument* loaded_document)
+{
+	if (loaded_document)
+		AddDocument(*loaded_document);
 }
 
 void AccessibilityBridge::OnDocumentUnload(ElementDocument* unloaded_document)
 {
-	if (document == unloaded_document)
-		DetachDocument();
+	if (unloaded_document)
+		RemoveDocument(*unloaded_document);
+}
+
+int AccessibilityBridge::GetEventClasses()
+{
+	return Plugin::EVT_BASIC | Plugin::EVT_DOCUMENT | Plugin::EVT_ELEMENT;
 }
 
 void AccessibilityBridge::OnElementDestroy(Element* destroyed_element)
@@ -463,6 +500,7 @@ void AccessibilityBridge::OnShutdown()
 {
 	RestoreRegisteredElementInstancers();
 	DetachDocument();
+	documents.clear();
 }
 
 void AccessibilityBridge::SetWindowFocus(bool is_focused)
