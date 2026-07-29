@@ -65,7 +65,6 @@ bool IsAccessibilityHidden(const Element& element)
 	return element.GetAttribute<bool>("data-a11y-hidden", false) || element.GetAttribute<bool>("aria-hidden", false);
 }
 
-constexpr accesskit_node_id accesskit_window_node_id = 0;
 constexpr std::size_t invalid_relation_slot = std::numeric_limits<std::size_t>::max();
 
 int GetNumAccessibilityChildren(const Element& element)
@@ -334,8 +333,52 @@ accesskit_role ToAccessKitRole(const String& role)
 
 AccessibilityRelationSource::AccessibilityRelationSource(Element& source_element) : element(source_element.GetObserverPtr()) {}
 
-AccessibilityBridge::AccessibilityBridge(AccessibilityWakeCallback new_wake_callback, void* new_wake_callback_userdata) :
-	wake_callback(new_wake_callback), wake_callback_userdata(new_wake_callback_userdata)
+Detail::ContextAccessibilityState::ContextAccessibilityState(
+	AccessibilityBridge& owner_bridge, Context& owner_context, AccessibilityNodeId root_node_id) :
+	bridge(owner_bridge), context(owner_context), public_interface(*this), window_node_id(root_node_id),
+	focused_node_id(root_node_id)
+{}
+
+Detail::ContextAccessibilityState::~ContextAccessibilityState()
+{
+#if defined(RMLUI_ACCESSKIT_UNIX)
+	if (accesskit_adapter)
+		accesskit_unix_adapter_free(accesskit_adapter);
+#endif
+}
+
+Context& AccessibilityContext::GetContext() const
+{
+	return state->context;
+}
+
+void AccessibilityContext::SetWindowFocus(bool focused)
+{
+	state->bridge.SetWindowFocus(*state, focused);
+}
+
+bool AccessibilityContext::IsActive() const
+{
+	return state->accesskit_active.load();
+}
+
+bool AccessibilityContext::Announce(StringView message, AccessibilityAnnouncementPriority priority)
+{
+	return state->bridge.Announce(*state, message, priority);
+}
+
+bool AccessibilityContext::ProcessPendingActions()
+{
+	return state->bridge.ProcessPendingActions(*state);
+}
+
+void AccessibilityContext::Update()
+{
+	state->bridge.Update(*state);
+}
+
+AccessibilityBridge::AccessibilityBridge(AccessibilityWakeCallback new_wake_callback) :
+	wake_callback(std::move(new_wake_callback))
 {
 	RegisterElement<AccessibleElement>("*");
 	RegisterElement<AccessibleElementDocument>("body");
@@ -347,28 +390,13 @@ AccessibilityBridge::AccessibilityBridge(AccessibilityWakeCallback new_wake_call
 	RegisterElement<AccessibleElementProgress>("progressbar");
 	RegisterElement<AccessibleElementTabSet>("tabset");
 	RegisterPlugin(this);
-	InitialiseAccessKit();
 }
 
 AccessibilityBridge::~AccessibilityBridge()
 {
 	UnregisterPlugin(this);
-	while (!documents.empty())
-	{
-		auto* accessible_document = rmlui_dynamic_cast<AccessibleElementDocument*>(documents.back().get());
-		documents.pop_back();
-		if (accessible_document)
-			DetachDocument(*accessible_document);
-	}
 	RestoreRegisteredElementInstancers();
-
-#if defined(RMLUI_ACCESSKIT_UNIX)
-	if (accesskit_adapter)
-		accesskit_unix_adapter_free(accesskit_adapter);
-#endif
-
-	while (dirty_head)
-		RemoveDirtyElement(*dirty_head);
+	DetachAllContexts();
 }
 
 void AccessibilityBridge::RegisterElementInstancer(const String& tag, ElementInstancer& instancer)
@@ -425,6 +453,78 @@ void AccessibilityBridge::RegisterStandardElementSemantics()
 	RegisterElement<AccessibleElementDisclosure>("summary");
 }
 
+AccessibilityBridge::ContextState* AccessibilityBridge::GetContextState(Context& context)
+{
+	const auto iterator = context_states.find(&context);
+	return iterator != context_states.end() ? &iterator->second : nullptr;
+}
+
+const AccessibilityBridge::ContextState* AccessibilityBridge::GetContextState(const Context& context) const
+{
+	const auto iterator = context_states.find(const_cast<Context*>(&context));
+	return iterator != context_states.end() ? &iterator->second : nullptr;
+}
+
+AccessibilityBridge::ContextState* AccessibilityBridge::GetContextState(const Element& element) const
+{
+	ElementDocument* document = element.GetOwnerDocument();
+	if (!document)
+		return nullptr;
+	auto* accessible_document = rmlui_dynamic_cast<AccessibleElementDocument*>(document);
+	return accessible_document ? accessible_document->GetDocumentAccessibilityState().context_state : nullptr;
+}
+
+AccessibilityContext* AccessibilityBridge::GetAccessibilityContext(Context& context)
+{
+	ContextState* context_state = GetContextState(context);
+	return context_state ? &context_state->public_interface : nullptr;
+}
+
+const AccessibilityContext* AccessibilityBridge::GetAccessibilityContext(const Context& context) const
+{
+	const ContextState* context_state = GetContextState(context);
+	return context_state ? &context_state->public_interface : nullptr;
+}
+
+bool AccessibilityBridge::IsActive() const
+{
+	return std::any_of(context_states.begin(), context_states.end(),
+		[](const auto& item) { return item.second.accesskit_active.load(); });
+}
+
+void AccessibilityBridge::OnContextCreate(Context* context)
+{
+	if (!context)
+		return;
+	auto [iterator, inserted] = context_states.try_emplace(context, *this, *context, next_node_id++);
+	if (inserted)
+		InitialiseAccessKit(iterator->second);
+}
+
+void AccessibilityBridge::OnContextDestroy(Context* context)
+{
+	if (!context)
+		return;
+	const auto iterator = context_states.find(context);
+	if (iterator == context_states.end())
+		return;
+
+	ContextState& context_state = iterator->second;
+	while (!context_state.documents.empty())
+	{
+		auto* document = rmlui_dynamic_cast<ElementDocument*>(context_state.documents.back().get());
+		if (!document)
+		{
+			context_state.documents.pop_back();
+			continue;
+		}
+		RemoveDocument(*document);
+	}
+	while (context_state.dirty_head)
+		RemoveDirtyElement(*context_state.dirty_head);
+	context_states.erase(iterator);
+}
+
 void AccessibilityBridge::AddDocument(ElementDocument& new_document)
 {
 	auto* accessible_document = rmlui_dynamic_cast<AccessibleElementDocument*>(&new_document);
@@ -436,25 +536,24 @@ void AccessibilityBridge::AddDocument(ElementDocument& new_document)
 		return;
 	}
 
-	if (!documents.empty())
+	Context* context = new_document.GetContext();
+	ContextState* context_state = context ? GetContextState(*context) : nullptr;
+	if (!context_state)
 	{
-		Context* context = documents.front()->GetContext();
-		if (new_document.GetContext() != context)
-		{
-			Log::Message(Log::LT_WARNING,
-				"AccessibilityBridge ignored document '%s': multiple RmlUi contexts are not supported yet.",
-				new_document.GetSourceURL().c_str());
-			return;
-		}
+		Log::Message(Log::LT_WARNING,
+			"AccessibilityBridge ignored document '%s': its RmlUi context is not tracked.",
+			new_document.GetSourceURL().c_str());
+		return;
 	}
 
-	const auto existing = std::find_if(documents.begin(), documents.end(),
+	const auto existing = std::find_if(context_state->documents.begin(), context_state->documents.end(),
 		[accessible_document](const ObserverPtr<Element>& item) { return item == accessible_document; });
-	if (existing != documents.end())
+	if (existing != context_state->documents.end())
 		return;
 
-	documents.push_back(accessible_document->GetObserverPtr());
+	context_state->documents.push_back(accessible_document->GetObserverPtr());
 	DocumentAccessibilityState& document_state = accessible_document->GetDocumentAccessibilityState();
+	document_state.context_state = context_state;
 	document_state.observed_title = new_document.GetTitle();
 	BindSubtree(new_document);
 	document_state.accessibility_relations_dirty = true;
@@ -463,17 +562,24 @@ void AccessibilityBridge::AddDocument(ElementDocument& new_document)
 
 void AccessibilityBridge::RemoveDocument(ElementDocument& removed_document)
 {
-	const auto item = std::find_if(documents.begin(), documents.end(),
+	auto* accessible_document = rmlui_dynamic_cast<AccessibleElementDocument*>(&removed_document);
+	if (!accessible_document)
+		return;
+	DocumentAccessibilityState& document_state = accessible_document->GetDocumentAccessibilityState();
+	ContextState* context_state = document_state.context_state;
+	if (!context_state)
+		return;
+
+	const auto item = std::find_if(context_state->documents.begin(), context_state->documents.end(),
 		[&removed_document](const ObserverPtr<Element>& candidate) {
 			return candidate == &removed_document;
 		});
-	if (item == documents.end())
+	if (item == context_state->documents.end())
 		return;
 
-	auto* accessible_document = rmlui_dynamic_cast<AccessibleElementDocument*>(&removed_document);
-	documents.erase(item);
-	if (accessible_document)
-		DetachDocument(*accessible_document);
+	context_state->documents.erase(item);
+	DetachDocument(*accessible_document);
+	document_state.context_state = nullptr;
 }
 
 void AccessibilityBridge::OnDocumentLoad(ElementDocument* loaded_document)
@@ -501,46 +607,61 @@ void AccessibilityBridge::OnElementDestroy(Element* destroyed_element)
 void AccessibilityBridge::OnShutdown()
 {
 	RestoreRegisteredElementInstancers();
-	while (!documents.empty())
-	{
-		auto* accessible_document = rmlui_dynamic_cast<AccessibleElementDocument*>(documents.back().get());
-		documents.pop_back();
-		if (accessible_document)
-			DetachDocument(*accessible_document);
-	}
+	DetachAllContexts();
 }
 
-void AccessibilityBridge::SetWindowFocus(bool is_focused)
+void AccessibilityBridge::DetachAllContexts()
 {
-	window_focused = is_focused;
+	for (auto& [context, context_state] : context_states)
+	{
+		(void)context;
+		while (!context_state.documents.empty())
+		{
+			auto* accessible_document =
+				rmlui_dynamic_cast<AccessibleElementDocument*>(context_state.documents.back().get());
+			context_state.documents.pop_back();
+			if (accessible_document)
+			{
+				DetachDocument(*accessible_document);
+				accessible_document->GetDocumentAccessibilityState().context_state = nullptr;
+			}
+		}
+	}
+	context_states.clear();
+}
+
+void AccessibilityBridge::SetWindowFocus(ContextState& context_state, bool is_focused)
+{
+	context_state.window_focused = is_focused;
 
 #if defined(RMLUI_ACCESSKIT_UNIX)
-	if (accesskit_adapter)
-		accesskit_unix_adapter_update_window_focus_state(accesskit_adapter, is_focused);
+	if (context_state.accesskit_adapter)
+		accesskit_unix_adapter_update_window_focus_state(context_state.accesskit_adapter, is_focused);
 #endif
 }
 
-bool AccessibilityBridge::Announce(StringView message, AccessibilityAnnouncementPriority priority)
+bool AccessibilityBridge::Announce(
+	ContextState& context_state, StringView message, AccessibilityAnnouncementPriority priority)
 {
 	if (message.empty())
 		return false;
 
 #if defined(RMLUI_ACCESSKIT_UNIX)
-	InitialiseAccessKit();
+	InitialiseAccessKit(context_state);
 	{
-		const std::lock_guard lock(snapshot_mutex);
-		pending_direct_announcement = DirectAnnouncement{next_node_id++, message, priority};
-		direct_announcement_update_built = false;
+		const std::lock_guard lock(context_state.snapshot_mutex);
+		context_state.pending_direct_announcement = DirectAnnouncement{next_node_id++, message, priority};
+		context_state.direct_announcement_update_built = false;
 	}
 
-	PublishAccessKitUpdate();
+	PublishAccessKitUpdate(context_state);
 
 	bool submitted = false;
 	{
-		const std::lock_guard lock(snapshot_mutex);
-		submitted = direct_announcement_update_built;
-		pending_direct_announcement.reset();
-		direct_announcement_update_built = false;
+		const std::lock_guard lock(context_state.snapshot_mutex);
+		submitted = context_state.direct_announcement_update_built;
+		context_state.pending_direct_announcement.reset();
+		context_state.direct_announcement_update_built = false;
 	}
 
 	const int log_message_length = static_cast<int>(
@@ -555,19 +676,19 @@ bool AccessibilityBridge::Announce(StringView message, AccessibilityAnnouncement
 #endif
 }
 
-bool AccessibilityBridge::ProcessPendingActions()
+bool AccessibilityBridge::ProcessPendingActions(ContextState& context_state)
 {
-	std::vector<PendingAction> actions;
 	{
-		const std::lock_guard lock(pending_action_mutex);
-		actions.swap(pending_actions);
+		const std::lock_guard lock(context_state.pending_action_mutex);
+		RMLUI_ASSERT(context_state.processing_actions.empty());
+		context_state.processing_actions.swap(context_state.pending_actions);
 	}
 
 	bool handled_action = false;
-	for (const PendingAction& action : actions)
+	for (const PendingAction& action : context_state.processing_actions)
 	{
 		Element* target = nullptr;
-		for (const ObserverPtr<Element>& document : documents)
+		for (const ObserverPtr<Element>& document : context_state.documents)
 		{
 			if (document)
 				target = FindElementByNodeId(*document.get(), action.target);
@@ -704,17 +825,18 @@ bool AccessibilityBridge::ProcessPendingActions()
 		}
 	}
 
+	context_state.processing_actions.clear();
 	return handled_action;
 }
 
-void AccessibilityBridge::Update()
+void AccessibilityBridge::Update(ContextState& context_state)
 {
 	std::vector<Element*> affected_elements;
 	std::vector<AccessibilityNodeId> inaccessible_node_ids;
-	if (documents.empty())
+	if (context_state.documents.empty())
 		return;
 
-	for (const ObserverPtr<Element>& document : documents)
+	for (const ObserverPtr<Element>& document : context_state.documents)
 	{
 		auto* accessible_document = rmlui_dynamic_cast<AccessibleElementDocument*>(document.get());
 		if (!accessible_document)
@@ -764,9 +886,9 @@ void AccessibilityBridge::Update()
 		accessible_document->CollectChangedTextElements(affected_elements);
 	}
 
-	while (dirty_head)
+	while (context_state.dirty_head)
 	{
-		ElementAccessibilityState& state = *dirty_head;
+		ElementAccessibilityState& state = *context_state.dirty_head;
 		const AccessibilityDirtyFlag dirty_flags = state.dirty_flags;
 		RemoveDirtyElement(state);
 		state.dirty_flags = AccessibilityDirtyFlag::None;
@@ -776,7 +898,7 @@ void AccessibilityBridge::Update()
 			// AT-SPI (and some other consumers) cache the interfaces exposed by
 			// an object path. Replace the document node when its presentation
 			// role changes so Document mode gets a fresh Text interface.
-			removed_node_ids.push_back(state.node_id);
+			context_state.removed_node_ids.push_back(state.node_id);
 			state.node_id = next_node_id++;
 			if (DocumentAccessibilityState* document_state = GetDocumentAccessibilityState(state.element))
 			{
@@ -818,36 +940,36 @@ void AccessibilityBridge::Update()
 
 	bool tree_changed = false;
 	{
-		const std::lock_guard lock(snapshot_mutex);
-		for (const AccessibilityNodeId node_id : removed_node_ids)
-			tree_changed |= RemoveNodeSnapshot(node_id);
-		removed_node_ids.clear();
+		const std::lock_guard lock(context_state.snapshot_mutex);
+		for (const AccessibilityNodeId node_id : context_state.removed_node_ids)
+			tree_changed |= RemoveNodeSnapshot(context_state, node_id);
+		context_state.removed_node_ids.clear();
 
 		for (const AccessibilityNodeId node_id : inaccessible_node_ids)
-			tree_changed |= RemoveNodeSnapshot(node_id);
+			tree_changed |= RemoveNodeSnapshot(context_state, node_id);
 
-		pending_node_update_ids.clear();
+		context_state.pending_node_update_ids.clear();
 		for (Element* element : affected_elements)
-			tree_changed |= UpdateElementSnapshots(*element, pending_node_update_ids);
-		for (const ObserverPtr<Element>& document : documents)
+			tree_changed |= UpdateElementSnapshots(*element, context_state.pending_node_update_ids);
+		for (const ObserverPtr<Element>& document : context_state.documents)
 		{
 			if (auto* accessible_document = rmlui_dynamic_cast<AccessibleElementDocument*>(document.get()))
-				tree_changed |= accessible_document->CollectChangedGeometry(pending_node_update_ids);
+				tree_changed |= accessible_document->CollectChangedGeometry(context_state.pending_node_update_ids);
 		}
-		document_node_ids = CollectVisibleDocumentNodeIds();
-		tree_changed |= document_node_ids != published_document_node_ids;
+		context_state.document_node_ids = CollectVisibleDocumentNodeIds(context_state);
+		tree_changed |= context_state.document_node_ids != context_state.published_document_node_ids;
 
 		if (tree_changed)
-			LogUpdate(pending_node_update_ids);
+			LogUpdate(context_state, context_state.pending_node_update_ids);
 	}
 
-	const bool focus_changed = UpdateFocusedNodeId();
-	InitialiseAccessKit();
+	const bool focus_changed = UpdateFocusedNodeId(context_state);
+	InitialiseAccessKit(context_state);
 	if (tree_changed || focus_changed)
-		PublishAccessKitUpdate();
+		PublishAccessKitUpdate(context_state);
 	{
-		const std::lock_guard lock(snapshot_mutex);
-		pending_node_update_ids.clear();
+		const std::lock_guard lock(context_state.snapshot_mutex);
+		context_state.pending_node_update_ids.clear();
 	}
 }
 
@@ -894,6 +1016,9 @@ void AccessibilityBridge::UnbindSubtree(Element& element)
 void AccessibilityBridge::DetachDocument(AccessibleElementDocument& accessible_document)
 {
 	DocumentAccessibilityState& document_state = accessible_document.GetDocumentAccessibilityState();
+	ContextState* context_state = document_state.context_state;
+	if (!context_state)
+		return;
 
 	accessible_document.ClearAccessibilityRelations();
 
@@ -907,25 +1032,25 @@ void AccessibilityBridge::DetachDocument(AccessibleElementDocument& accessible_d
 
 	bool tree_changed = false;
 	{
-		const std::lock_guard lock(snapshot_mutex);
-		for (const AccessibilityNodeId node_id : removed_node_ids)
-			tree_changed |= RemoveNodeSnapshot(node_id);
-		removed_node_ids.clear();
-		document_node_ids = CollectVisibleDocumentNodeIds();
-		tree_changed |= document_node_ids != published_document_node_ids;
+		const std::lock_guard lock(context_state->snapshot_mutex);
+		for (const AccessibilityNodeId node_id : context_state->removed_node_ids)
+			tree_changed |= RemoveNodeSnapshot(*context_state, node_id);
+		context_state->removed_node_ids.clear();
+		context_state->document_node_ids = CollectVisibleDocumentNodeIds(*context_state);
+		tree_changed |= context_state->document_node_ids != context_state->published_document_node_ids;
 	}
-	const bool focus_changed = UpdateFocusedNodeId();
+	const bool focus_changed = UpdateFocusedNodeId(*context_state);
 	if (tree_changed || focus_changed)
-		PublishAccessKitUpdate();
+		PublishAccessKitUpdate(*context_state);
 	{
-		const std::lock_guard lock(snapshot_mutex);
-		pending_node_update_ids.clear();
+		const std::lock_guard lock(context_state->snapshot_mutex);
+		context_state->pending_node_update_ids.clear();
 	}
 
 	{
-		const std::lock_guard lock(pending_action_mutex);
-		std::erase_if(pending_actions, [this](const PendingAction& action) {
-			return FindNodeSnapshot(action.target) == nullptr;
+		const std::lock_guard lock(context_state->pending_action_mutex);
+		std::erase_if(context_state->pending_actions, [this, context_state](const PendingAction& action) {
+			return FindNodeSnapshot(*context_state, action.target) == nullptr;
 		});
 	}
 }
@@ -1006,11 +1131,15 @@ void AccessibilityBridge::UnbindElement(ElementAccessibilityState& state)
 	RemoveDirtyElement(state);
 	if (DocumentAccessibilityState* document_state = GetDocumentAccessibilityState(state.element))
 		std::erase(document_state->bound_elements, &state);
-	removed_node_ids.push_back(state.node_id);
-	for (const AccessibilityNodeId text_run_node_id : state.text_run_node_ids)
-		removed_node_ids.push_back(text_run_node_id);
-	if (state.document_text_run_node_id != 0)
-		removed_node_ids.push_back(state.document_text_run_node_id);
+	ContextState* context_state = GetContextState(state.element);
+	if (context_state)
+	{
+		context_state->removed_node_ids.push_back(state.node_id);
+		for (const AccessibilityNodeId text_run_node_id : state.text_run_node_ids)
+			context_state->removed_node_ids.push_back(text_run_node_id);
+		if (state.document_text_run_node_id != 0)
+			context_state->removed_node_ids.push_back(state.document_text_run_node_id);
+	}
 	state.dirty_flags = AccessibilityDirtyFlag::None;
 	state.node_id = 0;
 	state.text_run_node_ids.clear();
@@ -1033,11 +1162,14 @@ void AccessibilityBridge::QueueDirtyElement(ElementAccessibilityState& state, Ac
 	if (state.dirty_link.previous_next)
 		return;
 
-	state.dirty_link.next = dirty_head;
-	if (dirty_head)
-		dirty_head->dirty_link.previous_next = &state.dirty_link.next;
-	dirty_head = &state;
-	state.dirty_link.previous_next = &dirty_head;
+	ContextState* context_state = GetContextState(state.element);
+	if (!context_state)
+		return;
+	state.dirty_link.next = context_state->dirty_head;
+	if (context_state->dirty_head)
+		context_state->dirty_head->dirty_link.previous_next = &state.dirty_link.next;
+	context_state->dirty_head = &state;
+	state.dirty_link.previous_next = &context_state->dirty_head;
 }
 
 void AccessibilityBridge::InvalidateRadioGroups(Element& element)
@@ -1292,9 +1424,12 @@ bool AccessibilityBridge::IsElementInVisibleDocument(const Element& element) con
 	const ElementDocument* owner_document = element.GetOwnerDocument();
 	if (!owner_document || !owner_document->IsVisible(true))
 		return false;
-	const auto tracked = std::find_if(documents.begin(), documents.end(),
+	const ContextState* context_state = GetContextState(element);
+	if (!context_state)
+		return false;
+	const auto tracked = std::find_if(context_state->documents.begin(), context_state->documents.end(),
 		[owner_document](const ObserverPtr<Element>& candidate) { return candidate == owner_document; });
-	return tracked != documents.end() && element.IsVisible(true);
+	return tracked != context_state->documents.end() && element.IsVisible(true);
 }
 
 bool AccessibilityBridge::IsElementIncludedInAccessibilityTree(const Element& element) const
@@ -1335,6 +1470,9 @@ bool AccessibilityBridge::UpdateElementSnapshots(Element& element, std::vector<A
 {
 	if (!IsElementIncludedInAccessibilityTree(element))
 		return false;
+	ContextState* context_state = GetContextState(element);
+	if (!context_state)
+		return false;
 
 	const ElementAccessibilityState* state = GetElementAccessibilityState(&element);
 	const std::vector<AccessibilityNodeId> old_text_run_node_ids = state ? state->text_run_node_ids : std::vector<AccessibilityNodeId>{};
@@ -1344,33 +1482,34 @@ bool AccessibilityBridge::UpdateElementSnapshots(Element& element, std::vector<A
 	const bool has_document_text_run = IsDocumentTextRole(node.role) &&
 		GetPresentationMode(element) == AccessibilityPresentationMode::Document;
 
-	bool changed = UpdateNodeSnapshot(std::move(node), changed_node_ids);
+	bool changed = UpdateNodeSnapshot(*context_state, std::move(node), changed_node_ids);
 	if (has_text_run && state)
 	{
 		if (auto* input = rmlui_dynamic_cast<ElementFormControlInput*>(&element))
 		{
 			if (!state->text_run_node_ids.empty())
-				changed |= UpdateNodeSnapshot(BuildTextRunSnapshot(*input, state->text_run_node_ids.front()), changed_node_ids);
+				changed |= UpdateNodeSnapshot(
+					*context_state, BuildTextRunSnapshot(*input, state->text_run_node_ids.front()), changed_node_ids);
 		}
 		else if (auto* text_area = rmlui_dynamic_cast<ElementFormControlTextArea*>(&element))
 		{
 			for (NodeSnapshot text_run : BuildTextRunSnapshots(*text_area, state->text_run_node_ids))
-				changed |= UpdateNodeSnapshot(std::move(text_run), changed_node_ids);
+				changed |= UpdateNodeSnapshot(*context_state, std::move(text_run), changed_node_ids);
 		}
 	}
 	if (has_document_text_run && state && state->document_text_run_node_id != 0)
-		changed |= UpdateNodeSnapshot(
+		changed |= UpdateNodeSnapshot(*context_state,
 			BuildDocumentTextRunSnapshot(element, state->document_text_run_node_id), changed_node_ids);
 	const auto& current_text_run_node_ids = state ? state->text_run_node_ids : old_text_run_node_ids;
 	for (const AccessibilityNodeId old_id : old_text_run_node_ids)
 	{
 		if (std::find(current_text_run_node_ids.begin(), current_text_run_node_ids.end(), old_id) ==
 			current_text_run_node_ids.end())
-			changed |= RemoveNodeSnapshot(old_id);
+			changed |= RemoveNodeSnapshot(*context_state, old_id);
 	}
 	const AccessibilityNodeId current_document_text_run_node_id = state ? state->document_text_run_node_id : 0;
 	if (old_document_text_run_node_id != 0 && old_document_text_run_node_id != current_document_text_run_node_id)
-		changed |= RemoveNodeSnapshot(old_document_text_run_node_id);
+		changed |= RemoveNodeSnapshot(*context_state, old_document_text_run_node_id);
 	return changed;
 }
 
@@ -1904,7 +2043,7 @@ void AccessibilityBridge::AppendDocumentTextRunChildren(
 	}
 }
 
-bool AccessibilityBridge::NodeSnapshot::IsEquivalentTo(const NodeSnapshot& other) const
+bool Detail::NodeSnapshot::IsEquivalentTo(const NodeSnapshot& other) const
 {
 	return id == other.id && role == other.role && name == other.name && description == other.description &&
 		value == other.value && placeholder == other.placeholder && level == other.level &&
@@ -1930,29 +2069,32 @@ bool AccessibilityBridge::NodeSnapshot::IsEquivalentTo(const NodeSnapshot& other
 		radio_group == other.radio_group && children == other.children;
 }
 
-AccessibilityBridge::NodeSnapshot* AccessibilityBridge::FindNodeSnapshot(AccessibilityNodeId node_id)
+AccessibilityBridge::NodeSnapshot* AccessibilityBridge::FindNodeSnapshot(
+	ContextState& context_state, AccessibilityNodeId node_id)
 {
-	const auto iterator = std::find_if(node_snapshots.begin(), node_snapshots.end(),
+	const auto iterator = std::find_if(context_state.node_snapshots.begin(), context_state.node_snapshots.end(),
 		[node_id](const NodeSnapshot& node) { return node.id == node_id; });
-	return iterator != node_snapshots.end() ? &*iterator : nullptr;
+	return iterator != context_state.node_snapshots.end() ? &*iterator : nullptr;
 }
 
-const AccessibilityBridge::NodeSnapshot* AccessibilityBridge::FindNodeSnapshot(AccessibilityNodeId node_id) const
+const AccessibilityBridge::NodeSnapshot* AccessibilityBridge::FindNodeSnapshot(
+	const ContextState& context_state, AccessibilityNodeId node_id) const
 {
-	const auto iterator = std::find_if(node_snapshots.begin(), node_snapshots.end(),
+	const auto iterator = std::find_if(context_state.node_snapshots.begin(), context_state.node_snapshots.end(),
 		[node_id](const NodeSnapshot& node) { return node.id == node_id; });
-	return iterator != node_snapshots.end() ? &*iterator : nullptr;
+	return iterator != context_state.node_snapshots.end() ? &*iterator : nullptr;
 }
 
-bool AccessibilityBridge::UpdateNodeSnapshot(NodeSnapshot node, std::vector<AccessibilityNodeId>& changed_node_ids)
+bool AccessibilityBridge::UpdateNodeSnapshot(
+	ContextState& context_state, NodeSnapshot node, std::vector<AccessibilityNodeId>& changed_node_ids)
 {
-	auto iterator = std::find_if(node_snapshots.begin(), node_snapshots.end(),
+	auto iterator = std::find_if(context_state.node_snapshots.begin(), context_state.node_snapshots.end(),
 		[&node](const NodeSnapshot& existing) { return existing.id == node.id; });
-	if (iterator != node_snapshots.end() && iterator->IsEquivalentTo(node))
+	if (iterator != context_state.node_snapshots.end() && iterator->IsEquivalentTo(node))
 		return false;
 
-	if (iterator == node_snapshots.end())
-		node_snapshots.push_back(node);
+	if (iterator == context_state.node_snapshots.end())
+		context_state.node_snapshots.push_back(node);
 	else
 		*iterator = node;
 	if (std::find(changed_node_ids.begin(), changed_node_ids.end(), node.id) == changed_node_ids.end())
@@ -1960,10 +2102,11 @@ bool AccessibilityBridge::UpdateNodeSnapshot(NodeSnapshot node, std::vector<Acce
 	return true;
 }
 
-bool AccessibilityBridge::RemoveNodeSnapshot(AccessibilityNodeId node_id)
+bool AccessibilityBridge::RemoveNodeSnapshot(ContextState& context_state, AccessibilityNodeId node_id)
 {
-	std::erase(pending_node_update_ids, node_id);
-	return std::erase_if(node_snapshots, [node_id](const NodeSnapshot& node) { return node.id == node_id; }) != 0;
+	std::erase(context_state.pending_node_update_ids, node_id);
+	return std::erase_if(context_state.node_snapshots,
+			   [node_id](const NodeSnapshot& node) { return node.id == node_id; }) != 0;
 }
 
 String AccessibilityBridge::GetAccessibilityRole(const Element& element) const
@@ -2161,12 +2304,14 @@ void AccessibilityBridge::AppendAccessibleText(
 	}
 }
 
-void AccessibilityBridge::LogUpdate(const std::vector<AccessibilityNodeId>& changed_node_ids) const
+void AccessibilityBridge::LogUpdate(
+	const ContextState& context_state, const std::vector<AccessibilityNodeId>& changed_node_ids) const
 {
-	Log::Message(Log::LT_INFO, "Accessibility tree updated (%zu changed nodes, %zu total):", changed_node_ids.size(), node_snapshots.size());
+	Log::Message(Log::LT_INFO, "Accessibility tree updated (%zu changed nodes, %zu total):",
+		changed_node_ids.size(), context_state.node_snapshots.size());
 	for (const AccessibilityNodeId node_id : changed_node_ids)
 	{
-		const NodeSnapshot* node = FindNodeSnapshot(node_id);
+		const NodeSnapshot* node = FindNodeSnapshot(context_state, node_id);
 		if (!node)
 			continue;
 		String child_ids;
@@ -2255,12 +2400,9 @@ Element* AccessibilityBridge::FindElementByNodeId(Element& element, Accessibilit
 	return nullptr;
 }
 
-AccessibilityNodeId AccessibilityBridge::GetFocusedNodeId() const
+AccessibilityNodeId AccessibilityBridge::GetFocusedNodeId(const ContextState& context_state) const
 {
-	if (documents.empty() || !documents.front())
-		return accesskit_window_node_id;
-
-	Element* element = documents.front()->GetContext()->GetFocusElement();
+	Element* element = context_state.context.GetFocusElement();
 	while (element)
 	{
 		const ElementAccessibilityState* state = GetElementAccessibilityState(element);
@@ -2269,62 +2411,58 @@ AccessibilityNodeId AccessibilityBridge::GetFocusedNodeId() const
 		element = element->GetParentNode();
 	}
 
-	return accesskit_window_node_id;
+	return context_state.window_node_id;
 }
 
-bool AccessibilityBridge::UpdateFocusedNodeId()
+bool AccessibilityBridge::UpdateFocusedNodeId(ContextState& context_state)
 {
-	const AccessibilityNodeId new_focus = GetFocusedNodeId();
-	const std::lock_guard lock(snapshot_mutex);
-	if (focused_node_id == new_focus)
+	const AccessibilityNodeId new_focus = GetFocusedNodeId(context_state);
+	const std::lock_guard lock(context_state.snapshot_mutex);
+	if (context_state.focused_node_id == new_focus)
 		return false;
-	focused_node_id = new_focus;
+	context_state.focused_node_id = new_focus;
 	return true;
 }
 
-std::vector<AccessibilityNodeId> AccessibilityBridge::CollectVisibleDocumentNodeIds() const
+std::vector<AccessibilityNodeId> AccessibilityBridge::CollectVisibleDocumentNodeIds(
+	const ContextState& context_state) const
 {
 	std::vector<AccessibilityNodeId> result;
-	if (documents.empty() || !documents.front())
-		return result;
-
-	Context* context = documents.front()->GetContext();
-	if (!context)
-		return result;
-
-	result.reserve(documents.size());
-	for (int index = 0; index < context->GetNumDocuments(); ++index)
+	result.reserve(context_state.documents.size());
+	for (int index = 0; index < context_state.context.GetNumDocuments(); ++index)
 	{
-		ElementDocument* current_document = context->GetDocument(index);
-		const auto tracked = std::find_if(documents.begin(), documents.end(),
+		ElementDocument* current_document = context_state.context.GetDocument(index);
+		const auto tracked = std::find_if(context_state.documents.begin(), context_state.documents.end(),
 			[current_document](const ObserverPtr<Element>& candidate) { return candidate == current_document; });
-		if (tracked == documents.end() || !current_document || !current_document->IsVisible(true))
+		if (tracked == context_state.documents.end() || !current_document || !current_document->IsVisible(true))
 			continue;
 
 		const ElementAccessibilityState* state = GetElementAccessibilityState(current_document);
-		if (state && state->GetNodeId() != 0 && FindNodeSnapshot(state->GetNodeId()))
+		if (state && state->GetNodeId() != 0 && FindNodeSnapshot(context_state, state->GetNodeId()))
 			result.push_back(state->GetNodeId());
 	}
 	return result;
 }
 
-void AccessibilityBridge::InitialiseAccessKit()
+void AccessibilityBridge::InitialiseAccessKit(ContextState& context_state)
 {
 #if defined(RMLUI_ACCESSKIT_UNIX)
-	if (accesskit_adapter)
+	if (context_state.accesskit_adapter)
 		return;
 
-	accesskit_adapter = accesskit_unix_adapter_new(
-		HandleAccessKitActivation, this, HandleAccessKitAction, this, HandleAccessKitDeactivation, this);
-	accesskit_unix_adapter_update_window_focus_state(accesskit_adapter, window_focused);
+	context_state.accesskit_adapter = accesskit_unix_adapter_new(HandleAccessKitActivation, &context_state,
+		HandleAccessKitAction, &context_state, HandleAccessKitDeactivation, &context_state);
+	accesskit_unix_adapter_update_window_focus_state(
+		context_state.accesskit_adapter, context_state.window_focused);
 #endif
 }
 
-void AccessibilityBridge::PublishAccessKitUpdate()
+void AccessibilityBridge::PublishAccessKitUpdate(ContextState& context_state)
 {
 #if defined(RMLUI_ACCESSKIT_UNIX)
-	if (accesskit_adapter)
-		accesskit_unix_adapter_update_if_active(accesskit_adapter, HandleAccessKitUpdate, this);
+	if (context_state.accesskit_adapter)
+		accesskit_unix_adapter_update_if_active(
+			context_state.accesskit_adapter, HandleAccessKitUpdate, &context_state);
 #endif
 }
 
@@ -2524,77 +2662,81 @@ accesskit_node* AccessibilityBridge::BuildAccessKitAnnouncementNode(const Direct
 	return node;
 }
 
-accesskit_tree_update* AccessibilityBridge::BuildAccessKitInitialTree()
+accesskit_tree_update* AccessibilityBridge::BuildAccessKitInitialTree(ContextState& context_state)
 {
-	const std::lock_guard lock(snapshot_mutex);
-	const std::size_t node_count = node_snapshots.size() + 1;
-	accesskit_tree_update* update = accesskit_tree_update_with_capacity_and_focus(node_count, focused_node_id);
+	const std::lock_guard lock(context_state.snapshot_mutex);
+	const std::size_t node_count = context_state.node_snapshots.size() + 1;
+	accesskit_tree_update* update =
+		accesskit_tree_update_with_capacity_and_focus(node_count, context_state.focused_node_id);
 
-	accesskit_tree* tree = accesskit_tree_new(accesskit_window_node_id);
+	accesskit_tree* tree = accesskit_tree_new(context_state.window_node_id);
 	accesskit_tree_set_toolkit_name(tree, "RmlUi");
 	accesskit_tree_update_set_tree(update, tree);
 
-	published_document_node_ids = document_node_ids;
-	published_direct_announcement_node_id = 0;
-	accesskit_tree_update_push_node(
-		update, accesskit_window_node_id, BuildAccessKitWindowNode(published_document_node_ids, 0));
+	context_state.published_document_node_ids = context_state.document_node_ids;
+	context_state.published_direct_announcement_node_id = 0;
+	accesskit_tree_update_push_node(update, context_state.window_node_id,
+		BuildAccessKitWindowNode(context_state.published_document_node_ids, 0));
 
-	for (const NodeSnapshot& snapshot_node : node_snapshots)
+	for (const NodeSnapshot& snapshot_node : context_state.node_snapshots)
 		accesskit_tree_update_push_node(update, snapshot_node.id, BuildAccessKitNode(snapshot_node));
 
 	return update;
 }
 
-accesskit_tree_update* AccessibilityBridge::BuildAccessKitUpdate()
+accesskit_tree_update* AccessibilityBridge::BuildAccessKitUpdate(ContextState& context_state)
 {
-	const std::lock_guard lock(snapshot_mutex);
-	const std::size_t announcement_node_count = pending_direct_announcement ? 1 : 0;
-	const AccessibilityNodeId announcement_node_id = pending_direct_announcement ? pending_direct_announcement->node_id :
-		published_direct_announcement_node_id;
-	const bool window_node_changed = document_node_ids != published_document_node_ids ||
-		announcement_node_id != published_direct_announcement_node_id;
+	const std::lock_guard lock(context_state.snapshot_mutex);
+	const std::size_t announcement_node_count = context_state.pending_direct_announcement ? 1 : 0;
+	const AccessibilityNodeId announcement_node_id = context_state.pending_direct_announcement ?
+		context_state.pending_direct_announcement->node_id : context_state.published_direct_announcement_node_id;
+	const bool window_node_changed = context_state.document_node_ids != context_state.published_document_node_ids ||
+		announcement_node_id != context_state.published_direct_announcement_node_id;
 	accesskit_tree_update* update =
 		accesskit_tree_update_with_capacity_and_focus(
-			pending_node_update_ids.size() + announcement_node_count + std::size_t(window_node_changed), focused_node_id);
-	for (const AccessibilityNodeId node_id : pending_node_update_ids)
+			context_state.pending_node_update_ids.size() + announcement_node_count + std::size_t(window_node_changed),
+			context_state.focused_node_id);
+	for (const AccessibilityNodeId node_id : context_state.pending_node_update_ids)
 	{
-		const NodeSnapshot* snapshot_node = FindNodeSnapshot(node_id);
+		const NodeSnapshot* snapshot_node = FindNodeSnapshot(context_state, node_id);
 		if (snapshot_node)
 			accesskit_tree_update_push_node(update, snapshot_node->id, BuildAccessKitNode(*snapshot_node));
 	}
 
 	if (window_node_changed)
 	{
-		accesskit_tree_update_push_node(
-			update, accesskit_window_node_id, BuildAccessKitWindowNode(document_node_ids, announcement_node_id));
-		published_document_node_ids = document_node_ids;
-		published_direct_announcement_node_id = announcement_node_id;
+		accesskit_tree_update_push_node(update, context_state.window_node_id,
+			BuildAccessKitWindowNode(context_state.document_node_ids, announcement_node_id));
+		context_state.published_document_node_ids = context_state.document_node_ids;
+		context_state.published_direct_announcement_node_id = announcement_node_id;
 	}
-	if (pending_direct_announcement)
+	if (context_state.pending_direct_announcement)
 	{
-		accesskit_tree_update_push_node(update, pending_direct_announcement->node_id,
-			BuildAccessKitAnnouncementNode(*pending_direct_announcement));
-		direct_announcement_update_built = true;
+		accesskit_tree_update_push_node(update, context_state.pending_direct_announcement->node_id,
+			BuildAccessKitAnnouncementNode(*context_state.pending_direct_announcement));
+		context_state.direct_announcement_update_built = true;
 	}
 	return update;
 }
 
 accesskit_tree_update* AccessibilityBridge::HandleAccessKitActivation(void* userdata)
 {
-	AccessibilityBridge& bridge = *static_cast<AccessibilityBridge*>(userdata);
-	accesskit_tree_update* initial_tree = bridge.BuildAccessKitInitialTree();
-	bridge.accesskit_active.store(true);
+	ContextState& context_state = *static_cast<ContextState*>(userdata);
+	accesskit_tree_update* initial_tree = context_state.bridge.BuildAccessKitInitialTree(context_state);
+	context_state.accesskit_active.store(true);
 	return initial_tree;
 }
 
 accesskit_tree_update* AccessibilityBridge::HandleAccessKitUpdate(void* userdata)
 {
-	return static_cast<AccessibilityBridge*>(userdata)->BuildAccessKitUpdate();
+	ContextState& context_state = *static_cast<ContextState*>(userdata);
+	return context_state.bridge.BuildAccessKitUpdate(context_state);
 }
 
 void AccessibilityBridge::HandleAccessKitAction(accesskit_action_request* request, void* userdata)
 {
-	AccessibilityBridge& bridge = *static_cast<AccessibilityBridge*>(userdata);
+	ContextState& context_state = *static_cast<ContextState*>(userdata);
+	AccessibilityBridge& bridge = context_state.bridge;
 	PendingAction pending_action;
 	pending_action.target = request->target_node;
 
@@ -2637,32 +2779,38 @@ void AccessibilityBridge::HandleAccessKitAction(accesskit_action_request* reques
 		return;
 	}
 
-	AccessibilityWakeCallback callback = nullptr;
-	void* callback_userdata = nullptr;
+	bool wake_host = false;
 	{
-		const std::lock_guard lock(bridge.pending_action_mutex);
+		const std::lock_guard lock(context_state.pending_action_mutex);
 		// The transition from empty to non-empty is sufficient to coalesce wake-ups. Swapping the
 		// queue during processing makes the next concurrently queued action responsible for waking again.
-		if (bridge.pending_actions.empty())
-		{
-			callback = bridge.wake_callback;
-			callback_userdata = bridge.wake_callback_userdata;
-		}
-		bridge.pending_actions.push_back(pending_action);
+		wake_host = context_state.pending_actions.empty();
+		context_state.pending_actions.push_back(std::move(pending_action));
 	}
 
 	accesskit_action_request_free(request);
-	if (callback)
-		callback(callback_userdata);
+	if (wake_host && bridge.wake_callback)
+	{
+		try
+		{
+			bridge.wake_callback(&context_state.public_interface);
+		}
+		catch (...)
+		{
+			// Never allow an application exception to unwind through AccessKit's
+			// C callback boundary (and, on Unix, into Rust).
+			Log::Message(Log::LT_ERROR, "The accessibility wake callback threw an exception.");
+		}
+	}
 }
 
 void AccessibilityBridge::HandleAccessKitDeactivation(void* userdata)
 {
-	AccessibilityBridge& bridge = *static_cast<AccessibilityBridge*>(userdata);
-	bridge.accesskit_active.store(false);
-	const std::lock_guard lock(bridge.snapshot_mutex);
-	bridge.published_document_node_ids.clear();
-	bridge.published_direct_announcement_node_id = 0;
+	ContextState& context_state = *static_cast<ContextState*>(userdata);
+	context_state.accesskit_active.store(false);
+	const std::lock_guard lock(context_state.snapshot_mutex);
+	context_state.published_document_node_ids.clear();
+	context_state.published_direct_announcement_node_id = 0;
 }
 
 } // namespace Rml

@@ -13,26 +13,31 @@ The plugin currently provides:
 - incremental live-region and direct announcements;
 - semantic elements including images, links, lists, tables, landmarks,
   disclosures, form controls, progress indicators, and tab sets; and
-- multiple simultaneously visible documents in one RmlUi context.
+- multiple documents and multiple RmlUi contexts/windows.
 
 The Linux implementation is exercised end to end through AccessKit's AT-SPI
-adapter and Orca. Support for additional AccessKit platform adapters and
-multiple RmlUi contexts/windows remains future work.
+adapter and Orca. Support for additional AccessKit platform adapters remains
+future work.
 
 ## Integration
 
 Link the `RmlUi::Accessibility` CMake target and construct
 `Rml::AccessibilityBridge` after `Rml::Initialise()`, but before creating
-documents. The bridge registers itself as an RmlUi plugin and installs the
+contexts. The bridge registers itself as an RmlUi plugin and installs the
 accessible instancers required for documents and native controls.
 
 ```cpp
 Rml::Initialise();
 
-Rml::AccessibilityBridge accessibility_bridge(WakeAccessibility, userdata);
+Rml::AccessibilityBridge accessibility_bridge(
+    [](Rml::AccessibilityContext* accessibility) {
+        WakeHostEventLoop(accessibility);
+    });
 accessibility_bridge.RegisterStandardElementSemantics();
 
 Rml::Context* context = Rml::CreateContext("main", dimensions);
+Rml::AccessibilityContext* accessibility =
+    accessibility_bridge.GetAccessibilityContext(*context);
 Rml::ElementDocument* document = context->LoadDocument("interface.rml");
 document->Show();
 ```
@@ -51,21 +56,28 @@ reported and ignored so applications can migrate incrementally.
 
 AccessKit may request actions from a worker thread. The bridge queues those
 requests; the wake callback must only notify the host event loop and must not
-call RmlUi. On the RmlUi thread, process each frame in this order:
+call RmlUi or dereference its accessibility-context argument. The argument is
+an opaque identity that lets a multi-window host route its wake notification.
+
+On the RmlUi thread, process each context in this order:
 
 1. Dispatch native input to RmlUi.
 2. Call `Context::Update()`.
-3. Call `AccessibilityBridge::ProcessPendingActions()`.
+3. Call `AccessibilityContext::ProcessPendingActions()`.
 4. If actions were handled, call `Context::Update()` again.
-5. Call `AccessibilityBridge::Update()`.
+5. Call `AccessibilityContext::Update()`.
 6. Render normally.
 
 The second context update is intentional. Accessibility actions can mutate
 controls, while processing them before the first update can allow stale native
 state to overwrite caret or selection changes.
 
-Forward native window-focus changes through `SetWindowFocus()`. Keep the bridge
-alive until `Rml::Shutdown()` has delivered plugin shutdown notifications.
+Each RmlUi context owns an independent AccessKit adapter, window root, action
+queue, dirty list, snapshots, focus, and announcement state. Node IDs and the
+wake callback remain bridge-global. Retrieve a context's stable facade with
+`GetAccessibilityContext()`, forward that physical window's focus changes
+through `SetWindowFocus()`, and keep the bridge alive until `Rml::Shutdown()`
+has delivered plugin shutdown notifications.
 
 ## Authoring
 
@@ -116,7 +128,9 @@ The integration harness starts private Xvfb, D-Bus, and AT-SPI services so it
 does not interfere with the desktop session. The AT-SPI suite checks the
 observable tree, actions, focus, relations, values, text, selection, document
 lifecycle, visibility, and stacking. The separate Orca suite validates speech
-and keyboard interaction when Orca and its Python modules are available.
+and keyboard interaction when Orca and its Python modules are available. The
+AT-SPI suite also creates a second context, routes actions and announcements
+through its adapter, destroys it, and verifies the first context remains live.
 
 [RmlUi]: https://github.com/mikke89/RmlUi
 [AccessKit]: https://github.com/AccessKit/accesskit

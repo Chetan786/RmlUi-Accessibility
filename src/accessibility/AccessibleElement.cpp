@@ -198,13 +198,17 @@ bool AccessibleElementDocument::CollectChangedGeometry(std::vector<Accessibility
 	AccessibilityBridge* bridge = accessibility_state.GetBridge();
 	if (!bridge)
 		return false;
+	Detail::ContextAccessibilityState* context_state = GetDocumentAccessibilityState().context_state;
+	if (!context_state)
+		return false;
 	bool geometry_changed = false;
 	for (ElementAccessibilityState* state : GetDocumentAccessibilityState().bound_elements)
 	{
 		if (!state || !bridge->IsElementIncludedInAccessibilityTree(state->element))
 			continue;
 
-		AccessibilityBridge::NodeSnapshot* snapshot = bridge->FindNodeSnapshot(state->GetNodeId());
+		AccessibilityBridge::NodeSnapshot* snapshot =
+			bridge->FindNodeSnapshot(*context_state, state->GetNodeId());
 		if (!snapshot)
 			continue;
 
@@ -223,7 +227,7 @@ bool AccessibleElementDocument::CollectChangedGeometry(std::vector<Accessibility
 		if (state->document_text_run_node_id != 0)
 		{
 			AccessibilityBridge::NodeSnapshot* run_snapshot =
-				bridge->FindNodeSnapshot(state->document_text_run_node_id);
+				bridge->FindNodeSnapshot(*context_state, state->document_text_run_node_id);
 			if (run_snapshot &&
 				(run_snapshot->has_bounds != has_bounds || (has_bounds && run_snapshot->bounds != bounds)))
 			{

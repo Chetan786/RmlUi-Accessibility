@@ -6,6 +6,7 @@ import os
 import subprocess
 import time
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 
 import gi
 import pytest
@@ -24,6 +25,7 @@ XK_F6 = 0xFFC3
 XK_F7 = 0xFFC4
 XK_F8 = 0xFFC5
 XK_F9 = 0xFFC6
+XK_F10 = 0xFFC7
 XK_SPACE = 0x0020
 XK_LEFT = 0xFF51
 XK_UP = 0xFF52
@@ -160,10 +162,12 @@ def format_tree(root: Atspi.Accessible) -> str:
     return "\n".join(lines)
 
 
-@pytest.fixture
-def lege_application():
+@contextmanager
+def running_example(
+    *arguments: str, ready_name: str = "Hello world"
+) -> Iterator[Atspi.Accessible]:
     process = subprocess.Popen(
-        [os.environ["RMLUI_ACCESSIBILITY_TEST_BINARY"]],
+        [os.environ["RMLUI_ACCESSIBILITY_TEST_BINARY"], *arguments],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -173,7 +177,7 @@ def lege_application():
             pytest.fail(f"RmlUi accessibility example exited immediately with {process.returncode}")
         application = find_application(process.pid)
         wait_for(lambda: any(
-            node.get_role() == Atspi.Role.HEADING and node.get_name() == "Hello world"
+            node.get_role() == Atspi.Role.HEADING and node.get_name() == ready_name
             for node in walk(application)
         ))
         print("\n" + format_tree(application))
@@ -187,6 +191,20 @@ def lege_application():
             output, _ = process.communicate()
         if process.returncode not in (-15, 0):
             pytest.fail(f"RmlUi accessibility example exited with {process.returncode}:\n{output}")
+
+
+@pytest.fixture
+def lege_application():
+    with running_example() as application:
+        yield application
+
+
+@pytest.fixture
+def multi_context_application():
+    with running_example(
+        "--test-multiple-contexts", ready_name="Secondary context content"
+    ) as application:
+        yield application
 
 
 def test_application_is_exposed(lege_application: Atspi.Accessible) -> None:
@@ -1017,3 +1035,66 @@ def test_announcements_are_delivered_once(lege_application: Atspi.Accessible) ->
         ))
     finally:
         stop_listening(listener, event_type)
+
+
+def test_contexts_have_independent_trees_actions_and_lifetimes(
+    multi_context_application: Atspi.Accessible,
+) -> None:
+    application = multi_context_application
+    assert application.get_child_count() == 2
+
+    frame_children = [
+        application.get_child_at_index(index)
+        for index in range(application.get_child_count())
+    ]
+    assert all(child.get_role() == Atspi.Role.FRAME for child in frame_children)
+    assert {
+        child.get_child_at_index(0).get_name()
+        for child in frame_children
+    } == {
+        "RmlUi Accessibility Example",
+        "Secondary Accessibility Context",
+    }
+
+    action = find_node(
+        application, Atspi.Role.PUSH_BUTTON, "Change secondary content"
+    )
+    action_names = [
+        Atspi.Action.get_action_name(action, index)
+        for index in range(Atspi.Action.get_n_actions(action))
+    ]
+    assert Atspi.Action.do_action(action, action_names.index("click"))
+    wait_for(lambda: any(
+        node.get_role() == Atspi.Role.HEADING
+        and node.get_name() == "Secondary context updated"
+        for node in walk(application)
+    ))
+    assert find_node(application, Atspi.Role.HEADING, "Hello world")
+
+    listener, events = listen(application, "object:announcement")
+    try:
+        announce = find_node(
+            application, Atspi.Role.PUSH_BUTTON,
+            "Announce from secondary context",
+        )
+        announce_actions = [
+            Atspi.Action.get_action_name(announce, index)
+            for index in range(Atspi.Action.get_n_actions(announce))
+        ]
+        assert Atspi.Action.do_action(
+            announce, announce_actions.index("click")
+        )
+        wait_for(lambda: sum(
+            event.any_data == "Secondary context announcement"
+            for event in events
+        ) == 1)
+    finally:
+        stop_listening(listener, "object:announcement")
+
+    synthesize_physical_key(XK_F10)
+    wait_for(lambda: application.get_child_count() == 1)
+    assert not any(
+        node.get_name() == "Secondary Accessibility Context"
+        for node in walk(application)
+    )
+    assert find_node(application, Atspi.Role.HEADING, "Hello world")

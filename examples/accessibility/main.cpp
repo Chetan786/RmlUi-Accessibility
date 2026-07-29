@@ -3,8 +3,15 @@
 
 #include "application.hpp"
 
-SDL_AppResult SDL_AppInit(void** app_state, int /*argc*/, char** /*argv*/) {
-    auto* application = new Application{};
+#include <string_view>
+
+SDL_AppResult SDL_AppInit(void** app_state, int argc, char** argv) {
+    bool enable_multi_context_test = false;
+    for (int index = 1; index < argc; ++index) {
+        enable_multi_context_test |= std::string_view{argv[index]} == "--test-multiple-contexts";
+    }
+
+    auto* application = new Application{enable_multi_context_test};
     *app_state = application;
 
     return application->IsReady() ? SDL_APP_CONTINUE : SDL_APP_FAILURE;

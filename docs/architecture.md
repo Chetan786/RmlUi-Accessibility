@@ -1,22 +1,26 @@
 # Architecture
 
 This document records the design constraints that should survive implementation
-refactors. `rmlui-accessibility` translates an active RmlUi object model into
-one AccessKit application tree without changing RmlUi's rendering or ordinary
-input semantics.
+refactors. `rmlui-accessibility` translates active RmlUi object models into
+AccessKit trees without changing RmlUi's rendering or ordinary input semantics.
 
 ## Ownership boundaries
 
-`AccessibilityBridge` is both an RmlUi plugin and the AccessKit boundary. It
-owns application-wide state:
+`AccessibilityBridge` is both an RmlUi plugin and the AccessKit boundary. Its
+truly application-wide state is deliberately small:
 
-- the platform adapter and window node;
 - monotonically allocated node IDs;
-- retained node snapshots and pending update/removal IDs;
-- the intrusive dirty-list head;
-- currently published document roots and focus;
-- direct announcements; and
-- the mutex-protected action queue.
+- the map from `Context*` to context accessibility state;
+- registered semantic element instancers; and
+- the host wake callback.
+
+Each `ContextAccessibilityState` owns one AccessKit adapter/window root and all
+state needed to publish that context independently: its documents, retained
+snapshots, pending updates and removals, intrusive dirty-list head, focus,
+announcements, and mutex-protected action queue. Its embedded
+`AccessibilityContext` is the stable application-facing facade. Storing the
+state directly in the bridge map avoids an additional allocation; standard
+unordered-map rehashing does not invalidate references or pointers to elements.
 
 Each accessible element owns one `ElementAccessibilityState` in the same
 allocation as the RmlUi element. It contains its node identity, dirty flags,
@@ -34,12 +38,12 @@ fragmenting global publication state.
 ## Incremental reconciliation
 
 Element hooks mark one or more `AccessibilityDirtyFlag` bits and insert their
-state into a global intrusive list. The `previous_next` link permits constant
-time removal, including removal of the head, and also indicates whether an
-element is already queued. Repeated mutations before the next update therefore
-coalesce without queue allocations.
+state into its context's intrusive list. The `previous_next` link permits
+constant-time removal, including removal of the head, and also indicates
+whether an element is already queued. Repeated mutations before the next update
+therefore coalesce without queue allocations.
 
-`AccessibilityBridge::Update()` consumes dirty elements, finds the smallest
+`AccessibilityContext::Update()` consumes dirty elements, finds the smallest
 affected accessible ancestors, reconciles required subtrees, refreshes retained
 snapshots, and publishes only changed or removed nodes. Snapshots are retained
 C++ value objects because AccessKit C nodes are opaque, short-lived builders
@@ -70,16 +74,17 @@ invalidation and destruction. Relations are strictly document-local.
 
 ## Document lifecycle and presentation
 
-The bridge must exist before documents are loaded. RmlUi plugin callbacks detect
-accessible documents automatically, bind their subtrees, and detach them before
-their local state disappears. Documents not derived from
+The bridge must exist before contexts are created. RmlUi plugin callbacks create
+one adapter state per context and detect accessible documents automatically.
+They bind document subtrees and detach them before their local state disappears.
+Documents not derived from
 `AccessibleElementDocument` are warned about and ignored.
 
-Every visible accessible document in the supported RmlUi context is a child of
-the AccessKit window. Child order follows the context's document stacking order.
-Focus is the context's focused element, regardless of which visible document
-owns it. Visibility, stacking, and document destruction update window topology
-without rebuilding unaffected document trees.
+Every visible accessible document in an RmlUi context is a child of that
+context's AccessKit window. Child order follows the context's document stacking
+order. Focus is the context's focused element, regardless of which visible
+document owns it. Visibility, stacking, and document destruction update window
+topology without rebuilding unaffected document trees.
 
 Application mode exposes native application/control navigation.
 `data-a11y-presentation="document"` additionally synthesizes read-only text-run
@@ -87,28 +92,26 @@ children for static text so screen readers can browse it. Presentation changes
 replace the document node ID because AT-SPI consumers may cache role-dependent
 interfaces for an object path.
 
-The current adapter supports multiple documents in one context. Supporting
-multiple contexts/windows will require one platform adapter/window root per
-context while retaining globally unique node IDs and shared bridge ownership.
+Contexts are otherwise independent. They have separate adapters, queues,
+snapshots, focus, announcements, and publication locks, while node IDs remain
+globally unique across the bridge. Destroying one context drains and detaches
+only its documents before freeing its adapter.
 
 ## Actions and threading
 
 AccessKit invokes action callbacks on a worker thread. The callback converts the
-request into owned `PendingAction` data under a mutex. A host wake notification
-is sent only when the queue changes from empty to non-empty, which naturally
-coalesces wakeups.
+request into owned `PendingAction` data in the target context's queue under a
+mutex. A host wake notification is sent only when that queue changes from empty
+to non-empty, which naturally coalesces wakeups.
 
-The wake callback must be thread-safe and must not invoke RmlUi. The UI thread
-first handles native events and calls `Context::Update()`, then drains pending
-actions. If an action mutated RmlUi, a second context update completes widget
-state before the bridge snapshots and publishes it. This two-phase ordering is
-required for multiline caret and selection correctness.
-
-The stored callback currently uses a function pointer and userdata. An eventual
-C++ API cleanup should use owning type erasure (`std::function<void()>` under
-C++20, or possibly `std::move_only_function<void()>` after adopting C++23).
-`std::function_ref` is non-owning and cannot safely retain a temporary callable
-for later worker-thread invocation.
+The global `std::function<void(AccessibilityContext*)>` wake callback must be
+thread-safe, non-throwing, and must not invoke RmlUi or dereference the facade
+pointer. The pointer is identity for routing a host wake event to the
+appropriate window. The UI thread first handles native events and calls
+`Context::Update()`, then drains pending actions through
+`AccessibilityContext`. If an action mutated RmlUi, a second context update
+completes widget state before that context snapshots and publishes it. This
+two-phase ordering is required for multiline caret and selection correctness.
 
 ## Platform boundary
 

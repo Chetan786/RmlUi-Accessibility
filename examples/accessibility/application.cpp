@@ -544,6 +544,27 @@ constexpr auto overlay_document = R"RML(
 </rml>
 )RML";
 
+constexpr auto multi_context_test_document = R"RML(
+<rml>
+<head>
+    <title>Secondary Accessibility Context</title>
+    <style>
+        body {
+            font-family: RmlUi;
+        }
+        button {
+            tab-index: auto;
+        }
+    </style>
+</head>
+<body>
+    <h1 id="secondary-heading">Secondary context content</h1>
+    <button id="secondary-action">Change secondary content</button>
+    <button id="secondary-announcement">Announce from secondary context</button>
+</body>
+</rml>
+)RML";
+
 [[nodiscard]] std::string AssetPath(const char* relative_path) {
     const char* base_path = SDL_GetBasePath();
     return std::string{base_path != nullptr ? base_path : ""} + relative_path;
@@ -551,7 +572,8 @@ constexpr auto overlay_document = R"RML(
 
 } // namespace
 
-Application::Application() {
+Application::Application(bool enable_multi_context_test) :
+    enable_multi_context_test_(enable_multi_context_test) {
     if (!CreateWindowAndGpuDevice()) {
         return;
     }
@@ -589,9 +611,9 @@ SDL_AppResult Application::OnEvent(SDL_Event& event) {
     }
 
     if (event.type == SDL_EVENT_WINDOW_FOCUS_GAINED) {
-        accessibility_bridge_->SetWindowFocus(true);
+        accessibility_context_->SetWindowFocus(true);
     } else if (event.type == SDL_EVENT_WINDOW_FOCUS_LOST) {
-        accessibility_bridge_->SetWindowFocus(false);
+        accessibility_context_->SetWindowFocus(false);
     }
 
     if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
@@ -674,6 +696,18 @@ SDL_AppResult Application::OnEvent(SDL_Event& event) {
             return SDL_APP_CONTINUE;
         }
 
+        if (event.key.key == SDLK_F10 && test_context_) {
+            test_document_ = nullptr;
+            test_accessibility_context_ = nullptr;
+            if (!Rml::RemoveContext("accessibility-test-secondary")) {
+                SDL_Log("Could not remove the secondary accessibility test context");
+                return SDL_APP_FAILURE;
+            }
+            test_context_ = nullptr;
+            SDL_Log("Secondary accessibility test context removed");
+            return SDL_APP_CONTINUE;
+        }
+
         if (event.key.key == SDLK_F2 && document_) {
             auto* document = rmlui_dynamic_cast<Rml::ElementDocument*>(document_.get());
             if (document->IsVisible()) {
@@ -687,7 +721,7 @@ SDL_AppResult Application::OnEvent(SDL_Event& event) {
         }
 
         if (event.key.key == SDLK_F3) {
-            const bool submitted = accessibility_bridge_->Announce(
+            const bool submitted = accessibility_context_->Announce(
                 "Hidden document announcement",
                 Rml::AccessibilityAnnouncementPriority::Assertive
             );
@@ -732,19 +766,25 @@ SDL_AppResult Application::OnUpdate() {
         return SDL_APP_FAILURE;
     }
 
-    context_->Update();
-    // AccessKit actions are queued from callbacks that may run outside the
-    // application loop. Drain them only after native input and RmlUi's normal
-    // update have completed, so a requested caret or value cannot be overwritten
-    // by that update. This is the required worker-to-RmlUi-thread handoff.
-    const bool actions_handled = accessibility_bridge_->ProcessPendingActions();
-    if (actions_handled) {
-        // Clicks, text replacement, and value changes can mutate RmlUi state.
-        // Run one more update pass before publishing the accessibility snapshot
-        // so those mutations are reflected immediately in the same frame.
-        context_->Update();
+    const auto update_accessible_context =
+        [](Rml::Context& context, Rml::AccessibilityContext& accessibility_context) {
+            context.Update();
+            // AccessKit actions are queued from callbacks that may run outside
+            // the application loop. Drain them only after native input and
+            // RmlUi's normal update have completed, so a requested caret or
+            // value cannot be overwritten by that update.
+            if (accessibility_context.ProcessPendingActions()) {
+                // Actions can mutate RmlUi state. Run one more update pass so
+                // the published accessibility snapshot observes them now.
+                context.Update();
+            }
+            accessibility_context.Update();
+        };
+
+    update_accessible_context(*context_, *accessibility_context_);
+    if (test_context_ && test_accessibility_context_) {
+        update_accessible_context(*test_context_, *test_accessibility_context_);
     }
-    accessibility_bridge_->Update();
     return SDL_APP_CONTINUE;
 }
 
@@ -799,6 +839,29 @@ void Application::ProcessEvent(Rml::Event& event) {
     }
 
     Rml::ElementDocument* document = event.GetTargetElement()->GetOwnerDocument();
+    if (event.GetTargetElement()->GetId() == "secondary-action") {
+        Rml::Element* heading = document != nullptr
+            ? document->GetElementById("secondary-heading")
+            : nullptr;
+        if (heading == nullptr) {
+            SDL_Log("Could not find the secondary accessibility test heading");
+            return;
+        }
+        test_context_content_changed_ = !test_context_content_changed_;
+        heading->SetInnerRML(test_context_content_changed_
+            ? "Secondary context updated"
+            : "Secondary context content");
+        return;
+    }
+
+    if (event.GetTargetElement()->GetId() == "secondary-announcement") {
+        const bool submitted = test_accessibility_context_ &&
+            test_accessibility_context_->Announce("Secondary context announcement");
+        SDL_Log("Secondary context announcement submitted=%s",
+            submitted ? "true" : "false");
+        return;
+    }
+
     if (event.GetTargetElement()->GetId() == "hide-document-button") {
         document->Hide();
         SDL_Log("Accessibility example document hidden; press F2 to show it");
@@ -834,8 +897,8 @@ void Application::ProcessEvent(Rml::Event& event) {
     }
 
     if (event.GetTargetElement()->GetId() == "direct-announcement-button") {
-        const bool accessibility_active = accessibility_bridge_->IsActive();
-        const bool submitted = accessibility_bridge_->Announce(
+        const bool accessibility_active = accessibility_context_->IsActive();
+        const bool submitted = accessibility_context_->Announce(
             "Direct game announcement",
             Rml::AccessibilityAnnouncementPriority::Assertive
         );
@@ -929,10 +992,10 @@ void Application::ProcessEvent(Rml::Event& event) {
     SDL_Log("Accessibility example content %s", alternate_content_visible_ ? "changed" : "restored");
 }
 
-void Application::WakeAccessibility(void* userdata) {
-    auto& application = *static_cast<Application*>(userdata);
+void Application::WakeAccessibility(Rml::AccessibilityContext* accessibility_context) {
     SDL_Event event{};
-    event.type = application.accessibility_event_type_;
+    event.type = accessibility_event_type_;
+    event.user.data1 = accessibility_context;
     if (!SDL_PushEvent(&event)) {
         SDL_Log("Could not push the accessibility wake event: %s", SDL_GetError());
     }
@@ -995,8 +1058,10 @@ bool Application::InitialiseRmlUi() {
         SDL_Log("Could not register the accessibility wake event: %s", SDL_GetError());
         return false;
     }
-    accessibility_bridge_.emplace(WakeAccessibility, this);
-	accessibility_bridge_->RegisterStandardElementSemantics();
+    accessibility_bridge_.emplace([this](Rml::AccessibilityContext* accessibility_context) {
+        WakeAccessibility(accessibility_context);
+    });
+    accessibility_bridge_->RegisterStandardElementSemantics();
 
     int width = 0;
     int height = 0;
@@ -1008,6 +1073,11 @@ bool Application::InitialiseRmlUi() {
     context_ = Rml::CreateContext("main", {width, height});
     if (context_ == nullptr) {
         SDL_Log("Could not create RmlUi context");
+        return false;
+    }
+    accessibility_context_ = accessibility_bridge_->GetAccessibilityContext(*context_);
+    if (accessibility_context_ == nullptr) {
+        SDL_Log("Could not find accessibility state for the RmlUi context");
         return false;
     }
     context_->SetDensityIndependentPixelRatio(SDL_GetWindowDisplayScale(window_));
@@ -1024,8 +1094,43 @@ bool Application::InitialiseRmlUi() {
     if (!LoadExampleDocument()) {
         return false;
     }
-    accessibility_bridge_->SetWindowFocus((SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) != 0);
+    if (enable_multi_context_test_ && !LoadMultiContextTestDocument(width, height)) {
+        return false;
+    }
+    accessibility_context_->SetWindowFocus((SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) != 0);
 
+    return true;
+}
+
+bool Application::LoadMultiContextTestDocument(int width, int height) {
+    test_context_ = Rml::CreateContext("accessibility-test-secondary", {width, height});
+    if (test_context_ == nullptr) {
+        SDL_Log("Could not create the secondary accessibility test context");
+        return false;
+    }
+    test_accessibility_context_ = accessibility_bridge_->GetAccessibilityContext(*test_context_);
+    if (test_accessibility_context_ == nullptr) {
+        SDL_Log("Could not find accessibility state for the secondary RmlUi context");
+        return false;
+    }
+
+    Rml::ElementDocument* document = test_context_->LoadDocumentFromMemory(
+        multi_context_test_document, "multi-context-test.rml");
+    if (document == nullptr) {
+        SDL_Log("Could not load the secondary accessibility test document");
+        return false;
+    }
+    test_document_ = document->GetObserverPtr();
+    document->Show();
+
+    for (const char* action_id : {"secondary-action", "secondary-announcement"}) {
+        Rml::Element* action = document->GetElementById(action_id);
+        if (action == nullptr) {
+            SDL_Log("Could not find secondary accessibility test action '%s'", action_id);
+            return false;
+        }
+        action->AddEventListener(Rml::EventId::Click, this);
+    }
     return true;
 }
 
@@ -1074,8 +1179,12 @@ void Application::Shutdown() {
     case State::RmlUiInitialised:
         overlay_document_ = nullptr;
         document_ = nullptr;
+        test_document_ = nullptr;
         Rml::Shutdown();
         context_ = nullptr;
+        accessibility_context_ = nullptr;
+        test_context_ = nullptr;
+        test_accessibility_context_ = nullptr;
         accessibility_bridge_.reset();
         [[fallthrough]];
     case State::GpuWindowClaimed:
@@ -1094,6 +1203,9 @@ void Application::Shutdown() {
     }
 
     context_ = nullptr;
+    accessibility_context_ = nullptr;
+    test_context_ = nullptr;
+    test_accessibility_context_ = nullptr;
     gpu_device_ = nullptr;
     window_ = nullptr;
     accessibility_event_type_ = 0;

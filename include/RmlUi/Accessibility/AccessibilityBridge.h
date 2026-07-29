@@ -1,6 +1,8 @@
 #pragma once
 
 #include "AccessibleElement.h"
+#include "AccessibilityContext.h"
+#include "Detail/ContextAccessibilityState.h"
 #include "DocumentAccessibilityState.h"
 
 #if defined(__clang__) || defined(__GNUC__)
@@ -17,14 +19,9 @@
 	#pragma GCC diagnostic pop
 #endif
 
-#include <atomic>
-#include <deque>
-#include <limits>
+#include <functional>
 #include <memory>
-#include <mutex>
-#include <optional>
 #include <unordered_map>
-#include <variant>
 #include <vector>
 
 struct accesskit_action_request;
@@ -34,22 +31,22 @@ struct accesskit_unix_adapter;
 
 namespace Rml {
 
+class Context;
 class ElementText;
 class ElementFormControlInput;
 class ElementFormControlTextArea;
 
-enum class AccessibilityAnnouncementPriority { Polite, Assertive };
-
 /// Called from an AccessKit worker thread when pending actions need main-thread processing.
-/// The callback must be thread-safe and must only wake the host event loop; it must not call RmlUi.
-using AccessibilityWakeCallback = void (*)(void* userdata);
+/// The callback must be thread-safe and must only wake the host event loop; it must not call RmlUi
+/// or dereference the accessibility context from the worker thread. It must not throw exceptions.
+using AccessibilityWakeCallback = std::function<void(AccessibilityContext*)>;
 
 class AccessibilityBridge : public Plugin {
 public:
 	/// Construct and register the accessibility plugin.
-	/// Create the bridge after RmlUi initialization and before loading documents. Keep it alive
+	/// Create the bridge after RmlUi initialization and before creating contexts. Keep it alive
 	/// through RmlUi shutdown so plugin lifecycle notifications can detach all accessible state.
-	explicit AccessibilityBridge(AccessibilityWakeCallback wake_callback = nullptr, void* wake_callback_userdata = nullptr);
+	explicit AccessibilityBridge(AccessibilityWakeCallback wake_callback = {});
 	~AccessibilityBridge() override;
 
 	AccessibilityBridge(const AccessibilityBridge&) = delete;
@@ -68,170 +65,50 @@ public:
 		RegisterElementInstancer(tag, *instancer);
 		owned_element_instancers.push_back(std::move(instancer));
 	}
-	/// Forward the native host window's current keyboard-focus state to AccessKit.
-	void SetWindowFocus(bool is_focused);
-	/// Returns true while the platform accessibility adapter is active for this application.
-	[[nodiscard]] bool IsActive() const { return accesskit_active.load(); }
-	/// Submit speech through an active AccessKit adapter without requiring a document node.
-	/// Must be called on the RmlUi thread. The message is copied by AccessKit before this function returns.
-	/// Returns false when no assistive technology is active.
-	[[nodiscard]] bool Announce(StringView message,
-		AccessibilityAnnouncementPriority priority = AccessibilityAnnouncementPriority::Polite);
-	/// Execute and remove all pending AccessKit actions on the RmlUi thread.
-	/// Call after native input and Context::Update(). If this returns true, update the context
-	/// once more before calling Update() so action-driven mutations are published immediately.
-	bool ProcessPendingActions();
-	/// Reconcile dirty RmlUi state and publish incremental AccessKit updates.
-	/// Must be called on the RmlUi thread after all context updates for the frame.
-	void Update();
+	/// Find the bridge-owned accessibility interface for a tracked RmlUi context.
+	/// The returned pointer remains valid until the context or bridge is destroyed.
+	[[nodiscard]] AccessibilityContext* GetAccessibilityContext(Context& context);
+	[[nodiscard]] const AccessibilityContext* GetAccessibilityContext(const Context& context) const;
+	/// Returns true while any context's platform accessibility adapter is active.
+	[[nodiscard]] bool IsActive() const;
 
 	int GetEventClasses() override;
+	void OnContextCreate(Context* context) override;
+	void OnContextDestroy(Context* context) override;
 	void OnDocumentLoad(ElementDocument* loaded_document) override;
 	void OnDocumentUnload(ElementDocument* unloaded_document) override;
 	void OnElementDestroy(Element* destroyed_element) override;
 	void OnShutdown() override;
 
 private:
+	friend class AccessibilityContext;
+	friend class Detail::ContextAccessibilityState;
 	friend class ElementAccessibilityState;
 	friend class AccessibleElementDocument;
 
-	enum class InvalidState : std::uint8_t { True, Grammar, Spelling };
-	enum class AriaCurrent : std::uint8_t { True, Page, Step, Location, Date, Time };
-	enum class PopupType : std::uint8_t { Menu, Listbox, Tree, Grid, Dialog };
-	enum class LivePoliteness : std::uint8_t { Off, Polite, Assertive };
+	using InvalidState = Detail::InvalidState;
+	using AriaCurrent = Detail::AriaCurrent;
+	using PopupType = Detail::PopupType;
+	using LivePoliteness = Detail::LivePoliteness;
+	using NodeSnapshot = Detail::NodeSnapshot;
+	using PendingAction = Detail::PendingAction;
+	using PendingActionType = Detail::PendingActionType;
+	using DirectAnnouncement = Detail::DirectAnnouncement;
+	using ContextState = Detail::ContextAccessibilityState;
 
-	struct NumericValueData {
-		double value = 0;
-		double minimum = 0;
-		double maximum = 0;
-		double step = 0;
-		bool operator==(const NumericValueData&) const = default;
-	};
-
-	struct TextSelectionData {
-		AccessibilityNodeId anchor_node_id = 0;
-		AccessibilityNodeId focus_node_id = 0;
-		std::size_t anchor_offset = 0;
-		std::size_t focus_offset = 0;
-		bool operator==(const TextSelectionData&) const = default;
-	};
-
-	struct RelationMetadata {
-		std::vector<AccessibilityNodeId> labelled_by;
-		std::vector<AccessibilityNodeId> described_by;
-		std::vector<AccessibilityNodeId> controls;
-		std::vector<AccessibilityNodeId> owns;
-	};
-
-	struct TableMetadata {
-		bool has_row_index : 1 = false;
-		bool has_column_index : 1 = false;
-		std::size_t row_index = 0;
-		std::size_t column_index = 0;
-		std::size_t row_count = 0;
-		std::size_t column_count = 0;
-	};
-
-	struct NodeSnapshot {
-		using RoleData = std::variant<std::monostate, NumericValueData, TextSelectionData>;
-
-		NumericValueData& EnsureNumericData()
-		{
-			if (!std::holds_alternative<NumericValueData>(role_data))
-				return role_data.emplace<NumericValueData>();
-			return std::get<NumericValueData>(role_data);
-		}
-		TextSelectionData& EnsureTextSelectionData()
-		{
-			if (!std::holds_alternative<TextSelectionData>(role_data))
-				return role_data.emplace<TextSelectionData>();
-			return std::get<TextSelectionData>(role_data);
-		}
-		const NumericValueData& GetNumericData() const { return std::get<NumericValueData>(role_data); }
-		const TextSelectionData& GetTextSelectionData() const { return std::get<TextSelectionData>(role_data); }
-
-		AccessibilityNodeId id = 0;
-		String role;
-		String name;
-		String description;
-		String value;
-		String placeholder;
-		std::size_t level = 0;
-		Rectanglef bounds;
-		RoleData role_data;
-		bool has_bounds : 1 = false;
-		bool has_numeric_value : 1 = false;
-		bool is_vertical : 1 = false;
-		bool is_checked : 1 = false;
-		bool is_disabled : 1 = false;
-		bool has_required : 1 = false;
-		bool is_required : 1 = false;
-		bool has_read_only : 1 = false;
-		bool is_read_only : 1 = false;
-		bool has_invalid : 1 = false;
-		InvalidState invalid_state = InvalidState::True;
-		bool has_current : 1 = false;
-		AriaCurrent current_state = AriaCurrent::True;
-		bool has_popup : 1 = false;
-		PopupType popup_type = PopupType::Menu;
-		bool is_busy : 1 = false;
-		bool is_modal : 1 = false;
-		bool has_expanded : 1 = false;
-		bool is_expanded : 1 = false;
-		bool is_selected : 1 = false;
-		bool has_url : 1 = false;
-		String url;
-		AccessibilityNodeId active_descendant = 0;
-		RelationMetadata relations;
-		bool has_live : 1 = false;
-		LivePoliteness live = LivePoliteness::Off;
-		bool is_live_atomic : 1 = false;
-		bool has_text_selection : 1 = false;
-		std::vector<AccessibilityNodeId> text_run_node_ids;
-		std::size_t position_in_set = 0;
-		std::size_t size_of_set = 0;
-		TableMetadata table;
-		std::vector<std::uint8_t> character_lengths;
-		std::vector<AccessibilityNodeId> radio_group;
-		std::vector<AccessibilityNodeId> children;
-
-		bool IsEquivalentTo(const NodeSnapshot& other) const;
-	};
-
-	enum class PendingActionType {
-		Focus,
-		Click,
-		Expand,
-		Collapse,
-		Decrement,
-		Increment,
-		SetValue,
-		ReplaceSelectedText,
-		SetTextSelection,
-	};
-
-	struct PendingAction {
-		AccessibilityNodeId target = 0;
-		PendingActionType type = PendingActionType::Focus;
-		double numeric_value = 0;
-		String text;
-		AccessibilityNodeId selection_anchor_node = 0;
-		AccessibilityNodeId selection_focus_node = 0;
-		std::size_t selection_anchor = 0;
-		std::size_t selection_focus = 0;
-	};
-
-	struct DirectAnnouncement {
-		AccessibilityNodeId node_id = 0;
-		StringView message;
-		AccessibilityAnnouncementPriority priority = AccessibilityAnnouncementPriority::Polite;
-	};
-
+	ContextState* GetContextState(Context& context);
+	const ContextState* GetContextState(const Context& context) const;
+	ContextState* GetContextState(const Element& element) const;
+	void SetWindowFocus(ContextState& context_state, bool focused);
+	bool Announce(ContextState& context_state, StringView message, AccessibilityAnnouncementPriority priority);
+	bool ProcessPendingActions(ContextState& context_state);
+	void Update(ContextState& context_state);
 	void BindSubtree(Element& element);
 	void UnbindSubtree(Element& element);
 	void AddDocument(ElementDocument& document);
 	void RemoveDocument(ElementDocument& document);
 	void DetachDocument(AccessibleElementDocument& document);
+	void DetachAllContexts();
 	ElementAccessibilityState* GetElementAccessibilityState(Element* element) const;
 	const ElementAccessibilityState* GetElementAccessibilityState(const Element* element) const;
 	DocumentAccessibilityState* GetDocumentAccessibilityState(const Element& element) const;
@@ -260,8 +137,8 @@ private:
 	void ReconcileAccessibleSubtree(Element& element, std::vector<Element*>& affected_elements,
 		std::vector<AccessibilityNodeId>& inaccessible_node_ids) const;
 	bool GetElementBounds(Element& element, Rectanglef& bounds) const;
-	NodeSnapshot* FindNodeSnapshot(AccessibilityNodeId node_id);
-	const NodeSnapshot* FindNodeSnapshot(AccessibilityNodeId node_id) const;
+	NodeSnapshot* FindNodeSnapshot(ContextState& context_state, AccessibilityNodeId node_id);
+	const NodeSnapshot* FindNodeSnapshot(const ContextState& context_state, AccessibilityNodeId node_id) const;
 	bool UpdateElementSnapshots(Element& element, std::vector<AccessibilityNodeId>& changed_node_ids);
 	NodeSnapshot BuildNodeSnapshot(Element& element);
 	void AddRadioGroupMetadata(ElementFormControlInput& input, NodeSnapshot& node) const;
@@ -271,8 +148,8 @@ private:
 		ElementFormControlTextArea& text_area, const std::vector<AccessibilityNodeId>& node_ids) const;
 	void AppendSnapshotChildren(Element& element, std::vector<AccessibilityNodeId>& children) const;
 	void AppendDocumentTextRunChildren(Element& element, std::vector<AccessibilityNodeId>& children);
-	bool UpdateNodeSnapshot(NodeSnapshot node, std::vector<AccessibilityNodeId>& changed_node_ids);
-	bool RemoveNodeSnapshot(AccessibilityNodeId node_id);
+	bool UpdateNodeSnapshot(ContextState& context_state, NodeSnapshot node, std::vector<AccessibilityNodeId>& changed_node_ids);
+	bool RemoveNodeSnapshot(ContextState& context_state, AccessibilityNodeId node_id);
 	String GetAccessibilityRole(const Element& element) const;
 	AccessibilityPresentationMode GetPresentationMode(const Element& element) const;
 	String GetAccessibleName(const Element& element) const;
@@ -280,20 +157,20 @@ private:
 	String GetAccessibilityRelationText(const Element& element, AccessibilityRelationType type, bool& has_relation) const;
 	String GetAccessibleText(const Element& element, bool include_hidden = false) const;
 	void AppendAccessibleText(const Element& element, const Element* name_root, String& text, bool include_hidden) const;
-	void LogUpdate(const std::vector<AccessibilityNodeId>& changed_node_ids) const;
+	void LogUpdate(const ContextState& context_state, const std::vector<AccessibilityNodeId>& changed_node_ids) const;
 	Element* FindElementByNodeId(Element& element, AccessibilityNodeId node_id) const;
-	AccessibilityNodeId GetFocusedNodeId() const;
-	bool UpdateFocusedNodeId();
-	std::vector<AccessibilityNodeId> CollectVisibleDocumentNodeIds() const;
-	void InitialiseAccessKit();
+	AccessibilityNodeId GetFocusedNodeId(const ContextState& context_state) const;
+	bool UpdateFocusedNodeId(ContextState& context_state);
+	std::vector<AccessibilityNodeId> CollectVisibleDocumentNodeIds(const ContextState& context_state) const;
+	void InitialiseAccessKit(ContextState& context_state);
 	void RestoreRegisteredElementInstancers();
-	void PublishAccessKitUpdate();
+	void PublishAccessKitUpdate(ContextState& context_state);
 	accesskit_node* BuildAccessKitNode(const NodeSnapshot& snapshot_node) const;
 	accesskit_node* BuildAccessKitWindowNode(
 		const std::vector<AccessibilityNodeId>& child_document_node_ids, AccessibilityNodeId announcement_node_id) const;
 	accesskit_node* BuildAccessKitAnnouncementNode(const DirectAnnouncement& announcement) const;
-	accesskit_tree_update* BuildAccessKitInitialTree();
-	accesskit_tree_update* BuildAccessKitUpdate();
+	accesskit_tree_update* BuildAccessKitInitialTree(ContextState& context_state);
+	accesskit_tree_update* BuildAccessKitUpdate(ContextState& context_state);
 	static accesskit_tree_update* HandleAccessKitActivation(void* userdata);
 	static accesskit_tree_update* HandleAccessKitUpdate(void* userdata);
 	static void HandleAccessKitAction(accesskit_action_request* request, void* userdata);
@@ -307,33 +184,12 @@ private:
 	std::vector<RegisteredElementInstancer> element_instancer_registrations;
 	bool element_instancers_restored = false;
 
-	// RmlUi lifecycle and global invalidation state.
-	std::vector<ObserverPtr<Element>> documents;
-	ElementAccessibilityState* dirty_head = nullptr;
+	// RmlUi lifecycle and globally unique identity state.
+	std::unordered_map<Context*, ContextState> context_states;
 	AccessibilityNodeId next_node_id = 1;
 
-	// Canonical state for the single AccessKit application tree.
-	mutable std::mutex snapshot_mutex;
-	std::vector<NodeSnapshot> node_snapshots;
-	std::vector<AccessibilityNodeId> pending_node_update_ids;
-	std::vector<AccessibilityNodeId> removed_node_ids;
-	std::vector<AccessibilityNodeId> document_node_ids;
-	std::optional<DirectAnnouncement> pending_direct_announcement;
-	std::vector<AccessibilityNodeId> published_document_node_ids;
-	AccessibilityNodeId published_direct_announcement_node_id = 0;
-	AccessibilityNodeId focused_node_id = 0;
-	bool direct_announcement_update_built = false;
-
-	// Worker-thread actions awaiting delivery on the RmlUi thread.
-	std::mutex pending_action_mutex;
-	std::vector<PendingAction> pending_actions;
-
 	// Host and platform adapter state.
-	AccessibilityWakeCallback wake_callback = nullptr;
-	void* wake_callback_userdata = nullptr;
-	accesskit_unix_adapter* accesskit_adapter = nullptr;
-	std::atomic_bool accesskit_active = false;
-	bool window_focused = false;
+	AccessibilityWakeCallback wake_callback;
 };
 
 } // namespace Rml

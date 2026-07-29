@@ -16,6 +16,9 @@ namespace Rml {
 
 class Element;
 class ElementText;
+namespace Detail {
+class ContextAccessibilityState;
+}
 
 enum class AccessibilityRelationType { LabelledBy, DescribedBy, Label, Controls, Owns };
 
@@ -80,6 +83,7 @@ private:
 	friend class AccessibilityBridge;
 	friend class AccessibleElementDocument;
 
+	Detail::ContextAccessibilityState* context_state = nullptr;
 	std::vector<ElementAccessibilityState*> bound_elements;
 	std::vector<TrackedAccessibilityTextElement> tracked_text_elements;
 	std::deque<AccessibilityRelationSlot> relation_slots;

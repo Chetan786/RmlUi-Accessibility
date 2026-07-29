@@ -1,0 +1,199 @@
+#pragma once
+
+#include "../AccessibilityContext.h"
+#include "../ElementAccessibilityState.h"
+
+#include <RmlUi/Core/ObserverPtr.h>
+#include <RmlUi/Core/Rectangle.h>
+#include <RmlUi/Core/Types.h>
+
+#include <atomic>
+#include <cstdint>
+#include <mutex>
+#include <optional>
+#include <variant>
+#include <vector>
+
+struct accesskit_unix_adapter;
+
+namespace Rml {
+
+class AccessibilityBridge;
+class Context;
+class Element;
+
+namespace Detail {
+
+enum class InvalidState : std::uint8_t { True, Grammar, Spelling };
+enum class AriaCurrent : std::uint8_t { True, Page, Step, Location, Date, Time };
+enum class PopupType : std::uint8_t { Menu, Listbox, Tree, Grid, Dialog };
+enum class LivePoliteness : std::uint8_t { Off, Polite, Assertive };
+
+struct NumericValueData {
+	double value = 0;
+	double minimum = 0;
+	double maximum = 0;
+	double step = 0;
+	bool operator==(const NumericValueData&) const = default;
+};
+
+struct TextSelectionData {
+	AccessibilityNodeId anchor_node_id = 0;
+	AccessibilityNodeId focus_node_id = 0;
+	std::size_t anchor_offset = 0;
+	std::size_t focus_offset = 0;
+	bool operator==(const TextSelectionData&) const = default;
+};
+
+struct RelationMetadata {
+	std::vector<AccessibilityNodeId> labelled_by;
+	std::vector<AccessibilityNodeId> described_by;
+	std::vector<AccessibilityNodeId> controls;
+	std::vector<AccessibilityNodeId> owns;
+};
+
+struct TableMetadata {
+	bool has_row_index : 1 = false;
+	bool has_column_index : 1 = false;
+	std::size_t row_index = 0;
+	std::size_t column_index = 0;
+	std::size_t row_count = 0;
+	std::size_t column_count = 0;
+};
+
+struct NodeSnapshot {
+	using RoleData = std::variant<std::monostate, NumericValueData, TextSelectionData>;
+
+	NumericValueData& EnsureNumericData()
+	{
+		if (!std::holds_alternative<NumericValueData>(role_data))
+			return role_data.emplace<NumericValueData>();
+		return std::get<NumericValueData>(role_data);
+	}
+	TextSelectionData& EnsureTextSelectionData()
+	{
+		if (!std::holds_alternative<TextSelectionData>(role_data))
+			return role_data.emplace<TextSelectionData>();
+		return std::get<TextSelectionData>(role_data);
+	}
+	const NumericValueData& GetNumericData() const { return std::get<NumericValueData>(role_data); }
+	const TextSelectionData& GetTextSelectionData() const { return std::get<TextSelectionData>(role_data); }
+
+	AccessibilityNodeId id = 0;
+	String role;
+	String name;
+	String description;
+	String value;
+	String placeholder;
+	std::size_t level = 0;
+	Rectanglef bounds;
+	RoleData role_data;
+	bool has_bounds : 1 = false;
+	bool has_numeric_value : 1 = false;
+	bool is_vertical : 1 = false;
+	bool is_checked : 1 = false;
+	bool is_disabled : 1 = false;
+	bool has_required : 1 = false;
+	bool is_required : 1 = false;
+	bool has_read_only : 1 = false;
+	bool is_read_only : 1 = false;
+	bool has_invalid : 1 = false;
+	InvalidState invalid_state = InvalidState::True;
+	bool has_current : 1 = false;
+	AriaCurrent current_state = AriaCurrent::True;
+	bool has_popup : 1 = false;
+	PopupType popup_type = PopupType::Menu;
+	bool is_busy : 1 = false;
+	bool is_modal : 1 = false;
+	bool has_expanded : 1 = false;
+	bool is_expanded : 1 = false;
+	bool is_selected : 1 = false;
+	bool has_url : 1 = false;
+	String url;
+	AccessibilityNodeId active_descendant = 0;
+	RelationMetadata relations;
+	bool has_live : 1 = false;
+	LivePoliteness live = LivePoliteness::Off;
+	bool is_live_atomic : 1 = false;
+	bool has_text_selection : 1 = false;
+	std::vector<AccessibilityNodeId> text_run_node_ids;
+	std::size_t position_in_set = 0;
+	std::size_t size_of_set = 0;
+	TableMetadata table;
+	std::vector<std::uint8_t> character_lengths;
+	std::vector<AccessibilityNodeId> radio_group;
+	std::vector<AccessibilityNodeId> children;
+
+	bool IsEquivalentTo(const NodeSnapshot& other) const;
+};
+
+enum class PendingActionType {
+	Focus,
+	Click,
+	Expand,
+	Collapse,
+	Decrement,
+	Increment,
+	SetValue,
+	ReplaceSelectedText,
+	SetTextSelection,
+};
+
+struct PendingAction {
+	AccessibilityNodeId target = 0;
+	PendingActionType type = PendingActionType::Focus;
+	double numeric_value = 0;
+	String text;
+	AccessibilityNodeId selection_anchor_node = 0;
+	AccessibilityNodeId selection_focus_node = 0;
+	std::size_t selection_anchor = 0;
+	std::size_t selection_focus = 0;
+};
+
+struct DirectAnnouncement {
+	AccessibilityNodeId node_id = 0;
+	StringView message;
+	AccessibilityAnnouncementPriority priority = AccessibilityAnnouncementPriority::Polite;
+};
+
+class ContextAccessibilityState {
+public:
+	ContextAccessibilityState(
+		AccessibilityBridge& owner_bridge, Context& owner_context, AccessibilityNodeId root_node_id);
+	~ContextAccessibilityState();
+
+	ContextAccessibilityState(const ContextAccessibilityState&) = delete;
+	ContextAccessibilityState& operator=(const ContextAccessibilityState&) = delete;
+	ContextAccessibilityState(ContextAccessibilityState&&) = delete;
+	ContextAccessibilityState& operator=(ContextAccessibilityState&&) = delete;
+
+	AccessibilityBridge& bridge;
+	Context& context;
+	AccessibilityContext public_interface;
+	AccessibilityNodeId window_node_id = 0;
+
+	std::vector<ObserverPtr<Element>> documents;
+	ElementAccessibilityState* dirty_head = nullptr;
+
+	mutable std::mutex snapshot_mutex;
+	std::vector<NodeSnapshot> node_snapshots;
+	std::vector<AccessibilityNodeId> pending_node_update_ids;
+	std::vector<AccessibilityNodeId> removed_node_ids;
+	std::vector<AccessibilityNodeId> document_node_ids;
+	std::optional<DirectAnnouncement> pending_direct_announcement;
+	std::vector<AccessibilityNodeId> published_document_node_ids;
+	AccessibilityNodeId published_direct_announcement_node_id = 0;
+	AccessibilityNodeId focused_node_id = 0;
+	bool direct_announcement_update_built = false;
+
+	std::mutex pending_action_mutex;
+	std::vector<PendingAction> pending_actions;
+	std::vector<PendingAction> processing_actions;
+
+	accesskit_unix_adapter* accesskit_adapter = nullptr;
+	std::atomic_bool accesskit_active = false;
+	bool window_focused = false;
+};
+
+} // namespace Detail
+} // namespace Rml

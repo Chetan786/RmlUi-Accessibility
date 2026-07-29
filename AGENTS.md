@@ -23,9 +23,11 @@ host-independent.
 ## Architecture Invariants
 
 `Rml::AccessibilityBridge` is an RmlUi plugin and the boundary around AccessKit.
-It owns the adapter, application-wide node IDs and snapshots, the global
-intrusive dirty queue, pending removals/updates, focus, announcements, and the
-worker-thread action queue.
+It owns application-wide node ID allocation, context discovery, semantic
+instancers, and the host wake callback. Each RmlUi context maps to one
+`ContextAccessibilityState` and one platform adapter/window root. The context
+state owns its documents, intrusive dirty queue, snapshots, pending
+removals/updates, focus, announcements, and worker-thread action queue.
 
 Concrete accessible elements derive from the matching RmlUi class and
 `AccessibleElementSupport`. Every accessible element owns its embedded
@@ -34,10 +36,12 @@ pointer. `AccessibleElementDocument` additionally owns
 `DocumentAccessibilityState`, which contains bound elements, tracked text,
 relations, radio invalidation, and observed title state.
 
-Keep node IDs, snapshots, focus, publication, and the dirty list global: all
-visible documents contribute to one AccessKit window tree. Keep bulk teardown
-and naturally document-owned allocations in `DocumentAccessibilityState`.
-Relations must never cross documents.
+Keep node IDs bridge-global, because identities must not collide between
+simultaneously exposed adapters. Keep publication and action machinery
+context-local: all visible documents in a context contribute to that context's
+AccessKit window tree. Keep bulk teardown and naturally document-owned
+allocations in `DocumentAccessibilityState`. Relations must never cross
+documents.
 
 The intrusive dirty list coalesces semantic, geometry, children, subtree, and
 presentation invalidations without allocating queue entries. Do not replace it
@@ -60,9 +64,8 @@ default `body` instancer creates `AccessibleElementDocument`. Custom document
 instancers must derive from it; inaccessible documents are warned about and
 skipped. Multiple visible documents in one context appear as AccessKit window
 children in RmlUi stacking order. Hiding, reordering, or closing a document
-updates only the affected topology. Multiple contexts/windows are not yet
-supported; do not introduce new single-context coupling that makes that
-generalization harder.
+updates only the affected topology. Context lifecycle callbacks automatically
+create and destroy the corresponding adapter state.
 
 `data-a11y-presentation` is the sole presentation-mode authority. `application`
 is the default; `document` enables synthesized static text runs for browse
@@ -75,15 +78,15 @@ plain action data and invoke the host wake callback when the queue changes from
 empty to non-empty. Never touch RmlUi from those callbacks.
 
 On the RmlUi thread, hosts must dispatch native input, call `Context::Update()`,
-drain `ProcessPendingActions()`, perform a second context update when actions
-changed RmlUi state, and finally call `AccessibilityBridge::Update()`. This
-ordering prevents stale native caret/selection state from overwriting an
+drain `AccessibilityContext::ProcessPendingActions()`, perform a second context
+update when actions changed RmlUi state, and finally call
+`AccessibilityContext::Update()`. Repeat this per context. This ordering
+prevents stale native caret/selection state from overwriting an
 assistive-technology action and publishes its result in the same frame.
 
-The current wake API is a stored function pointer plus userdata. If modernized
-under C++20, prefer an owning `std::function<void()>`. `std::function_ref` is
-C++26 and is non-owning, so it is inappropriate for a callback retained and
-invoked asynchronously after construction.
+The wake API owns a `std::function<void(AccessibilityContext*)>`. Its argument
+is for identity/routing only and must not be dereferenced on the AccessKit
+worker thread. The callback must be thread-safe, wake-only, and non-throwing.
 
 ## Build and Test
 
