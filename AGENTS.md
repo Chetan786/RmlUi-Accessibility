@@ -102,10 +102,16 @@ ctest --test-dir build/debug -R '^rmlui-accessibility-atspi$' --output-on-failur
 ctest --test-dir build/debug -R '^rmlui-accessibility-orca$' --output-on-failure
 ```
 
-Private-session startup can occasionally collide with stale X/AT-SPI processes;
-rerun once to distinguish infrastructure flakiness from a regression. Repeated
-failures require investigation. Never weaken semantic assertions merely to
-hide Orca or timing nondeterminism.
+The private-session harness owns its Xvfb, D-Bus, AT-SPI, and D-Bus-activated
+service process groups and must tear them down before removing its runtime
+directory. Treat startup or teardown failures as regressions rather than
+silently rerunning them.
+
+Synchronize cross-process tests on observable accessibility state. In
+particular, an AT-SPI action is queued asynchronously through AccessKit; wait
+until its result is exposed before injecting an independent native X11 event.
+Never use arbitrary delays as a substitute for this ordering, or weaken
+semantic assertions to hide Orca or scheduling nondeterminism.
 
 ## Coding and Review Standards
 

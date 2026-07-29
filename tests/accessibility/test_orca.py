@@ -226,10 +226,10 @@ def test_orca_presents_accessibility_updates(tmp_path: Path) -> None:
             node for node in walk(application)
             if node.get_role() == Atspi.Role.ENTRY and node.get_name() == "Notes"
         )
+        speech_start = len(speech_records(speech_log))
         assert Atspi.Component.grab_focus(notes)
         wait_for(lambda: notes.get_state_set().contains(Atspi.StateType.FOCUSED))
-        # Allow Orca to finish its focus-mode transition before injecting text.
-        time.sleep(0.5)
+        wait_for_speech(speech_log, "Notes", speech_start)
         type_physical_text("this\nis\na\ntest")
         wait_for(lambda: Atspi.Text.get_text(notes, 0, -1) == "this\nis\na\ntest")
         wait_for(lambda: Atspi.Text.get_caret_offset(notes) == 14)
@@ -252,7 +252,10 @@ def test_orca_presents_accessibility_updates(tmp_path: Path) -> None:
             and Atspi.Text.get_selection(notes, 0).end_offset == 14
         ))
         assert Atspi.Text.set_caret_offset(notes, 14)
-        wait_for(lambda: Atspi.Text.get_caret_offset(notes) == 14)
+        wait_for(lambda: (
+            Atspi.Text.get_caret_offset(notes) == 14
+            and Atspi.Text.get_n_selections(notes) == 0
+        ))
         synthesize_physical_key(XK_UP)
         wait_for(lambda: Atspi.Text.get_caret_offset(notes) == 9)
         synthesize_physical_key(XK_DOWN)

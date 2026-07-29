@@ -508,6 +508,10 @@ def test_text_area_exposes_multiline_text_and_selection(
         and Atspi.Text.get_selection(notes, 0).end_offset == 17
     ))
     assert Atspi.Text.set_caret_offset(notes, 13)
+    # AT-SPI text mutations are delivered through AccessKit's worker-thread
+    # action queue. Do not race the requested caret position against the
+    # independently injected X11 key event.
+    wait_for(lambda: Atspi.Text.get_caret_offset(notes) == 13)
     synthesize_physical_key(XK_UP)
     wait_for(lambda: Atspi.Text.get_caret_offset(notes) == 4)
     synthesize_physical_key(XK_DOWN)

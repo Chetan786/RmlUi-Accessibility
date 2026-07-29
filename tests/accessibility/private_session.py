@@ -105,6 +105,40 @@ def terminate(processes: list[subprocess.Popen[bytes]]) -> None:
             process.wait()
 
 
+def terminate_process_group(process: subprocess.Popen[bytes]) -> None:
+    """Stop services D-Bus activated while the private session was running."""
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        try:
+            os.killpg(process.pid, 0)
+        except ProcessLookupError:
+            return
+        time.sleep(0.05)
+
+    try:
+        os.killpg(process.pid, signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
+def detach_document_portal_mount(runtime_directory: Path) -> None:
+    """Detach a test-owned document-portal mount after its service exits."""
+    fusermount = shutil.which("fusermount3") or shutil.which("fusermount")
+    if fusermount is None:
+        return
+    subprocess.run(
+        [fusermount, "-u", "-z", str(runtime_directory / "doc")],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+
+
 def run_inside_session(binary: str) -> int:
     environment = os.environ.copy()
     environment.pop("AT_SPI_BUS_ADDRESS", None)
@@ -170,20 +204,32 @@ def main() -> int:
         if not executable.exists():
             return skip(f"{executable} is not installed")
 
-    with tempfile.TemporaryDirectory(
-        prefix="rmlui-accessibility-", ignore_cleanup_errors=True
-    ) as sandbox:
+    sandbox = Path(tempfile.mkdtemp(prefix="rmlui-accessibility-"))
+    runtime_directory = sandbox / "runtime"
+    try:
         environment = os.environ.copy()
-        environment["XDG_RUNTIME_DIR"] = str(Path(sandbox) / "runtime")
-        Path(environment["XDG_RUNTIME_DIR"]).mkdir(mode=0o700)
-        return subprocess.run(
+        environment["XDG_RUNTIME_DIR"] = str(runtime_directory)
+        runtime_directory.mkdir(mode=0o700)
+        session = subprocess.Popen(
             [
                 "dbus-run-session", "--",
                 sys.executable, __file__, INSIDE_SESSION, sys.argv[1],
             ],
             env=environment,
-            check=False,
-        ).returncode
+            start_new_session=True,
+        )
+        try:
+            return session.wait()
+        finally:
+            # D-Bus-activated desktop services can outlive dbus-run-session and
+            # keep a document-portal FUSE mount inside XDG_RUNTIME_DIR. Stop the
+            # whole isolated session before removing its filesystem sandbox.
+            terminate_process_group(session)
+    finally:
+        detach_document_portal_mount(runtime_directory)
+        # A failed external service must not turn a completed test into a
+        # teardown failure. Ignore only residual operating-system cleanup errors.
+        shutil.rmtree(sandbox, ignore_errors=True)
 
 
 if __name__ == "__main__":
