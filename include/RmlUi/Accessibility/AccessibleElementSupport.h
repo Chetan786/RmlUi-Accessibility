@@ -12,15 +12,22 @@ class PropertyIdSet;
 
 AccessibilityDirtyFlag GetAccessibilityPropertyDirtyFlags(const PropertyIdSet& changed_properties);
 
-// Shared state and invalidation policy for accessible RmlUi elements. The
-// support object deliberately does not derive from Element: concrete bridge
-// classes must continue to derive from the corresponding RmlUi element type.
+/// Shared state access and invalidation policy for accessible RmlUi elements.
+///
+/// The mixin deliberately does not derive from Element: each concrete class
+/// must continue to derive from the corresponding RmlUi element implementation.
+/// Implementors own their ElementAccessibilityState and expose it through the
+/// private virtual accessors; the support object stores no duplicate pointer.
 class AccessibleElementSupport {
 public:
 	virtual ~AccessibleElementSupport() = default;
 
+	/// Return the accessible owner document, or nullptr before binding or when
+	/// the element belongs to a document not managed by the bridge.
 	AccessibleElementDocument* GetAccessibleDocument() const;
+	/// Set the role used when no role attribute overrides this element.
 	void SetDefaultRole(String role) { GetAccessibilityState().SetDefaultRole(std::move(role)); }
+	/// Return the application-wide AccessKit node ID, or zero before binding.
 	AccessibilityNodeId GetNodeId() const { return GetAccessibilityState().GetNodeId(); }
 	bool HasTextSelection() const { return GetAccessibilityState().HasTextSelection(); }
 	int GetTextSelectionAnchor() const { return GetAccessibilityState().GetTextSelectionAnchor(); }
@@ -31,6 +38,9 @@ public:
 	bool ReapplyTextSelectionOverride(int anchor, int focus) { return GetAccessibilityState().ReapplyTextSelectionOverride(anchor, focus); }
 
 protected:
+	// Concrete RmlUi overrides must call the matching helper after delegating to
+	// their native base implementation so accessibility invalidation stays
+	// consistent across all specialized element classes.
 	void OnResize();
 	void OnLayout();
 	void OnAttributeChange();

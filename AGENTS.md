@@ -1,36 +1,89 @@
 # Repository Guidelines
 
+## Project Direction
+
+This repository is the production-bound `rmlui-accessibility` plugin. Treat all
+code as correctness-critical library code with readable ownership, maintainable
+abstractions, stable public APIs, and regression tests. Do not add shortcuts
+justified only by the example application. The SDL3/SDL_gpu application is a
+test vector and integration example; the plugin itself must remain
+host-independent.
+
 ## Project Structure
 
-- `include/RmlUi/Accessibility/` contains the plugin's public headers.
-- `src/accessibility/` contains bridge implementation and internal source files.
-- `examples/accessibility/` contains the SDL3/SDL_gpu example and test vector.
-- `tests/accessibility/` contains Python AT-SPI and Orca integration tests.
-- `third_party/rmlui_sdl_gpu_backend/` contains the paired RmlUi SDL backend.
-- `docs/future-patches/` records proposed upstream improvements.
+- `include/RmlUi/Accessibility/`: public plugin and accessible-element headers.
+- `src/accessibility/`: bridge implementation and internal translation logic.
+- `examples/accessibility/`: SDL3/SDL_gpu example exercised by integration tests.
+- `tests/accessibility/`: isolated AT-SPI and Orca end-to-end tests.
+- `docs/architecture.md`: design invariants, ownership, and update pipeline.
+- `docs/semantics.md`: supported elements, attributes, and authoring behavior.
+- `docs/future-patches/`: verified upstream limitations and proposed remedies.
+- `third_party/rmlui_sdl_gpu_backend/`: vendored example backend, not plugin code.
 
-## Architecture Notes
+## Architecture Invariants
 
-`Rml::AccessibilityBridge` is an RmlUi plugin and owns the AccessKit adapter,
-document lifecycle, relation graph, action queue, and incremental snapshots.
-Accessible element subclasses embed `ElementAccessibilityState`, which uses an
-intrusive dirty list to coalesce semantic, geometry, child, and subtree
-invalidations. `Update()` publishes only changed or removed nodes. Broad scans
-are intentional for topology changes, geometry validation, and `ElementText`
-changes because unmodified RmlUi does not provide a text mutation callback.
-Keep AccessKit/platform code behind the bridge; do not put SDL assumptions in
-the plugin library.
+`Rml::AccessibilityBridge` is an RmlUi plugin and the boundary around AccessKit.
+It owns the adapter, application-wide node IDs and snapshots, the global
+intrusive dirty queue, pending removals/updates, focus, announcements, and the
+worker-thread action queue.
 
-The example is deliberately host-specific. It processes normal SDL/RmlUi input
-first, drains `ProcessPendingActions()` on the RmlUi thread, then calls
-`Context::Update()` so accessibility actions cannot be overwritten by stale
-native state. Hosts provide a wake callback when their event loop supports
-sleeping until accessibility actions arrive.
+Concrete accessible elements derive from the matching RmlUi class and
+`AccessibleElementSupport`. Every accessible element owns its embedded
+`ElementAccessibilityState`; the support mixin never stores a duplicate state
+pointer. `AccessibleElementDocument` additionally owns
+`DocumentAccessibilityState`, which contains bound elements, tracked text,
+relations, radio invalidation, and observed title state.
 
-RmlUi does not expose every useful element as an extensible public class. The
-bridge therefore uses sidecar relation bookkeeping for native labels and
-polls text elements. `ElementImage` is still an internal RmlUi header, so
-`AccessibleElementImage.h` is source-build-only and excluded from installation.
+Keep node IDs, snapshots, focus, publication, and the dirty list global: all
+visible documents contribute to one AccessKit window tree. Keep bulk teardown
+and naturally document-owned allocations in `DocumentAccessibilityState`.
+Relations must never cross documents.
+
+The intrusive dirty list coalesces semantic, geometry, children, subtree, and
+presentation invalidations without allocating queue entries. Do not replace it
+with whole-tree diffing. The remaining broad passes are deliberate:
+
+- topology or presentation changes may reconcile a subtree;
+- RmlUi exposes no text-node mutation callback, so tracked `ElementText` values
+  are polled after `Context::Update()`; and
+- RmlUi does not report every geometry change, so bounds of bound accessible
+  elements are validated after updates.
+
+Snapshots are canonical retained C++ state used to compare updates and build
+short-lived `accesskit_node` objects. AccessKit C nodes are not suitable
+retained state because they are opaque builder allocations consumed by updates.
+
+## Documents and Presentation
+
+Plugin lifecycle callbacks automatically attach and detach documents. The
+default `body` instancer creates `AccessibleElementDocument`. Custom document
+instancers must derive from it; inaccessible documents are warned about and
+skipped. Multiple visible documents in one context appear as AccessKit window
+children in RmlUi stacking order. Hiding, reordering, or closing a document
+updates only the affected topology. Multiple contexts/windows are not yet
+supported; do not introduce new single-context coupling that makes that
+generalization harder.
+
+`data-a11y-presentation` is the sole presentation-mode authority. `application`
+is the default; `document` enables synthesized static text runs for browse
+navigation. There is intentionally no bridge-level mode override.
+
+## Threading and Frame Order
+
+AccessKit action callbacks may run on a worker thread. They may only enqueue
+plain action data and invoke the host wake callback when the queue changes from
+empty to non-empty. Never touch RmlUi from those callbacks.
+
+On the RmlUi thread, hosts must dispatch native input, call `Context::Update()`,
+drain `ProcessPendingActions()`, perform a second context update when actions
+changed RmlUi state, and finally call `AccessibilityBridge::Update()`. This
+ordering prevents stale native caret/selection state from overwriting an
+assistive-technology action and publishes its result in the same frame.
+
+The current wake API is a stored function pointer plus userdata. If modernized
+under C++20, prefer an owning `std::function<void()>`. `std::function_ref` is
+C++26 and is non-owning, so it is inappropriate for a callback retained and
+invoked asynchronously after construction.
 
 ## Build and Test
 
@@ -38,40 +91,36 @@ polls text elements. `ElementImage` is still an internal RmlUi header, so
 cmake --preset debug
 cmake --build --preset debug
 ./build/debug/rmlui_accessibility_example
-ctest --test-dir build/debug --output-on-failure
+ctest --preset debug
 ```
 
-The accessibility tests create isolated Xvfb, D-Bus, and AT-SPI sessions.
-They require Xvfb, the AT-SPI bus launcher/registry, Python GI/pytest, and a
-working Vulkan software driver. If startup fails, rerun the single test before
-debugging code: the multiline-text test has a known intermittent timeout and
-the private-session daemons can occasionally collide with stale X/AT-SPI
-processes. Use the renamed target explicitly when isolating it:
+The tests require Xvfb, the AT-SPI bus launcher/registry, Python GI/pytest, and
+a working Vulkan software driver. Isolate the Linux suites with:
 
 ```sh
 ctest --test-dir build/debug -R '^rmlui-accessibility-atspi$' --output-on-failure
+ctest --test-dir build/debug -R '^rmlui-accessibility-orca$' --output-on-failure
 ```
 
-The Orca suite is separate (`rmlui-accessibility-orca`) and may be skipped when
-Orca or its Python modules are unavailable.
+Private-session startup can occasionally collide with stale X/AT-SPI processes;
+rerun once to distinguish infrastructure flakiness from a regression. Repeated
+failures require investigation. Never weaken semantic assertions merely to
+hide Orca or timing nondeterminism.
 
-## Coding Style
+## Coding and Review Standards
 
-Use C++20, tabs in RmlUi-style implementation files, braces for control
-statements, and the existing warning set (`-Wall -Wextra -Wpedantic
--Wconversion -Wshadow`). Use `PascalCase` for classes and methods,
-`snake_case` for local variables, and RmlUi terminology such as
-`AccessibleElementFormControlTextArea` and `ElementAccessibilityState`.
+Use C++20, tabs in RmlUi-style library files, braces for control statements,
+`PascalCase` for types/methods, and `snake_case` for locals. Preserve the warning
+set (`-Wall -Wextra -Wpedantic -Wconversion -Wshadow`). Prefer the simplest
+readable data structure that meets measured needs. Keep platform and SDL code
+out of the plugin. Public APIs need lifetime, threading, and ownership
+documentation; non-obvious protocol workarounds need comments explaining why.
 
-## Testing
+Add AT-SPI coverage for observable roles, names, states, values, focus,
+relations, actions, text, selection, lifecycle, and incremental updates. Use
+Orca tests where spoken output or keyboard flow is the behavior under test.
 
-Add AT-SPI regression coverage in `tests/accessibility/test_accessibility.py`
-and Orca speech or keyboard-flow coverage in `test_orca.py`. Assert observable
-roles, names, values, focus, selection, actions, and incremental updates.
-
-## Commits and Pull Requests
-
-Use concise imperative subjects matching the existing history. Explain
-accessibility protocol or architectural decisions in the body. Pull requests
-should describe behavior changes, test commands and results, dependency
-implications, and any manual Orca verification.
+Use concise imperative commit subjects matching RmlUi history. Commit one
+logical, passing unit at a time and explain accessibility protocol or ownership
+decisions in the body. Pull requests must report build/test commands,
+dependency implications, platform scope, and any manual Orca verification.

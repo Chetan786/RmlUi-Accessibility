@@ -22,6 +22,8 @@ enum class AccessibilityRelationType { LabelledBy, DescribedBy, Label, Controls,
 struct AccessibilityRelation;
 
 struct AccessibilityRelationLink {
+	// Intrusive pointer-to-pointer linkage supports constant-time unlinking
+	// from both relation-source and relation-target lists.
 	AccessibilityRelation** previous_next = nullptr;
 	AccessibilityRelation* next = nullptr;
 };
@@ -53,6 +55,8 @@ struct AccessibilityRelation {
 	std::size_t slot_index = 0;
 };
 
+// A live relation or the index of the next free slot. The deque gives live
+// relation objects stable addresses while the free-list reuses released slots.
 using AccessibilityRelationSlot = std::variant<std::size_t, AccessibilityRelation>;
 
 struct TrackedAccessibilityTextElement {
@@ -60,9 +64,11 @@ struct TrackedAccessibilityTextElement {
 	String text;
 };
 
-// Document-scoped ownership and reconciliation state. Global dirty queuing,
-// node snapshots, node identifiers, and AccessKit publication remain on the
-// bridge because all documents contribute to one application accessibility tree.
+/// Document-scoped ownership and reconciliation state.
+///
+/// Global dirty queuing, node snapshots, identifiers, focus, and AccessKit
+/// publication remain on the bridge because every visible document contributes
+/// to one application accessibility tree.
 class DocumentAccessibilityState {
 public:
 	DocumentAccessibilityState() = default;

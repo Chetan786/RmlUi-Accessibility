@@ -14,6 +14,7 @@ struct AccessibilityRelation;
 
 using AccessibilityNodeId = std::uint64_t;
 
+/// Independently coalesced aspects of an element's accessible representation.
 enum class AccessibilityDirtyFlag : std::uint8_t {
 	None = 0,
 	Semantics = 1 << 0,
@@ -39,6 +40,10 @@ constexpr bool HasAnyAccessibilityDirtyFlag(AccessibilityDirtyFlag value, Access
 	return (std::uint8_t(value) & std::uint8_t(flags)) != 0;
 }
 
+/// Element-owned accessibility identity, invalidation, and text-selection state.
+///
+/// This is support machinery for AccessibleElementSupport and the bridge, not
+/// an independently owned sidecar. Its lifetime must exactly match its Element.
 class ElementAccessibilityState {
 public:
 	explicit ElementAccessibilityState(Element& owner_element);
@@ -98,6 +103,9 @@ private:
 	friend class AccessibleElementDocument;
 
 	struct DirtyLink {
+		// Pointer-to-pointer linkage permits constant-time removal without a
+		// special case for the global dirty-list head. A null previous_next
+		// means the element is not currently queued.
 		ElementAccessibilityState** previous_next = nullptr;
 		ElementAccessibilityState* next = nullptr;
 	};

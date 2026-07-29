@@ -16,6 +16,6 @@ The document title is the accessible name of a document/window in many platform 
 
 The event/hook should include the document and both old and new titles, and should have deterministic ordering relative to the document's load event. A protected element hook is the least global API and mirrors existing element mutation callbacks; a plugin callback is useful for observers that cannot subclass documents. The upstream design should specify whether repeated assignments of the same title are suppressed.
 
-## Prototype workaround
+## Current workaround
 
 The bridge caches the title and compares it after `Context::Update()`, marking the document node dirty when it changes. This is correct but adds a document poll to every update and is unsuitable as a general observer pattern.

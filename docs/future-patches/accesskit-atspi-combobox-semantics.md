@@ -56,7 +56,7 @@ If the selected option remains an accessible child, Orca's existing fallback can
 
 ### 5. Fold the value into the name or description
 
-This makes the prototype appear to work but corrupts semantics, duplicates speech in consumers which do understand values, and prevents label and value changes from being distinguished. It should not be adopted.
+This can make a test application appear to work but corrupts semantics, duplicates speech in consumers which do understand values, and prevents label and value changes from being distinguished. It should not be adopted.
 
 ## Adjacent state mappings
 

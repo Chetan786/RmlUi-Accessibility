@@ -18,8 +18,13 @@
 
 namespace Rml {
 
+/// Selects whether a document behaves as an application surface or exposes a
+/// synthesized read-only text stream for screen-reader document navigation.
 enum class AccessibilityPresentationMode { Application, Document };
 
+/// Accessible implementation of RmlUi's generic Element.
+/// Derive application-specific semantic elements from this class when they do
+/// not require the behavior of a more specialized RmlUi element type.
 class AccessibleElement : public Element, public AccessibleElementSupport {
 public:
 	RMLUI_RTTI_DefineWithParent(AccessibleElement, Element)
@@ -42,12 +47,13 @@ protected:
 	void OnChildAdd(Element* child) override;
 	void OnChildRemove(Element* child) override;
 
-
-	// Derived semantic elements use the support object to set their default role.
-	protected:
+	// Derived semantic elements set their compile-time role through the support object.
 	ElementAccessibilityState accessibility_state{*this};
 };
 
+/// Accessible document root installed for the `body` tag by AccessibilityBridge.
+/// Custom document instancers must derive from this class to participate in
+/// automatic lifecycle tracking and document-local reconciliation.
 class AccessibleElementDocument : public ElementDocument, public AccessibleElementSupport {
 public:
 	RMLUI_RTTI_DefineWithParent(AccessibleElementDocument, ElementDocument)
@@ -55,6 +61,8 @@ public:
 	explicit AccessibleElementDocument(const String& element_tag);
 	~AccessibleElementDocument() override;
 
+	/// Return the mode selected by the document's `data-a11y-presentation`
+	/// attribute. Application mode is used for missing or unrecognized values.
 	[[nodiscard]] AccessibilityPresentationMode GetPresentationMode() const;
 
 private:

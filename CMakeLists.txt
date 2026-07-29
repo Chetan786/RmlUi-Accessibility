@@ -176,7 +176,7 @@ target_sources(rmlui_accessibility_example
 )
 
 # ElementImage is not currently installed as a public RmlUi header. The
-# The plugin subclasses it through the source tree when CPM builds RmlUi.
+# plugin subclasses it through the source tree when CPM builds RmlUi.
 if(DEFINED RmlUi_SOURCE_DIR)
     target_include_directories(rmlui_accessibility PRIVATE "${RmlUi_SOURCE_DIR}/Source")
 endif()

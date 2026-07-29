@@ -16,6 +16,6 @@ Images are a normal semantic element, not an implementation detail of one applic
 
 The first option is the smallest and best matches the existing public `Element`, form-control, and tab-set extension model. The upstream patch should also add an installed-header compile test and make clear which virtual methods are stable extension hooks.
 
-## Prototype workaround
+## Current workaround
 
 `AccessibleElementImage` subclasses the private class and is only usable when RmlUi is built in-tree. Its header is deliberately excluded from installation. This is sufficient for the example and AT-SPI tests, but is not acceptable for a distributable plugin.

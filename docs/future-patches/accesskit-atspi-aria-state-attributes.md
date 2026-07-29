@@ -16,6 +16,6 @@ These states affect how Orca and other assistive technologies announce and navig
 
 The recommended approach is a normative mapping table in the AT-SPI adapter, with regression tests for true/false and enumerated values. The adapter should avoid fabricating states that AT-SPI cannot represent, but must not silently discard data that has a defined standard mapping.
 
-## Prototype workaround
+## Current workaround
 
 The bridge still sets the AccessKit fields and AT-SPI tests verify the object identity and name. Tests intentionally document which values are currently lost, so an adapter fix can tighten assertions without changing the RmlUi integration.

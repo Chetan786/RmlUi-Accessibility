@@ -39,7 +39,7 @@ private:
     static void WakeAccessibility(void* userdata);
     [[nodiscard]] bool CreateWindowAndGpuDevice();
     [[nodiscard]] bool InitialiseRmlUi();
-    [[nodiscard]] bool LoadPrototypeDocument();
+    [[nodiscard]] bool LoadExampleDocument();
     void Shutdown();
 
     SDL_Window* window_ = nullptr;

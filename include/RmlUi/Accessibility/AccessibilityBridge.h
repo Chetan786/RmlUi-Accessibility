@@ -41,10 +41,14 @@ class ElementFormControlTextArea;
 enum class AccessibilityAnnouncementPriority { Polite, Assertive };
 
 /// Called from an AccessKit worker thread when pending actions need main-thread processing.
+/// The callback must be thread-safe and must only wake the host event loop; it must not call RmlUi.
 using AccessibilityWakeCallback = void (*)(void* userdata);
 
 class AccessibilityBridge : public Plugin {
 public:
+	/// Construct and register the accessibility plugin.
+	/// Create the bridge after RmlUi initialization and before loading documents. Keep it alive
+	/// through RmlUi shutdown so plugin lifecycle notifications can detach all accessible state.
 	explicit AccessibilityBridge(AccessibilityWakeCallback wake_callback = nullptr, void* wake_callback_userdata = nullptr);
 	~AccessibilityBridge() override;
 
@@ -54,7 +58,7 @@ public:
 	/// Register an accessibility-aware element instancer for an exact RmlUI tag.
 	/// The bridge retains the instancer for RmlUI's required lifetime.
 	void RegisterElementInstancer(const String& tag, ElementInstancer& instancer);
-	/// Register the prototype's complete set of opt-in HTML-like semantic tags.
+	/// Register the complete set of opt-in HTML-like semantic tags.
 	/// Applications may call this convenience method or register only the tags they use.
 	void RegisterStandardElementSemantics();
 	template <typename ElementType>
@@ -64,6 +68,7 @@ public:
 		RegisterElementInstancer(tag, *instancer);
 		owned_element_instancers.push_back(std::move(instancer));
 	}
+	/// Forward the native host window's current keyboard-focus state to AccessKit.
 	void SetWindowFocus(bool is_focused);
 	/// Returns true while the platform accessibility adapter is active for this application.
 	[[nodiscard]] bool IsActive() const { return accesskit_active.load(); }
@@ -72,10 +77,12 @@ public:
 	/// Returns false when no assistive technology is active.
 	[[nodiscard]] bool Announce(StringView message,
 		AccessibilityAnnouncementPriority priority = AccessibilityAnnouncementPriority::Polite);
-	/// Execute and remove all pending AccessKit actions. Must be called on the RmlUi thread.
-	// Drain actions queued by AccessKit. Call this on the host's UI thread after
-	// normal RmlUi input/update processing and before Update() publishes a tree.
+	/// Execute and remove all pending AccessKit actions on the RmlUi thread.
+	/// Call after native input and Context::Update(). If this returns true, update the context
+	/// once more before calling Update() so action-driven mutations are published immediately.
 	bool ProcessPendingActions();
+	/// Reconcile dirty RmlUi state and publish incremental AccessKit updates.
+	/// Must be called on the RmlUi thread after all context updates for the frame.
 	void Update();
 
 	int GetEventClasses() override;

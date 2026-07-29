@@ -1,4 +1,4 @@
-"""Direct AT-SPI integration tests for the accessibility prototype."""
+"""End-to-end AT-SPI integration tests for rmlui-accessibility."""
 
 from __future__ import annotations
 

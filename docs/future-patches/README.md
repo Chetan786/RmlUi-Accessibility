@@ -21,9 +21,7 @@ The observations were last checked against:
 | RmlUi | [Expose reliable geometry invalidation](rmlui-geometry-change-notifications.md) | Recalculate bounds for every bound accessible element after every context update. |
 | RmlUi | [Implement native radio-group keyboard navigation](rmlui-radio-keyboard-navigation.md) | Expose correct radio semantics while accepting that every radio remains a tab stop and arrow keys do not change the selection. |
 | RmlUi | [Make `ElementImage` a public extension point](rmlui-public-element-image.md) | Subclass the source-tree-only image element and exclude the image header from installation. |
-| RmlUi | [Provide optional disclosure semantics](rmlui-details-summary-semantics.md) | Implement `<details>`/`<summary>` activation and expanded-state handling in the accessibility plugin. |
 | RmlUi | [Notify observers when document titles change](rmlui-document-title-notifications.md) | Poll `ElementDocument::GetTitle()` after every context update. |
-| RmlUi | [Provide a host-independent main-thread dispatch hook](rmlui-main-thread-action-dispatch.md) | Maintain a bridge-owned action queue and an SDL-specific wake-up event. |
 | AccessKit | [Map combo-box semantics completely to AT-SPI](accesskit-atspi-combobox-semantics.md) | Publish correct AccessKit data, use active descendants for expanded navigation, and accept that Orca cannot read the collapsed value on focus. |
 | AccessKit | [Map node levels to AT-SPI](accesskit-atspi-level-attributes.md) | Publish the AccessKit level even though it is currently lost by the Linux adapter. |
 | AccessKit | [Expose ARIA state metadata through AT-SPI](accesskit-atspi-aria-state-attributes.md) | Set AccessKit state fields while documenting the corresponding AT-SPI values as unavailable. |
@@ -34,8 +32,7 @@ The observations were last checked against:
 
 ## Observations which are not ready to file
 
-- Orca initially reported `blank` while navigating the prototype document in browse mode. We have not established whether the missing contract is in `rmlui-accessibility`'s text representation, AccessKit's AT-SPI adapter, or Orca. This needs a reduced cross-toolkit comparison before it becomes an upstream proposal.
-- RmlUi compound controls can contain non-DOM implementation children. `rmlui-accessibility` currently asks for non-DOM children only for `<select>`, because its popup and options are semantically meaningful. This tag-specific knowledge may become a maintainability problem as more controls are implemented, but the public `include_non_dom_elements` traversal option is sufficient for the prototype. Revisit whether RmlUi needs semantic-child enumeration after at least one more compound control exposes the same problem.
+- RmlUi compound controls can contain non-DOM implementation children. `rmlui-accessibility` currently asks for non-DOM children only for `<select>`, because its popup and options are semantically meaningful. This tag-specific knowledge may become a maintainability problem as more controls are implemented, but the public `include_non_dom_elements` traversal option meets the current requirement. Revisit whether RmlUi needs semantic-child enumeration after at least one more compound control exposes the same problem.
 - Direct announcements currently use short-lived AccessKit live-region nodes. This works, releases old nodes, and matches AccessKit's tree-update model, so there is not yet evidence for a separate AccessKit announcement API.
 
 ## Before filing an upstream issue

@@ -7,6 +7,12 @@
 
 namespace Rml {
 
+/// Accessible semantic subclasses registered by
+/// AccessibilityBridge::RegisterStandardElementSemantics().
+///
+/// RmlUi treats most of these tags as generic elements. Applications can
+/// register these classes under standard or application-specific tag names,
+/// and may derive from them to add widget behavior while retaining semantics.
 class AccessibleElementForm : public ElementForm, public AccessibleElementSupport {
 public:
 	RMLUI_RTTI_DefineWithParent(AccessibleElementForm, ElementForm)

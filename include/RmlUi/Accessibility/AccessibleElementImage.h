@@ -4,7 +4,8 @@
 #include "AccessibleElementSupport.h"
 
 // ElementImage is currently an internal RmlUi header rather than an installed
-// public header. The prototype includes it through RmlUi's source tree.
+// public header. Source builds include it through the pinned RmlUi source tree;
+// this header is excluded from installation until ElementImage is public.
 #include <Core/Elements/ElementImage.h>
 
 namespace Rml {

@@ -30,10 +30,11 @@ private:
 	const ElementAccessibilityState& GetAccessibilityState() const override { return accessibility_state; }
 
 public:
-	// RmlUi's widget currently loses vertical cursor movement for some short,
-	// explicit-newline layouts. Keep the accessibility-facing caret usable by
-	// applying the same line/column movement to the textarea's canonical value.
+	/// Apply logical vertical caret movement to the textarea's canonical value.
+	/// Hosts should call this from their native key handler when RmlUi's widget
+	/// cannot navigate short explicit-newline layouts correctly.
 	bool HandleVerticalNavigation(int direction, bool extend_selection);
+	/// Apply line-local or document-wide Home/End movement for the same fallback.
 	bool HandleLineBoundaryNavigation(bool to_end, bool extend_selection, bool whole_document);
 
 protected:

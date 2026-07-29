@@ -512,7 +512,7 @@ constexpr auto hello_world_document = R"RML(
         <button id="direct-announcement-button">Direct announcement</button>
         <button id="relation-button" aria-controls="dynamic-content">Change labels</button>
         <button id="progress-button">Advance loading</button>
-        <button id="prototype-button">Change content</button>
+        <button id="dynamic-content-button">Change content</button>
     </div>
 </body>
 </rml>
@@ -599,22 +599,22 @@ SDL_AppResult Application::OnEvent(SDL_Event& event) {
             auto* document = rmlui_dynamic_cast<Rml::ElementDocument*>(document_.get());
             document_ = nullptr;
             document->Close();
-            SDL_Log("Accessibility prototype document unloaded; press F5 to load a replacement");
+            SDL_Log("Accessibility example document unloaded; press F5 to load a replacement");
             return SDL_APP_CONTINUE;
         }
 
         if (event.key.key == SDLK_F5 && !document_) {
-            if (!LoadPrototypeDocument()) {
+            if (!LoadExampleDocument()) {
                 return SDL_APP_FAILURE;
             }
-            SDL_Log("Accessibility prototype replacement document loaded");
+            SDL_Log("Accessibility example replacement document loaded");
             return SDL_APP_CONTINUE;
         }
 
         if (event.key.key == SDLK_F6 && document_) {
             Rml::Element* surround = document_->GetElementById("audio-output-surround");
             if (surround == nullptr) {
-                SDL_Log("Could not find the accessibility prototype radio-group member");
+                SDL_Log("Could not find the accessibility example radio-group member");
                 return SDL_APP_FAILURE;
             }
 
@@ -624,7 +624,7 @@ SDL_AppResult Application::OnEvent(SDL_Event& event) {
             } else {
                 surround->SetProperty("display", "none");
             }
-            SDL_Log("Accessibility prototype radio-group member %s",
+            SDL_Log("Accessibility example radio-group member %s",
                     radio_group_member_visible_ ? "shown" : "hidden");
             return SDL_APP_CONTINUE;
         }
@@ -678,10 +678,10 @@ SDL_AppResult Application::OnEvent(SDL_Event& event) {
             auto* document = rmlui_dynamic_cast<Rml::ElementDocument*>(document_.get());
             if (document->IsVisible()) {
                 document->Hide();
-                SDL_Log("Accessibility prototype document hidden; press F2 to show it");
+                SDL_Log("Accessibility example document hidden; press F2 to show it");
             } else {
                 document->Show();
-                SDL_Log("Accessibility prototype document shown");
+                SDL_Log("Accessibility example document shown");
             }
             return SDL_APP_CONTINUE;
         }
@@ -692,7 +692,7 @@ SDL_AppResult Application::OnEvent(SDL_Event& event) {
                 Rml::AccessibilityAnnouncementPriority::Assertive
             );
             SDL_Log(
-                "Accessibility prototype hidden-document announcement submitted=%s",
+                "Accessibility example hidden-document announcement submitted=%s",
                 submitted ? "true" : "false"
             );
             return SDL_APP_CONTINUE;
@@ -736,7 +736,7 @@ SDL_AppResult Application::OnUpdate() {
     // AccessKit actions are queued from callbacks that may run outside the
     // application loop. Drain them only after native input and RmlUi's normal
     // update have completed, so a requested caret or value cannot be overwritten
-    // by that update. This is the main-thread handoff for the prototype.
+    // by that update. This is the required worker-to-RmlUi-thread handoff.
     const bool actions_handled = accessibility_bridge_->ProcessPendingActions();
     if (actions_handled) {
         // Clicks, text replacement, and value changes can mutate RmlUi state.
@@ -801,7 +801,7 @@ void Application::ProcessEvent(Rml::Event& event) {
     Rml::ElementDocument* document = event.GetTargetElement()->GetOwnerDocument();
     if (event.GetTargetElement()->GetId() == "hide-document-button") {
         document->Hide();
-        SDL_Log("Accessibility prototype document hidden; press F2 to show it");
+        SDL_Log("Accessibility example document hidden; press F2 to show it");
         return;
     }
 
@@ -822,14 +822,14 @@ void Application::ProcessEvent(Rml::Event& event) {
     if (event.GetTargetElement()->GetId() == "visibility-button") {
         Rml::Element* visibility_content = document != nullptr ? document->GetElementById("visibility-content") : nullptr;
         if (visibility_content == nullptr) {
-            SDL_Log("Could not find the accessibility prototype visibility content");
+            SDL_Log("Could not find the accessibility example visibility content");
             return;
         }
 
         visibility_content_visible_ = !visibility_content_visible_;
         visibility_content->SetProperty("display", visibility_content_visible_ ? "flex" : "none");
         event.GetTargetElement()->SetInnerRML(visibility_content_visible_ ? "Hide details" : "Show details");
-        SDL_Log("Accessibility prototype details %s", visibility_content_visible_ ? "shown" : "hidden");
+        SDL_Log("Accessibility example details %s", visibility_content_visible_ ? "shown" : "hidden");
         return;
     }
 
@@ -840,7 +840,7 @@ void Application::ProcessEvent(Rml::Event& event) {
             Rml::AccessibilityAnnouncementPriority::Assertive
         );
         SDL_Log(
-            "Accessibility prototype direct announcement active=%s submitted=%s",
+            "Accessibility example direct announcement active=%s submitted=%s",
             accessibility_active ? "true" : "false",
             submitted ? "true" : "false"
         );
@@ -871,10 +871,10 @@ void Application::ProcessEvent(Rml::Event& event) {
                 && set_text("player-name-label", "Player name")
                 && set_text("player-name-description", "Used in multiplayer");
         if (!updated) {
-            SDL_Log("Could not find the accessibility relation prototype text");
+            SDL_Log("Could not find the accessibility relation example text");
             return;
         }
-        SDL_Log("Accessibility prototype related labels and descriptions %s",
+        SDL_Log("Accessibility example related labels and descriptions %s",
             relation_content_alternate_ ? "changed" : "restored");
         return;
     }
@@ -882,13 +882,13 @@ void Application::ProcessEvent(Rml::Event& event) {
     if (event.GetTargetElement()->GetId() == "status-button") {
         Rml::Element* live_status = document != nullptr ? document->GetElementById("live-status") : nullptr;
         if (live_status == nullptr) {
-            SDL_Log("Could not find the accessibility prototype live status");
+            SDL_Log("Could not find the accessibility example live status");
             return;
         }
 
         ++status_update_count_;
         live_status->SetInnerRML(Rml::CreateString("Status update %u", status_update_count_));
-        SDL_Log("Accessibility prototype status updated");
+        SDL_Log("Accessibility example status updated");
         return;
     }
 
@@ -897,7 +897,7 @@ void Application::ProcessEvent(Rml::Event& event) {
             ? rmlui_dynamic_cast<Rml::ElementProgress*>(document->GetElementById("loading-progress"))
             : nullptr;
         if (progress == nullptr) {
-            SDL_Log("Could not find the accessibility prototype progress indicator");
+            SDL_Log("Could not find the accessibility example progress indicator");
             return;
         }
 
@@ -905,11 +905,11 @@ void Application::ProcessEvent(Rml::Event& event) {
             ? 0.0f
             : Rml::Math::Min(progress->GetValue() + 25.0f, progress->GetMax());
         progress->SetValue(next_value);
-        SDL_Log("Accessibility prototype loading progress updated to %g", double(next_value));
+        SDL_Log("Accessibility example loading progress updated to %g", double(next_value));
         return;
     }
 
-    if (event.GetTargetElement()->GetId() != "prototype-button") {
+    if (event.GetTargetElement()->GetId() != "dynamic-content-button") {
         return;
     }
 
@@ -919,14 +919,14 @@ void Application::ProcessEvent(Rml::Event& event) {
         ? rmlui_dynamic_cast<Rml::ElementText*>(greeting->GetChild(0))
         : nullptr;
     if (greeting_text == nullptr || dynamic_content == nullptr) {
-        SDL_Log("Could not find the dynamic accessibility prototype content");
+        SDL_Log("Could not find the dynamic accessibility example content");
         return;
     }
 
     alternate_content_visible_ = !alternate_content_visible_;
     greeting_text->SetText(alternate_content_visible_ ? "Hello from an incremental update" : "Hello world");
     dynamic_content->SetInnerRML(alternate_content_visible_ ? "<p>New paragraph added dynamically</p>" : "");
-    SDL_Log("Accessibility prototype content %s", alternate_content_visible_ ? "changed" : "restored");
+    SDL_Log("Accessibility example content %s", alternate_content_visible_ ? "changed" : "restored");
 }
 
 void Application::WakeAccessibility(void* userdata) {
@@ -1021,7 +1021,7 @@ bool Application::InitialiseRmlUi() {
         return false;
     }
 
-    if (!LoadPrototypeDocument()) {
+    if (!LoadExampleDocument()) {
         return false;
     }
     accessibility_bridge_->SetWindowFocus((SDL_GetWindowFlags(window_) & SDL_WINDOW_INPUT_FOCUS) != 0);
@@ -1029,7 +1029,7 @@ bool Application::InitialiseRmlUi() {
     return true;
 }
 
-bool Application::LoadPrototypeDocument() {
+bool Application::LoadExampleDocument() {
     Rml::ElementDocument* document = context_->LoadDocumentFromMemory(hello_world_document, "hello.rml");
     if (document == nullptr) {
         SDL_Log("Could not load RmlUi hello-world document");
@@ -1053,11 +1053,11 @@ bool Application::LoadPrototypeDocument() {
              "direct-announcement-button",
              "relation-button",
              "progress-button",
-             "prototype-button",
+             "dynamic-content-button",
          }) {
         Rml::Element* button = document->GetElementById(button_id);
         if (button == nullptr) {
-            SDL_Log("Could not find the accessibility prototype button '%s'", button_id);
+            SDL_Log("Could not find the accessibility example button '%s'", button_id);
             document_ = nullptr;
             document->Close();
             return false;
