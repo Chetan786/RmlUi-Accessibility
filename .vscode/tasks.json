@@ -1,0 +1,47 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "CMake: Build Debug",
+      "type": "cmake",
+      "command": "build",
+      "preset": "debug",
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "detail": "Build the Debug preset through CMake Tools",
+      "problemMatcher": []
+    },
+    {
+      "label": "CMake: Build Release",
+      "type": "cmake",
+      "command": "build",
+      "preset": "release",
+      "group": "build",
+      "detail": "Build the Release preset through CMake Tools"
+    },
+    {
+      "label": "CMake: Configure Debug",
+      "type": "cmake",
+      "command": "configure",
+      "preset": "debug",
+      "detail": "Configure the Debug preset through CMake Tools"
+    },
+    {
+      "label": "CTest: Accessibility (Debug)",
+      "type": "cmake",
+      "command": "test",
+      "preset": "debug",
+      "dependsOn": "CMake: Build Debug",
+      "detail": "Run the Debug CTest preset through CMake Tools"
+    },
+    {
+      "label": "Python: Accessibility Tests",
+      "type": "shell",
+      "command": "python3 -m pytest tests/accessibility",
+      "dependsOn": "CMake: Build Debug",
+      "problemMatcher": []
+    }
+  ]
+}
