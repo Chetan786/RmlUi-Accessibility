@@ -443,42 +443,6 @@ void AccessibilityBridge::AttachDocument(ElementDocument& new_document)
 	document_state.radio_groups_dirty = true;
 }
 
-void AccessibilityBridge::SetPresentationMode(AccessibilityPresentationMode mode)
-{
-	if (AccessibleElementDocument* accessible_document = GetAttachedAccessibleDocument())
-	{
-		accessible_document->GetDocumentAccessibilityState().presentation_mode_override = mode;
-		if (ElementAccessibilityState* state = GetElementAccessibilityState(document.get()))
-			QueueDirtyElement(*state, AccessibilityDirtyFlag::Semantics | AccessibilityDirtyFlag::Subtree);
-	}
-}
-
-void AccessibilityBridge::ClearPresentationModeOverride()
-{
-	AccessibleElementDocument* accessible_document = GetAttachedAccessibleDocument();
-	if (!accessible_document)
-		return;
-	auto& override = accessible_document->GetDocumentAccessibilityState().presentation_mode_override;
-	if (!override)
-		return;
-	override.reset();
-	if (ElementAccessibilityState* state = GetElementAccessibilityState(document.get()))
-		QueueDirtyElement(*state, AccessibilityDirtyFlag::Semantics | AccessibilityDirtyFlag::Subtree);
-}
-
-AccessibilityPresentationMode AccessibilityBridge::GetPresentationMode() const
-{
-	if (AccessibleElementDocument* accessible_document = GetAttachedAccessibleDocument())
-	{
-		const auto& override = accessible_document->GetDocumentAccessibilityState().presentation_mode_override;
-		if (override)
-			return *override;
-	}
-	if (document && document->GetAttribute<String>("data-a11y-presentation", "application") == "document")
-		return AccessibilityPresentationMode::Document;
-	return AccessibilityPresentationMode::Application;
-}
-
 int AccessibilityBridge::GetEventClasses()
 {
 	return Plugin::EVT_BASIC | Plugin::EVT_DOCUMENT | Plugin::EVT_ELEMENT;
@@ -711,25 +675,7 @@ void AccessibilityBridge::Update()
 			QueueDirtyElement(*state, AccessibilityDirtyFlag::Semantics);
 	}
 
-	const AccessibilityPresentationMode presentation_mode = GetPresentationMode();
-	if (!document_state.observed_presentation_mode || *document_state.observed_presentation_mode != presentation_mode)
-	{
-		// AT-SPI (and some other consumers) cache the interfaces exposed by an
-		// object path. Replace the document node when its presentation role
-		// changes so a Document-mode root gets a fresh Text interface.
-		if (document)
-		{
-			if (ElementAccessibilityState* document_element_state = GetElementAccessibilityState(document.get()))
-			{
-				removed_node_ids.push_back(document_element_state->node_id);
-				document_element_state->node_id = next_node_id++;
-			}
-		}
-		for (ElementAccessibilityState* state : document_state.bound_elements)
-			if (state)
-				affected_elements.push_back(&state->element);
-		document_state.observed_presentation_mode = presentation_mode;
-	}
+	const AccessibilityPresentationMode presentation_mode = accessible_document->GetPresentationMode();
 	if (presentation_mode == AccessibilityPresentationMode::Document)
 	{
 		for (ElementAccessibilityState* state : document_state.bound_elements)
@@ -772,6 +718,18 @@ void AccessibilityBridge::Update()
 		const AccessibilityDirtyFlag dirty_flags = state.dirty_flags;
 		RemoveDirtyElement(state);
 		state.dirty_flags = AccessibilityDirtyFlag::None;
+
+		if (HasAnyAccessibilityDirtyFlag(dirty_flags, AccessibilityDirtyFlag::Presentation))
+		{
+			// AT-SPI (and some other consumers) cache the interfaces exposed by
+			// an object path. Replace the document node when its presentation
+			// role changes so Document mode gets a fresh Text interface.
+			removed_node_ids.push_back(state.node_id);
+			state.node_id = next_node_id++;
+			for (ElementAccessibilityState* bound_state : document_state.bound_elements)
+				if (bound_state)
+					AddAffectedElement(affected_elements, &bound_state->element);
+		}
 
 		if (HasAnyAccessibilityDirtyFlag(
 				dirty_flags, AccessibilityDirtyFlag::Semantics | AccessibilityDirtyFlag::Children | AccessibilityDirtyFlag::Subtree))
@@ -890,8 +848,6 @@ void AccessibilityBridge::DetachDocument()
 	document_state.accessibility_relations_dirty = false;
 	document_state.radio_groups_dirty = false;
 	document_state.observed_title.clear();
-	document_state.presentation_mode_override.reset();
-	document_state.observed_presentation_mode.reset();
 	RMLUI_ASSERT(document_state.bound_elements.empty());
 	RMLUI_ASSERT(document_state.tracked_text_elements.empty());
 	RMLUI_ASSERT(document_state.relation_sources.empty());
@@ -1446,7 +1402,7 @@ bool AccessibilityBridge::UpdateElementSnapshots(Element& element, std::vector<A
 	NodeSnapshot node = BuildNodeSnapshot(element);
 	const bool has_text_run = IsTextInputRole(node.role);
 	const bool has_document_text_run = IsDocumentTextRole(node.role) &&
-		GetPresentationMode() == AccessibilityPresentationMode::Document;
+		GetPresentationMode(element) == AccessibilityPresentationMode::Document;
 
 	bool changed = UpdateNodeSnapshot(std::move(node), changed_node_ids);
 	if (has_text_run && state)
@@ -1486,7 +1442,7 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 		node.id = state->GetNodeId();
 	node.role = GetAccessibilityRole(element);
 	const bool has_document_text_run = IsDocumentTextRole(node.role) &&
-		GetPresentationMode() == AccessibilityPresentationMode::Document;
+		GetPresentationMode(element) == AccessibilityPresentationMode::Document;
 	if (state)
 	{
 		if (has_document_text_run && state->document_text_run_node_id == 0)
@@ -1829,7 +1785,7 @@ AccessibilityBridge::NodeSnapshot AccessibilityBridge::BuildNodeSnapshot(Element
 	node.has_bounds = GetElementBounds(element, node.bounds);
 
 	AppendSnapshotChildren(element, node.children);
-	if (node.role == "document" && GetPresentationMode() == AccessibilityPresentationMode::Document)
+	if (node.role == "document" && GetPresentationMode(element) == AccessibilityPresentationMode::Document)
 		AppendDocumentTextRunChildren(element, node.children);
 	if (node.role == "radio-group")
 	{
@@ -2083,7 +2039,7 @@ String AccessibilityBridge::GetAccessibilityRole(const Element& element) const
 
 	const String& tag = element.GetTagName();
 	if (tag == "body")
-		return GetPresentationMode() == AccessibilityPresentationMode::Document ? "document" : "application";
+		return GetPresentationMode(element) == AccessibilityPresentationMode::Document ? "document" : "application";
 	if (tag == "button")
 		return "button";
 	if (tag == "input" && (element.GetAttribute<String>("type", "text") == "button" ||
@@ -2127,6 +2083,12 @@ String AccessibilityBridge::GetAccessibilityRole(const Element& element) const
 		return "heading";
 
 	return {};
+}
+
+AccessibilityPresentationMode AccessibilityBridge::GetPresentationMode(const Element& element) const
+{
+	const auto* accessible_document = rmlui_dynamic_cast<const AccessibleElementDocument*>(element.GetOwnerDocument());
+	return accessible_document ? accessible_document->GetPresentationMode() : AccessibilityPresentationMode::Application;
 }
 
 String AccessibilityBridge::GetAccessibleName(const Element& element) const

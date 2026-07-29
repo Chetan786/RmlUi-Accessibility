@@ -18,6 +18,8 @@
 
 namespace Rml {
 
+enum class AccessibilityPresentationMode { Application, Document };
+
 class AccessibleElement : public Element, public AccessibleElementSupport {
 public:
 	RMLUI_RTTI_DefineWithParent(AccessibleElement, Element)
@@ -52,6 +54,8 @@ public:
 
 	explicit AccessibleElementDocument(const String& element_tag);
 	~AccessibleElementDocument() override;
+
+	[[nodiscard]] AccessibilityPresentationMode GetPresentationMode() const;
 
 private:
 	Element& GetOwnerElement() override { return *this; }

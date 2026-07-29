@@ -8,7 +8,6 @@
 #include <cstdint>
 #include <deque>
 #include <limits>
-#include <optional>
 #include <unordered_map>
 #include <variant>
 #include <vector>
@@ -18,7 +17,6 @@ namespace Rml {
 class Element;
 class ElementText;
 
-enum class AccessibilityPresentationMode;
 enum class AccessibilityRelationType { LabelledBy, DescribedBy, Label, Controls, Owns };
 
 struct AccessibilityRelation;
@@ -85,8 +83,6 @@ private:
 	bool accessibility_relations_dirty = false;
 	bool radio_groups_dirty = false;
 	String observed_title;
-	std::optional<AccessibilityPresentationMode> presentation_mode_override;
-	std::optional<AccessibilityPresentationMode> observed_presentation_mode;
 };
 
 } // namespace Rml

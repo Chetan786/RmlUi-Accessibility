@@ -73,6 +73,12 @@ AccessibleElementDocument::~AccessibleElementDocument()
 	RMLUI_ASSERT(document_accessibility_state.relation_slots.empty());
 }
 
+AccessibilityPresentationMode AccessibleElementDocument::GetPresentationMode() const
+{
+	return GetAttribute<String>("data-a11y-presentation", "application") == "document" ?
+		AccessibilityPresentationMode::Document : AccessibilityPresentationMode::Application;
+}
+
 void AccessibleElementDocument::OnResize()
 {
 	ElementDocument::OnResize();
@@ -89,6 +95,8 @@ void AccessibleElementDocument::OnAttributeChange(const ElementAttributes& chang
 {
 	ElementDocument::OnAttributeChange(changed_attributes);
 	AccessibleElementSupport::OnAttributeChange();
+	if (changed_attributes.count("data-a11y-presentation"))
+		MarkDirty(AccessibilityDirtyFlag::Presentation | AccessibilityDirtyFlag::Subtree);
 }
 
 void AccessibleElementDocument::OnPropertyChange(const PropertyIdSet& changed_properties)

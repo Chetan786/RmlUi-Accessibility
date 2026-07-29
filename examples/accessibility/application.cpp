@@ -735,10 +735,14 @@ void Application::ProcessEvent(Rml::Event& event) {
     }
 
     if (event.GetTargetElement()->GetId() == "toggle-presentation-button") {
-        const auto mode = accessibility_bridge_->GetPresentationMode();
-        accessibility_bridge_->SetPresentationMode(
-            mode == Rml::AccessibilityPresentationMode::Application ?
-                Rml::AccessibilityPresentationMode::Document : Rml::AccessibilityPresentationMode::Application);
+        auto* accessible_document = rmlui_dynamic_cast<Rml::AccessibleElementDocument*>(document);
+        if (accessible_document == nullptr) {
+            SDL_Log("Could not change presentation mode on an inaccessible document");
+            return;
+        }
+        const auto mode = accessible_document->GetPresentationMode();
+        document->SetAttribute("data-a11y-presentation",
+            mode == Rml::AccessibilityPresentationMode::Application ? "document" : "application");
         event.GetTargetElement()->SetInnerRML(
             mode == Rml::AccessibilityPresentationMode::Application ? "Use application mode" : "Use document mode");
         return;

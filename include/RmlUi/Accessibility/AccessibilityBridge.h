@@ -34,8 +34,6 @@ struct accesskit_unix_adapter;
 
 namespace Rml {
 
-enum class AccessibilityPresentationMode { Application, Document };
-
 class ElementText;
 class ElementFormControlInput;
 class ElementFormControlTextArea;
@@ -67,11 +65,6 @@ public:
 		RegisterElementInstancer(tag, *instancer);
 		owned_element_instancers.push_back(std::move(instancer));
 	}
-	/// Set a runtime presentation-mode override for the attached document.
-	void SetPresentationMode(AccessibilityPresentationMode mode);
-	/// Clear the runtime override and use the document's data-a11y-presentation attribute.
-	void ClearPresentationModeOverride();
-	[[nodiscard]] AccessibilityPresentationMode GetPresentationMode() const;
 	void SetWindowFocus(bool is_focused);
 	/// Returns true while the platform accessibility adapter is active for this application.
 	[[nodiscard]] bool IsActive() const { return accesskit_active.load(); }
@@ -276,6 +269,7 @@ private:
 	bool UpdateNodeSnapshot(NodeSnapshot node, std::vector<AccessibilityNodeId>& changed_node_ids);
 	bool RemoveNodeSnapshot(AccessibilityNodeId node_id);
 	String GetAccessibilityRole(const Element& element) const;
+	AccessibilityPresentationMode GetPresentationMode(const Element& element) const;
 	String GetAccessibleName(const Element& element) const;
 	String GetAccessibleDescription(const Element& element) const;
 	String GetAccessibilityRelationText(const Element& element, AccessibilityRelationType type, bool& has_relation) const;

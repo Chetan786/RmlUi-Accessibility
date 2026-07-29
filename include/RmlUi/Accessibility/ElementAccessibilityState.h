@@ -20,6 +20,7 @@ enum class AccessibilityDirtyFlag : std::uint8_t {
 	Geometry = 1 << 1,
 	Children = 1 << 2,
 	Subtree = 1 << 3,
+	Presentation = 1 << 4,
 };
 
 constexpr AccessibilityDirtyFlag operator|(AccessibilityDirtyFlag lhs, AccessibilityDirtyFlag rhs)
