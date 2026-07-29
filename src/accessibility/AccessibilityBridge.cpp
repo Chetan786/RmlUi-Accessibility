@@ -353,8 +353,13 @@ AccessibilityBridge::AccessibilityBridge(AccessibilityWakeCallback new_wake_call
 AccessibilityBridge::~AccessibilityBridge()
 {
 	UnregisterPlugin(this);
-	DetachDocument();
-	documents.clear();
+	while (!documents.empty())
+	{
+		auto* accessible_document = rmlui_dynamic_cast<AccessibleElementDocument*>(documents.back().get());
+		documents.pop_back();
+		if (accessible_document)
+			DetachDocument(*accessible_document);
+	}
 	RestoreRegisteredElementInstancers();
 
 #if defined(RMLUI_ACCESSKIT_UNIX)
@@ -449,10 +454,6 @@ void AccessibilityBridge::AddDocument(ElementDocument& new_document)
 		return;
 
 	documents.push_back(accessible_document->GetObserverPtr());
-	if (document)
-		return;
-
-	document = new_document.GetObserverPtr();
 	DocumentAccessibilityState& document_state = accessible_document->GetDocumentAccessibilityState();
 	document_state.observed_title = new_document.GetTitle();
 	BindSubtree(new_document);
@@ -469,8 +470,9 @@ void AccessibilityBridge::RemoveDocument(ElementDocument& removed_document)
 	if (item == documents.end())
 		return;
 
-	if (document == &removed_document)
-		DetachDocument();
+	auto* accessible_document = rmlui_dynamic_cast<AccessibleElementDocument*>(&removed_document);
+	if (accessible_document)
+		DetachDocument(*accessible_document);
 	documents.erase(item);
 }
 
@@ -499,8 +501,13 @@ void AccessibilityBridge::OnElementDestroy(Element* destroyed_element)
 void AccessibilityBridge::OnShutdown()
 {
 	RestoreRegisteredElementInstancers();
-	DetachDocument();
-	documents.clear();
+	while (!documents.empty())
+	{
+		auto* accessible_document = rmlui_dynamic_cast<AccessibleElementDocument*>(documents.back().get());
+		documents.pop_back();
+		if (accessible_document)
+			DetachDocument(*accessible_document);
+	}
 }
 
 void AccessibilityBridge::SetWindowFocus(bool is_focused)
@@ -556,13 +563,17 @@ bool AccessibilityBridge::ProcessPendingActions()
 		actions.swap(pending_actions);
 	}
 
-	if (!document)
-		return false;
-
 	bool handled_action = false;
 	for (const PendingAction& action : actions)
 	{
-		Element* target = FindElementByNodeId(*document.get(), action.target);
+		Element* target = nullptr;
+		for (const ObserverPtr<Element>& document : documents)
+		{
+			if (document)
+				target = FindElementByNodeId(*document.get(), action.target);
+			if (target)
+				break;
+		}
 		if (!target || !IsElementIncludedInAccessibilityTree(*target))
 			continue;
 
@@ -700,56 +711,59 @@ void AccessibilityBridge::Update()
 {
 	std::vector<Element*> affected_elements;
 	std::vector<AccessibilityNodeId> inaccessible_node_ids;
-	AccessibleElementDocument* accessible_document = GetAttachedAccessibleDocument();
-	if (!accessible_document)
+	if (documents.empty())
 		return;
-	DocumentAccessibilityState& document_state = accessible_document->GetDocumentAccessibilityState();
 
-	const ElementDocument* current_document = document ? rmlui_dynamic_cast<const ElementDocument*>(document.get()) : nullptr;
-	if (current_document && document_state.observed_title != current_document->GetTitle())
+	for (const ObserverPtr<Element>& document : documents)
 	{
-		document_state.observed_title = current_document->GetTitle();
-		if (ElementAccessibilityState* state = GetElementAccessibilityState(document.get()))
-			QueueDirtyElement(*state, AccessibilityDirtyFlag::Semantics);
-	}
+		auto* accessible_document = rmlui_dynamic_cast<AccessibleElementDocument*>(document.get());
+		if (!accessible_document)
+			continue;
+		DocumentAccessibilityState& document_state = accessible_document->GetDocumentAccessibilityState();
 
-	const AccessibilityPresentationMode presentation_mode = accessible_document->GetPresentationMode();
-	if (presentation_mode == AccessibilityPresentationMode::Document)
-	{
-		for (ElementAccessibilityState* state : document_state.bound_elements)
+		if (document_state.observed_title != accessible_document->GetTitle())
 		{
-			if (state && IsDocumentTextRole(GetAccessibilityRole(state->element)) &&
-				state->document_text_run_node_id == 0)
+			document_state.observed_title = accessible_document->GetTitle();
+			if (ElementAccessibilityState* state = GetElementAccessibilityState(accessible_document))
+				QueueDirtyElement(*state, AccessibilityDirtyFlag::Semantics);
+		}
+
+		if (accessible_document->GetPresentationMode() == AccessibilityPresentationMode::Document)
+		{
+			for (ElementAccessibilityState* state : document_state.bound_elements)
 			{
+				if (state && IsDocumentTextRole(GetAccessibilityRole(state->element)) &&
+					state->document_text_run_node_id == 0)
 				state->document_text_run_node_id = next_node_id++;
 			}
 		}
-	}
 
-	++document_state.relation_propagation_generation;
-	if (document_state.relation_propagation_generation == 0)
-	{
-		document_state.relation_propagation_generation = 1;
-		for (auto& [element, source] : document_state.relation_sources)
+		++document_state.relation_propagation_generation;
+		if (document_state.relation_propagation_generation == 0)
 		{
-			(void)element;
-			source.propagation_generation = 0;
+			document_state.relation_propagation_generation = 1;
+			for (auto& [element, source] : document_state.relation_sources)
+			{
+				(void)element;
+				source.propagation_generation = 0;
+			}
 		}
-	}
 
-	if (document_state.accessibility_relations_dirty)
-		RebuildAccessibilityRelations();
-	if (document_state.radio_groups_dirty)
-	{
-		for (ElementAccessibilityState* state : document_state.bound_elements)
+		if (document_state.accessibility_relations_dirty)
+			RebuildAccessibilityRelations(*accessible_document);
+		if (document_state.radio_groups_dirty)
 		{
-			if (state && GetAccessibilityRole(state->element) == "radio-button")
-				QueueDirtyElement(*state, AccessibilityDirtyFlag::Semantics);
+			for (ElementAccessibilityState* state : document_state.bound_elements)
+			{
+				if (state && GetAccessibilityRole(state->element) == "radio-button")
+					QueueDirtyElement(*state, AccessibilityDirtyFlag::Semantics);
+			}
+			document_state.radio_groups_dirty = false;
 		}
-		document_state.radio_groups_dirty = false;
+
+		CollectChangedTextElements(*accessible_document, affected_elements);
 	}
 
-	CollectChangedTextElements(affected_elements);
 	while (dirty_head)
 	{
 		ElementAccessibilityState& state = *dirty_head;
@@ -764,9 +778,12 @@ void AccessibilityBridge::Update()
 			// role changes so Document mode gets a fresh Text interface.
 			removed_node_ids.push_back(state.node_id);
 			state.node_id = next_node_id++;
-			for (ElementAccessibilityState* bound_state : document_state.bound_elements)
-				if (bound_state)
-					AddAffectedElement(affected_elements, &bound_state->element);
+			if (DocumentAccessibilityState* document_state = GetDocumentAccessibilityState(state.element))
+			{
+				for (ElementAccessibilityState* bound_state : document_state->bound_elements)
+					if (bound_state)
+						AddAffectedElement(affected_elements, &bound_state->element);
+			}
 		}
 
 		if (HasAnyAccessibilityDirtyFlag(
@@ -812,7 +829,11 @@ void AccessibilityBridge::Update()
 		pending_node_update_ids.clear();
 		for (Element* element : affected_elements)
 			tree_changed |= UpdateElementSnapshots(*element, pending_node_update_ids);
-		tree_changed |= CollectChangedGeometry(pending_node_update_ids);
+		for (const ObserverPtr<Element>& document : documents)
+		{
+			if (auto* accessible_document = rmlui_dynamic_cast<AccessibleElementDocument*>(document.get()))
+				tree_changed |= CollectChangedGeometry(*accessible_document, pending_node_update_ids);
+		}
 
 		if (tree_changed)
 			LogUpdate(pending_node_update_ids);
@@ -868,21 +889,13 @@ void AccessibilityBridge::UnbindSubtree(Element& element)
 		UnbindElement(*state);
 }
 
-void AccessibilityBridge::DetachDocument()
+void AccessibilityBridge::DetachDocument(AccessibleElementDocument& accessible_document)
 {
-	AccessibleElementDocument* accessible_document = GetAttachedAccessibleDocument();
-	if (!accessible_document)
-	{
-		document = nullptr;
-		return;
-	}
-	DocumentAccessibilityState& document_state = accessible_document->GetDocumentAccessibilityState();
+	DocumentAccessibilityState& document_state = accessible_document.GetDocumentAccessibilityState();
 
-	ClearAccessibilityRelations();
+	ClearAccessibilityRelations(accessible_document);
 
-	if (document)
-		UnbindSubtree(*document.get());
-	document = nullptr;
+	UnbindSubtree(accessible_document);
 	document_state.accessibility_relations_dirty = false;
 	document_state.radio_groups_dirty = false;
 	document_state.observed_title.clear();
@@ -907,13 +920,10 @@ void AccessibilityBridge::DetachDocument()
 
 	{
 		const std::lock_guard lock(pending_action_mutex);
-		pending_actions.clear();
+		std::erase_if(pending_actions, [this](const PendingAction& action) {
+			return FindNodeSnapshot(action.target) == nullptr;
+		});
 	}
-}
-
-AccessibleElementDocument* AccessibilityBridge::GetAttachedAccessibleDocument() const
-{
-	return document ? rmlui_dynamic_cast<AccessibleElementDocument*>(document.get()) : nullptr;
 }
 
 ElementAccessibilityState* AccessibilityBridge::GetElementAccessibilityState(Element* element) const
@@ -1045,12 +1055,9 @@ void AccessibilityBridge::RemoveDirtyElement(ElementAccessibilityState& state)
 	state.dirty_link.next = nullptr;
 }
 
-void AccessibilityBridge::RebuildAccessibilityRelations()
+void AccessibilityBridge::RebuildAccessibilityRelations(AccessibleElementDocument& accessible_document)
 {
-	AccessibleElementDocument* accessible_document = GetAttachedAccessibleDocument();
-	if (!accessible_document)
-		return;
-	DocumentAccessibilityState& document_state = accessible_document->GetDocumentAccessibilityState();
+	DocumentAccessibilityState& document_state = accessible_document.GetDocumentAccessibilityState();
 
 	for (AccessibilityRelationSlot& slot : document_state.relation_slots)
 	{
@@ -1058,16 +1065,11 @@ void AccessibilityBridge::RebuildAccessibilityRelations()
 			QueueDirtyElement(*relation->target, AccessibilityDirtyFlag::Semantics);
 	}
 
-	ClearAccessibilityRelations();
-	if (!document)
-	{
-		document_state.accessibility_relations_dirty = false;
-		return;
-	}
+	ClearAccessibilityRelations(accessible_document);
 
 	for (ElementAccessibilityState* target : document_state.bound_elements)
 		ResolveAccessibilityRelations(*target);
-	ResolveNativeLabelRelations(*document.get());
+	ResolveNativeLabelRelations(accessible_document);
 	document_state.accessibility_relations_dirty = false;
 }
 
@@ -1225,12 +1227,9 @@ void AccessibilityBridge::RemoveAccessibilityRelationSource(Element* source_elem
 	document_state->accessibility_relations_dirty = true;
 }
 
-void AccessibilityBridge::ClearAccessibilityRelations()
+void AccessibilityBridge::ClearAccessibilityRelations(AccessibleElementDocument& accessible_document)
 {
-	AccessibleElementDocument* accessible_document = GetAttachedAccessibleDocument();
-	if (!accessible_document)
-		return;
-	DocumentAccessibilityState& document_state = accessible_document->GetDocumentAccessibilityState();
+	DocumentAccessibilityState& document_state = accessible_document.GetDocumentAccessibilityState();
 	for (AccessibilityRelationSlot& slot : document_state.relation_slots)
 	{
 		if (auto* relation = std::get_if<AccessibilityRelation>(&slot))
@@ -1297,12 +1296,10 @@ void AccessibilityBridge::UntrackTextElement(ElementText& element)
 			[&element](const TrackedAccessibilityTextElement& tracked) { return tracked.element.get() == &element; });
 }
 
-void AccessibilityBridge::CollectChangedTextElements(std::vector<Element*>& affected_elements)
+void AccessibilityBridge::CollectChangedTextElements(
+	AccessibleElementDocument& accessible_document, std::vector<Element*>& affected_elements)
 {
-	AccessibleElementDocument* accessible_document = GetAttachedAccessibleDocument();
-	if (!accessible_document)
-		return;
-	auto& tracked_text_elements = accessible_document->GetDocumentAccessibilityState().tracked_text_elements;
+	auto& tracked_text_elements = accessible_document.GetDocumentAccessibilityState().tracked_text_elements;
 	for (auto iterator = tracked_text_elements.begin(); iterator != tracked_text_elements.end();)
 	{
 		auto* text_element = rmlui_dynamic_cast<ElementText*>(iterator->element.get());
@@ -1345,7 +1342,12 @@ void AccessibilityBridge::AddAffectedElement(std::vector<Element*>& affected_ele
 
 bool AccessibilityBridge::IsElementInVisibleDocument(const Element& element) const
 {
-	return document && element.GetOwnerDocument() == document.get() && element.IsVisible(true);
+	const ElementDocument* owner_document = element.GetOwnerDocument();
+	if (!owner_document || !owner_document->IsVisible(true))
+		return false;
+	const auto tracked = std::find_if(documents.begin(), documents.end(),
+		[owner_document](const ObserverPtr<Element>& candidate) { return candidate == owner_document; });
+	return tracked != documents.end() && element.IsVisible(true);
 }
 
 bool AccessibilityBridge::IsElementIncludedInAccessibilityTree(const Element& element) const
@@ -1382,14 +1384,11 @@ bool AccessibilityBridge::GetElementBounds(Element& element, Rectanglef& bounds)
 	return ElementUtilities::GetBoundingBox(bounds, &element, BoxArea::Border);
 }
 
-bool AccessibilityBridge::CollectChangedGeometry(std::vector<AccessibilityNodeId>& changed_node_ids)
+bool AccessibilityBridge::CollectChangedGeometry(
+	AccessibleElementDocument& accessible_document, std::vector<AccessibilityNodeId>& changed_node_ids)
 {
-	AccessibleElementDocument* accessible_document = GetAttachedAccessibleDocument();
-	if (!accessible_document)
-		return false;
-
 	bool geometry_changed = false;
-	for (ElementAccessibilityState* state : accessible_document->GetDocumentAccessibilityState().bound_elements)
+	for (ElementAccessibilityState* state : accessible_document.GetDocumentAccessibilityState().bound_elements)
 	{
 		if (!state || !IsElementIncludedInAccessibilityTree(state->element))
 			continue;
@@ -2355,10 +2354,10 @@ Element* AccessibilityBridge::FindElementByNodeId(Element& element, Accessibilit
 
 AccessibilityNodeId AccessibilityBridge::GetFocusedNodeId() const
 {
-	if (!document)
+	if (documents.empty() || !documents.front())
 		return accesskit_window_node_id;
 
-	Element* element = document->GetContext()->GetFocusElement();
+	Element* element = documents.front()->GetContext()->GetFocusElement();
 	while (element)
 	{
 		const ElementAccessibilityState* state = GetElementAccessibilityState(element);

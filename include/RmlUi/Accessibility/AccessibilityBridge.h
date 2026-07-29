@@ -223,17 +223,16 @@ private:
 	void UnbindSubtree(Element& element);
 	void AddDocument(ElementDocument& document);
 	void RemoveDocument(ElementDocument& document);
-	void DetachDocument();
+	void DetachDocument(AccessibleElementDocument& document);
 	ElementAccessibilityState* GetElementAccessibilityState(Element* element) const;
 	const ElementAccessibilityState* GetElementAccessibilityState(const Element* element) const;
-	AccessibleElementDocument* GetAttachedAccessibleDocument() const;
 	DocumentAccessibilityState* GetDocumentAccessibilityState(const Element& element) const;
 	void BindElement(ElementAccessibilityState& state);
 	void UnbindElement(ElementAccessibilityState& state);
 	void QueueDirtyElement(ElementAccessibilityState& state, AccessibilityDirtyFlag dirty_flags);
 	void InvalidateRadioGroups(Element& element);
 	void RemoveDirtyElement(ElementAccessibilityState& state);
-	void RebuildAccessibilityRelations();
+	void RebuildAccessibilityRelations(AccessibleElementDocument& document);
 	void ResolveAccessibilityRelations(ElementAccessibilityState& target);
 	void ResolveNativeLabelRelations(Element& element);
 	Element* FindNativeLabelTarget(Element& label) const;
@@ -242,13 +241,14 @@ private:
 	void DestroyAccessibilityRelation(AccessibilityRelation& relation);
 	void DestroyAccessibilityRelations(ElementAccessibilityState& target);
 	void RemoveAccessibilityRelationSource(Element* source_element, bool invalidate_dependents);
-	void ClearAccessibilityRelations();
+	void ClearAccessibilityRelations(AccessibleElementDocument& document);
 	void InvalidateAccessibilityDependents(Element& changed_element, bool include_descendant_sources);
 	void InvalidateAccessibilityRelationSource(AccessibilityRelationSource& source);
 
 	void TrackTextElement(ElementText& element);
 	void UntrackTextElement(ElementText& element);
-	void CollectChangedTextElements(std::vector<Element*>& affected_elements);
+	void CollectChangedTextElements(
+		AccessibleElementDocument& document, std::vector<Element*>& affected_elements);
 	bool IsElementInVisibleDocument(const Element& element) const;
 	bool IsElementIncludedInAccessibilityTree(const Element& element) const;
 	Element* FindAccessibleAncestor(Element* element) const;
@@ -256,7 +256,8 @@ private:
 	void ReconcileAccessibleSubtree(Element& element, std::vector<Element*>& affected_elements,
 		std::vector<AccessibilityNodeId>& inaccessible_node_ids) const;
 	bool GetElementBounds(Element& element, Rectanglef& bounds) const;
-	bool CollectChangedGeometry(std::vector<AccessibilityNodeId>& changed_node_ids);
+	bool CollectChangedGeometry(
+		AccessibleElementDocument& document, std::vector<AccessibilityNodeId>& changed_node_ids);
 	NodeSnapshot* FindNodeSnapshot(AccessibilityNodeId node_id);
 	const NodeSnapshot* FindNodeSnapshot(AccessibilityNodeId node_id) const;
 	bool UpdateElementSnapshots(Element& element, std::vector<AccessibilityNodeId>& changed_node_ids);
@@ -305,7 +306,6 @@ private:
 
 	// RmlUi lifecycle and global invalidation state.
 	std::vector<ObserverPtr<Element>> documents;
-	ObserverPtr<Element> document;
 	ElementAccessibilityState* dirty_head = nullptr;
 	AccessibilityNodeId next_node_id = 1;
 
