@@ -75,6 +75,11 @@ protected:
 private:
 	friend class AccessibilityBridge;
 
+	void RebuildAccessibilityRelations();
+	void ClearAccessibilityRelations();
+	void CollectChangedTextElements(std::vector<Element*>& affected_elements);
+	bool CollectChangedGeometry(std::vector<AccessibilityNodeId>& changed_node_ids);
+
 	DocumentAccessibilityState& GetDocumentAccessibilityState() { return document_accessibility_state; }
 	const DocumentAccessibilityState& GetDocumentAccessibilityState() const { return document_accessibility_state; }
 

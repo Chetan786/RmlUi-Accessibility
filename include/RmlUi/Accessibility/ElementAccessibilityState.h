@@ -95,6 +95,7 @@ public:
 
 private:
 	friend class AccessibilityBridge;
+	friend class AccessibleElementDocument;
 
 	struct DirtyLink {
 		ElementAccessibilityState** previous_next = nullptr;
