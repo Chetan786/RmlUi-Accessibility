@@ -23,6 +23,7 @@ XK_F5 = 0xFFC2
 XK_F6 = 0xFFC3
 XK_F7 = 0xFFC4
 XK_F8 = 0xFFC5
+XK_F9 = 0xFFC6
 XK_SPACE = 0x0020
 XK_LEFT = 0xFF51
 XK_UP = 0xFF52
@@ -888,6 +889,14 @@ def test_multiple_documents_follow_visibility_and_lifecycle(
         window.get_child_at_index(index).get_name()
         for index in range(window.get_child_count())
     ] == ["RmlUi Accessibility Example", "Accessibility Overlay"]
+
+    synthesize_physical_key(XK_F9)
+    wait_for(lambda: window.get_child_at_index(0).get_name() == "Accessibility Overlay")
+    assert window.get_child_at_index(1).get_name() == "RmlUi Accessibility Example"
+
+    synthesize_physical_key(XK_F9)
+    wait_for(lambda: window.get_child_at_index(0).get_name() == "RmlUi Accessibility Example")
+    assert window.get_child_at_index(1).get_name() == "Accessibility Overlay"
 
     overlay_action = find_node(lege_application, Atspi.Role.PUSH_BUTTON, "Overlay action")
     assert Atspi.Component.grab_focus(overlay_action)

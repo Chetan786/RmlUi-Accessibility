@@ -643,6 +643,7 @@ SDL_AppResult Application::OnEvent(SDL_Event& event) {
                     return SDL_APP_FAILURE;
                 }
                 overlay_document_ = overlay->GetObserverPtr();
+                overlay_document_in_front_ = true;
                 overlay->Show();
                 SDL_Log("Accessibility overlay document loaded");
             }
@@ -657,6 +658,19 @@ SDL_AppResult Application::OnEvent(SDL_Event& event) {
                 overlay->Show();
             }
             SDL_Log("Accessibility overlay document %s", overlay->IsVisible() ? "shown" : "hidden");
+            return SDL_APP_CONTINUE;
+        }
+
+        if (event.key.key == SDLK_F9 && overlay_document_) {
+            auto* overlay = rmlui_dynamic_cast<Rml::ElementDocument*>(overlay_document_.get());
+            if (overlay_document_in_front_) {
+                overlay->PushToBack();
+            } else {
+                overlay->PullToFront();
+            }
+            overlay_document_in_front_ = !overlay_document_in_front_;
+            SDL_Log("Accessibility overlay document moved to the %s",
+                    overlay_document_in_front_ ? "front" : "back");
             return SDL_APP_CONTINUE;
         }
 

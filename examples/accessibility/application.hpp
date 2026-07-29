@@ -55,6 +55,7 @@ private:
     bool visibility_content_visible_ = true;
     bool radio_group_member_visible_ = true;
     bool relation_content_alternate_ = false;
+    bool overlay_document_in_front_ = true;
     unsigned int status_update_count_ = 0;
     enum class State {
         Uninitialised,
