@@ -36,7 +36,6 @@ public:
 	explicit AccessibleElementAdapter(const String& element_tag) :
 		ElementType(element_tag), accessibility_state(*this)
 	{}
-	~AccessibleElementAdapter() override = default;
 
 	/// Set the author-facing `role` attribute.
 	void SetAccessibilityRole(String role) { this->SetAttribute("role", std::move(role)); }
@@ -198,7 +197,7 @@ protected:
 		accessibility_state.MarkDirty(flags);
 	}
 
-	ElementAccessibilityState accessibility_state{*this};
+	ElementAccessibilityState accessibility_state;
 };
 
 } // namespace Rml
