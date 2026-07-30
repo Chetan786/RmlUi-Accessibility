@@ -29,6 +29,14 @@ ElementAccessibilityState::~ElementAccessibilityState()
 	owner_element.RemoveEventListener(state_query_event, this);
 }
 
+void ElementAccessibilityState::SetDefaultRole(String role)
+{
+	if (default_role == role)
+		return;
+	default_role = std::move(role);
+	MarkDirty(AccessibilityDirtyFlag::Semantics | AccessibilityDirtyFlag::Subtree);
+}
+
 void ElementAccessibilityState::MarkDirty(AccessibilityDirtyFlag flags)
 {
 	if (!bridge)

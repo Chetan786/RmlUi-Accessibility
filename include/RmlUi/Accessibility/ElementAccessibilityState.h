@@ -67,7 +67,7 @@ public:
 	AccessibilityNodeId GetDocumentTextRunNodeId() const { return document_text_run_node_id; }
 	AccessibilityBridge* GetBridge() const { return bridge; }
 	const String& GetDefaultRole() const { return default_role; }
-	void SetDefaultRole(String role) { default_role = std::move(role); }
+	void SetDefaultRole(String role);
 	String GetRole() const;
 	String GetName() const;
 	String GetDescription() const;
