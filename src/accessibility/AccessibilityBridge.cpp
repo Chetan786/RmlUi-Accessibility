@@ -1413,7 +1413,6 @@ bool ElementAccessibilityState::UpdateSnapshots(std::vector<AccessibilityNodeId>
 	if (!context_state)
 		return false;
 
-	ElementAccessibilityState* state = this;
 	const std::vector<AccessibilityNodeId> old_text_run_node_ids = text_run_node_ids;
 	const AccessibilityNodeId old_document_text_run_node_id = document_text_run_node_id;
 	Detail::NodeSnapshot node = BuildNodeSnapshot();
@@ -1422,33 +1421,40 @@ bool ElementAccessibilityState::UpdateSnapshots(std::vector<AccessibilityNodeId>
 		GetPresentationMode(element) == AccessibilityPresentationMode::Document;
 
 	bool changed = context_state->UpdateNodeSnapshot(std::move(node), changed_node_ids);
-	if (has_text_run && state)
+	if (has_text_run)
 	{
 		if (auto* input = rmlui_dynamic_cast<ElementFormControlInput*>(&element))
 		{
-			if (!state->text_run_node_ids.empty())
+			if (!text_run_node_ids.empty())
+			{
 				changed |= context_state->UpdateNodeSnapshot(
-					BuildTextRunSnapshot(*input, state->text_run_node_ids.front()), changed_node_ids);
+					BuildTextRunSnapshot(*input, text_run_node_ids.front()), changed_node_ids);
+			}
 		}
 		else if (auto* text_area = rmlui_dynamic_cast<ElementFormControlTextArea*>(&element))
 		{
-			for (Detail::NodeSnapshot text_run : BuildTextRunSnapshots(*text_area, state->text_run_node_ids))
+			for (Detail::NodeSnapshot text_run : BuildTextRunSnapshots(*text_area, text_run_node_ids))
+			{
 				changed |= context_state->UpdateNodeSnapshot(std::move(text_run), changed_node_ids);
+			}
 		}
 	}
-	if (has_document_text_run && state && state->document_text_run_node_id != 0)
+	if (has_document_text_run && document_text_run_node_id != 0)
+	{
 		changed |= context_state->UpdateNodeSnapshot(
-			BuildDocumentTextRunSnapshot(state->document_text_run_node_id), changed_node_ids);
-	const auto& current_text_run_node_ids = state ? state->text_run_node_ids : old_text_run_node_ids;
+			BuildDocumentTextRunSnapshot(document_text_run_node_id), changed_node_ids);
+	}
 	for (const AccessibilityNodeId old_id : old_text_run_node_ids)
 	{
-		if (std::find(current_text_run_node_ids.begin(), current_text_run_node_ids.end(), old_id) ==
-			current_text_run_node_ids.end())
+		if (std::find(text_run_node_ids.begin(), text_run_node_ids.end(), old_id) == text_run_node_ids.end())
+		{
 			changed |= context_state->RemoveNodeSnapshot(old_id);
+		}
 	}
-	const AccessibilityNodeId current_document_text_run_node_id = state ? state->document_text_run_node_id : 0;
-	if (old_document_text_run_node_id != 0 && old_document_text_run_node_id != current_document_text_run_node_id)
+	if (old_document_text_run_node_id != 0 && old_document_text_run_node_id != document_text_run_node_id)
+	{
 		changed |= context_state->RemoveNodeSnapshot(old_document_text_run_node_id);
+	}
 	return changed;
 }
 
@@ -1456,43 +1462,42 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 {
 	RMLUI_ASSERT(registered_document && registered_document->context_state);
 	AccessibilityBridge& accessibility_bridge = registered_document->context_state->bridge;
-	ElementAccessibilityState* state = this;
 	Element& element = owner_element;
 	auto FindElementByNodeId = [this](Element& target, AccessibilityNodeId target_node_id) {
 		return registered_document && registered_document->context_state ?
 			registered_document->context_state->FindElementByNodeId(target, target_node_id) : nullptr;
 	};
 	Detail::NodeSnapshot node;
-	node.id = state->GetNodeId();
+	node.id = GetNodeId();
 	node.role = GetRole(element);
 	const bool has_document_text_run = IsDocumentTextRole(node.role) &&
 		GetPresentationMode(element) == AccessibilityPresentationMode::Document;
-	if (state)
+	if (has_document_text_run && document_text_run_node_id == 0)
 	{
-		if (has_document_text_run && state->document_text_run_node_id == 0)
-			state->document_text_run_node_id = accessibility_bridge.next_node_id++;
-		else if (!has_document_text_run)
-			state->document_text_run_node_id = 0;
+		document_text_run_node_id = accessibility_bridge.next_node_id++;
+	}
+	else if (!has_document_text_run)
+	{
+		document_text_run_node_id = 0;
 	}
 	node.name = GetName(element);
 	node.description = GetDescription(element);
-	if (state)
+	for (const AccessibilityRelation* relation = relations_head; relation; relation = relation->target_link.next)
 	{
-		for (const AccessibilityRelation* relation = state->relations_head; relation; relation = relation->target_link.next)
+		Element* source_element = relation->source ? relation->source->element.get() : nullptr;
+		const ElementAccessibilityState* source_state = source_element ? Find(*source_element) : nullptr;
+		if (!source_state || source_state->GetNodeId() == 0)
 		{
-			Element* source_element = relation->source ? relation->source->element.get() : nullptr;
-			const ElementAccessibilityState* source_state = source_element ? Find(*source_element) : nullptr;
-			if (!source_state || source_state->GetNodeId() == 0)
-				continue;
-			if (relation->type == AccessibilityRelationType::LabelledBy || relation->type == AccessibilityRelationType::Label)
-				node.relations.labelled_by.push_back(source_state->GetNodeId());
-			else if (relation->type == AccessibilityRelationType::DescribedBy)
-				node.relations.described_by.push_back(source_state->GetNodeId());
-			else if (relation->type == AccessibilityRelationType::Controls)
-				node.relations.controls.push_back(source_state->GetNodeId());
-			else if (relation->type == AccessibilityRelationType::Owns)
-				node.relations.owns.push_back(source_state->GetNodeId());
+			continue;
 		}
+		if (relation->type == AccessibilityRelationType::LabelledBy || relation->type == AccessibilityRelationType::Label)
+			node.relations.labelled_by.push_back(source_state->GetNodeId());
+		else if (relation->type == AccessibilityRelationType::DescribedBy)
+			node.relations.described_by.push_back(source_state->GetNodeId());
+		else if (relation->type == AccessibilityRelationType::Controls)
+			node.relations.controls.push_back(source_state->GetNodeId());
+		else if (relation->type == AccessibilityRelationType::Owns)
+			node.relations.owns.push_back(source_state->GetNodeId());
 	}
 	node.is_disabled = GetAccessibilityBoolAttribute(element, "data-a11y-disabled", "aria-disabled", false);
 	if (element.HasAttribute("data-a11y-required") || element.HasAttribute("aria-required"))
@@ -1573,21 +1578,23 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 			node.is_disabled = node.is_disabled || input->IsDisabled();
 			if (IsSingleLineTextInputRole(node.role))
 			{
-				if (state && state->text_run_node_ids.empty())
-					state->text_run_node_ids.push_back(accessibility_bridge.next_node_id++);
+				if (text_run_node_ids.empty())
+				{
+					text_run_node_ids.push_back(accessibility_bridge.next_node_id++);
+				}
 
 				int selection_start = 0;
 				int selection_end = 0;
 				input->GetSelection(&selection_start, &selection_end, nullptr);
-				if (state && state->HasTextSelection())
+				if (HasTextSelection())
 				{
-					selection_start = state->GetTextSelectionAnchor();
-					selection_end = state->GetTextSelectionFocus();
+					selection_start = GetTextSelectionAnchor();
+					selection_end = GetTextSelectionFocus();
 				}
 				const std::size_t character_count = StringUtilities::LengthUTF8(input->GetValue());
-				node.has_text_selection = state && !state->text_run_node_ids.empty();
+				node.has_text_selection = !text_run_node_ids.empty();
 				auto& selection = node.EnsureTextSelectionData();
-				selection.anchor_node_id = node.has_text_selection ? state->text_run_node_ids.front() : 0;
+				selection.anchor_node_id = node.has_text_selection ? text_run_node_ids.front() : 0;
 				selection.focus_node_id = selection.anchor_node_id;
 				selection.anchor_offset = std::min(std::size_t(std::max(selection_start, 0)), character_count);
 				selection.focus_offset = std::min(std::size_t(std::max(selection_end, 0)), character_count);
@@ -1617,37 +1624,35 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 		if (auto* text_area = rmlui_dynamic_cast<ElementFormControlTextArea*>(&element))
 		{
 			node.is_disabled = node.is_disabled || text_area->IsDisabled();
-			if (state)
+			const String& value = text_area->GetValue();
+			const std::size_t newline_count = std::count(value.begin(), value.end(), '\n');
+			// AccessKit represents document-end with an empty trailing text run.
+			const std::size_t line_count = newline_count +
+				((value.empty() || value.back() == '\n') ? 1 : 2);
+			while (text_run_node_ids.size() < line_count)
 			{
-				const String& value = text_area->GetValue();
-				const std::size_t newline_count = std::count(value.begin(), value.end(), '\n');
-				// AccessKit represents document-end with an empty trailing text run.
-				const std::size_t line_count = newline_count +
-					((value.empty() || value.back() == '\n') ? 1 : 2);
-				while (state->text_run_node_ids.size() < line_count)
-					state->text_run_node_ids.push_back(accessibility_bridge.next_node_id++);
-				state->text_run_node_ids.resize(line_count);
+				text_run_node_ids.push_back(accessibility_bridge.next_node_id++);
 			}
+			text_run_node_ids.resize(line_count);
 
 			int selection_start = 0;
 			int selection_end = 0;
 			text_area->GetSelection(&selection_start, &selection_end, nullptr);
-			if (state && state->HasTextSelection())
+			if (HasTextSelection())
 			{
-				selection_start = state->GetTextSelectionAnchor();
-				selection_end = state->GetTextSelectionFocus();
+				selection_start = GetTextSelectionAnchor();
+				selection_end = GetTextSelectionFocus();
 			}
 			const std::size_t character_count = StringUtilities::LengthUTF8(text_area->GetValue());
-			node.has_text_selection = state && !state->text_run_node_ids.empty();
+			node.has_text_selection = !text_run_node_ids.empty();
 			auto& selection = node.EnsureTextSelectionData();
 			selection.anchor_offset = std::min(std::size_t(std::max(selection_start, 0)), character_count);
 			selection.focus_offset = std::min(std::size_t(std::max(selection_end, 0)), character_count);
 			if (node.has_text_selection)
 			{
-				const String& value = text_area->GetValue();
 				const auto get_position = [&](std::size_t offset) {
 					if (offset == StringUtilities::LengthUTF8(value) && !value.empty() && value.back() != '\n')
-						return std::pair{state->text_run_node_ids.size() - 1, std::size_t(0)};
+						return std::pair{text_run_node_ids.size() - 1, std::size_t(0)};
 					std::size_t line = 0;
 					std::size_t line_start = 0;
 					const int byte_offset = StringUtilities::ConvertCharacterOffsetToByteOffset(value, int(offset));
@@ -1669,10 +1674,10 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 				auto& selection_position = node.EnsureTextSelectionData();
 				auto [anchor_line, anchor_offset] = get_position(selection_position.anchor_offset);
 				auto [focus_line, focus_offset] = get_position(selection_position.focus_offset);
-				anchor_line = std::min(anchor_line, state->text_run_node_ids.size() - 1);
-				focus_line = std::min(focus_line, state->text_run_node_ids.size() - 1);
-				selection_position.anchor_node_id = state->text_run_node_ids[anchor_line];
-				selection_position.focus_node_id = state->text_run_node_ids[focus_line];
+				anchor_line = std::min(anchor_line, text_run_node_ids.size() - 1);
+				focus_line = std::min(focus_line, text_run_node_ids.size() - 1);
+				selection_position.anchor_node_id = text_run_node_ids[anchor_line];
+				selection_position.focus_node_id = text_run_node_ids[focus_line];
 				selection_position.anchor_offset = anchor_offset;
 				selection_position.focus_offset = focus_offset;
 			}
@@ -1812,7 +1817,9 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 		numeric.maximum = element.GetAttribute<double>("aria-valuemax", numeric.maximum);
 	}
 	if (element.HasAttribute("aria-valuetext"))
-	node.value = element.GetAttribute<String>("aria-valuetext", "");
+	{
+		node.value = element.GetAttribute<String>("aria-valuetext", "");
+	}
 	node.has_bounds = GetBounds(node.bounds);
 
 	AppendSnapshotChildren(element, node.children);
@@ -1827,10 +1834,10 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 				++node.size_of_set;
 		}
 	}
-	if (IsTextInputRole(node.role) && state)
+	if (IsTextInputRole(node.role))
 	{
-		node.text_run_node_ids = state->text_run_node_ids;
-		node.children.insert(node.children.end(), state->text_run_node_ids.begin(), state->text_run_node_ids.end());
+		node.text_run_node_ids = text_run_node_ids;
+		node.children.insert(node.children.end(), text_run_node_ids.begin(), text_run_node_ids.end());
 	}
 	return node;
 }
