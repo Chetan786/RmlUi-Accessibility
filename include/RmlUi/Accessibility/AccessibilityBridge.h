@@ -83,6 +83,7 @@ public:
 private:
 	friend class AccessibilityContext;
 	friend class Detail::ContextAccessibilityState;
+	friend class DocumentAccessibilityState;
 	friend class ElementAccessibilityState;
 	friend class AccessibleElementDocument;
 
@@ -111,21 +112,10 @@ private:
 	void BindElement(ElementAccessibilityState& state);
 	void UnbindElement(ElementAccessibilityState& state);
 	void QueueDirtyElement(ElementAccessibilityState& state, AccessibilityDirtyFlag dirty_flags);
-	void InvalidateRadioGroups(Element& element);
 	void RemoveDirtyElement(ElementAccessibilityState& state);
 	void ResolveAccessibilityRelations(ElementAccessibilityState& target);
 	void ResolveNativeLabelRelations(Element& element);
 	Element* FindNativeLabelTarget(Element& label) const;
-	void CreateAccessibilityRelation(
-		AccessibilityRelationType type, Element& source, ElementAccessibilityState& target);
-	void DestroyAccessibilityRelation(AccessibilityRelation& relation);
-	void DestroyAccessibilityRelations(ElementAccessibilityState& target);
-	void RemoveAccessibilityRelationSource(Element* source_element, bool invalidate_dependents);
-	void InvalidateAccessibilityDependents(Element& changed_element, bool include_descendant_sources);
-	void InvalidateAccessibilityRelationSource(AccessibilityRelationSource& source);
-
-	void TrackTextElement(ElementText& element);
-	void UntrackTextElement(ElementText& element);
 	bool IsElementInVisibleDocument(const Element& element) const;
 	bool IsElementIncludedInAccessibilityTree(const Element& element) const;
 	Element* FindAccessibleAncestor(Element* element) const;

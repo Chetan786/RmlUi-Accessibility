@@ -82,7 +82,7 @@ void AccessibleElementDocument::ClearAccessibilityRelations()
 	for (AccessibilityRelationSlot& slot : document_state.relation_slots)
 	{
 		if (auto* relation = std::get_if<AccessibilityRelation>(&slot))
-			bridge->DestroyAccessibilityRelation(*relation);
+			document_state.DestroyRelation(*relation);
 	}
 	document_state.relation_sources.clear();
 	document_state.relation_slots.clear();
@@ -94,7 +94,8 @@ void AccessibleElementDocument::CollectChangedTextElements(std::vector<Element*>
 	AccessibilityBridge* bridge = accessibility_state.GetBridge();
 	if (!bridge)
 		return;
-	auto& tracked_text_elements = GetDocumentAccessibilityState().tracked_text_elements;
+	DocumentAccessibilityState& document_state = GetDocumentAccessibilityState();
+	auto& tracked_text_elements = document_state.tracked_text_elements;
 	for (auto iterator = tracked_text_elements.begin(); iterator != tracked_text_elements.end();)
 	{
 		auto* text_element = rmlui_dynamic_cast<ElementText*>(iterator->element.get());
@@ -109,7 +110,7 @@ void AccessibleElementDocument::CollectChangedTextElements(std::vector<Element*>
 			iterator->text = text_element->GetText();
 			if (Element* parent_element = text_element->GetParentNode())
 			{
-				bridge->InvalidateAccessibilityDependents(*parent_element, false);
+				document_state.InvalidateDependents(*bridge, *parent_element, false);
 				bridge->AddAffectedElement(affected_elements, bridge->FindAccessibleAncestor(parent_element));
 			}
 		}

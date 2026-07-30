@@ -89,6 +89,17 @@ private:
 	const ElementAccessibilityState* FindElementState(const Element& element) const;
 	void RegisterElementState(ElementAccessibilityState& state);
 	void UnregisterElementState(ElementAccessibilityState& state);
+	void TrackTextElement(ElementText& element);
+	void UntrackTextElement(ElementText& element);
+	void InvalidateRadioGroups() { radio_groups_dirty = true; }
+	void CreateRelation(AccessibilityBridge& bridge, AccessibilityRelationType type,
+		Element& source, ElementAccessibilityState& target);
+	void DestroyRelation(AccessibilityRelation& relation);
+	void DestroyRelations(ElementAccessibilityState& target);
+	void RemoveRelationSource(AccessibilityBridge& bridge, Element* source_element, bool invalidate_dependents);
+	void InvalidateDependents(AccessibilityBridge& bridge,
+		Element& changed_element, bool include_descendant_sources);
+	void InvalidateRelationSource(AccessibilityBridge& bridge, AccessibilityRelationSource& source);
 
 	Detail::ContextAccessibilityState* context_state = nullptr;
 	std::vector<ElementAccessibilityState*> bound_elements;
