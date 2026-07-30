@@ -760,18 +760,17 @@ bool Detail::ContextAccessibilityState::Announce(
 
 bool Detail::ContextAccessibilityState::ProcessPendingActions()
 {
-	ContextAccessibilityState& context_state = *this;
 	{
-		const std::lock_guard lock(context_state.pending_action_mutex);
-		RMLUI_ASSERT(context_state.processing_actions.empty());
-		context_state.processing_actions.swap(context_state.pending_actions);
+		const std::lock_guard lock(pending_action_mutex);
+		RMLUI_ASSERT(processing_actions.empty());
+		processing_actions.swap(pending_actions);
 	}
 
 	bool handled_action = false;
-	for (const PendingAction& action : context_state.processing_actions)
+	for (const PendingAction& action : processing_actions)
 	{
 		Element* target = nullptr;
-		for (const ObserverPtr<Element>& document : context_state.documents)
+		for (const ObserverPtr<Element>& document : documents)
 		{
 			if (document)
 				target = FindElementByNodeId(*document.get(), action.target);
@@ -909,19 +908,18 @@ bool Detail::ContextAccessibilityState::ProcessPendingActions()
 		}
 	}
 
-	context_state.processing_actions.clear();
+	processing_actions.clear();
 	return handled_action;
 }
 
 void Detail::ContextAccessibilityState::Update()
 {
-	ContextAccessibilityState& context_state = *this;
 	std::vector<Element*> affected_elements;
 	std::vector<AccessibilityNodeId> inaccessible_node_ids;
-	if (context_state.documents.empty())
+	if (documents.empty())
 		return;
 
-	for (const ObserverPtr<Element>& document : context_state.documents)
+	for (const ObserverPtr<Element>& document : documents)
 	{
 		auto* accessible_document = rmlui_dynamic_cast<AccessibleElementDocument*>(document.get());
 		if (!accessible_document)
@@ -971,9 +969,9 @@ void Detail::ContextAccessibilityState::Update()
 		accessible_document->CollectChangedTextElements(affected_elements);
 	}
 
-	while (context_state.dirty_head)
+	while (dirty_head)
 	{
-		ElementAccessibilityState& state = *context_state.dirty_head;
+		ElementAccessibilityState& state = *dirty_head;
 		const AccessibilityDirtyFlag dirty_flags = state.dirty_flags;
 		RemoveDirtyElement(state);
 		state.dirty_flags = AccessibilityDirtyFlag::None;
@@ -983,7 +981,7 @@ void Detail::ContextAccessibilityState::Update()
 			// AT-SPI (and some other consumers) cache the interfaces exposed by
 			// an object path. Replace the document node when its presentation
 			// role changes so Document mode gets a fresh Text interface.
-			context_state.removed_node_ids.push_back(state.node_id);
+			removed_node_ids.push_back(state.node_id);
 			state.node_id = bridge.next_node_id++;
 			if (DocumentAccessibilityState* document_state = state.registered_document)
 			{
@@ -1034,39 +1032,39 @@ void Detail::ContextAccessibilityState::Update()
 
 	bool tree_changed = false;
 	{
-		const std::lock_guard lock(context_state.snapshot_mutex);
-		for (const AccessibilityNodeId node_id : context_state.removed_node_ids)
-			tree_changed |= context_state.RemoveNodeSnapshot(node_id);
-		context_state.removed_node_ids.clear();
+		const std::lock_guard lock(snapshot_mutex);
+		for (const AccessibilityNodeId node_id : removed_node_ids)
+			tree_changed |= RemoveNodeSnapshot(node_id);
+		removed_node_ids.clear();
 
 		for (const AccessibilityNodeId node_id : inaccessible_node_ids)
-			tree_changed |= context_state.RemoveNodeSnapshot(node_id);
+			tree_changed |= RemoveNodeSnapshot(node_id);
 
-		context_state.pending_node_update_ids.clear();
+		pending_node_update_ids.clear();
 		for (Element* element : affected_elements)
 		{
 			if (ElementAccessibilityState* state = ElementAccessibilityState::Find(*element))
-				tree_changed |= state->UpdateSnapshots(context_state.pending_node_update_ids);
+				tree_changed |= state->UpdateSnapshots(pending_node_update_ids);
 		}
-		for (const ObserverPtr<Element>& document : context_state.documents)
+		for (const ObserverPtr<Element>& document : documents)
 		{
 			if (auto* accessible_document = rmlui_dynamic_cast<AccessibleElementDocument*>(document.get()))
-				tree_changed |= accessible_document->CollectChangedGeometry(context_state.pending_node_update_ids);
+				tree_changed |= accessible_document->CollectChangedGeometry(pending_node_update_ids);
 		}
-		context_state.document_node_ids = CollectVisibleDocumentNodeIds();
-		tree_changed |= context_state.document_node_ids != context_state.published_document_node_ids;
+		document_node_ids = CollectVisibleDocumentNodeIds();
+		tree_changed |= document_node_ids != published_document_node_ids;
 
 		if (tree_changed)
-			LogUpdate(context_state.pending_node_update_ids);
+			LogUpdate(pending_node_update_ids);
 	}
 
 	const bool focus_changed = UpdateFocusedNodeId();
-	context_state.InitialiseAccessKit();
+	InitialiseAccessKit();
 	if (tree_changed || focus_changed)
-		context_state.PublishAccessKitUpdate();
+		PublishAccessKitUpdate();
 	{
-		const std::lock_guard lock(context_state.snapshot_mutex);
-		context_state.pending_node_update_ids.clear();
+		const std::lock_guard lock(snapshot_mutex);
+		pending_node_update_ids.clear();
 	}
 }
 
@@ -1105,7 +1103,6 @@ void DocumentAccessibilityState::UnbindSubtree(Element& element)
 
 void Detail::ContextAccessibilityState::DetachDocument(AccessibleElementDocument& accessible_document)
 {
-	ContextAccessibilityState* context_state = this;
 	DocumentAccessibilityState& document_state = accessible_document.GetDocumentAccessibilityState();
 	if (document_state.context_state != this)
 		return;
@@ -1122,25 +1119,25 @@ void Detail::ContextAccessibilityState::DetachDocument(AccessibleElementDocument
 
 	bool tree_changed = false;
 	{
-		const std::lock_guard lock(context_state->snapshot_mutex);
-		for (const AccessibilityNodeId node_id : context_state->removed_node_ids)
-			tree_changed |= context_state->RemoveNodeSnapshot(node_id);
-		context_state->removed_node_ids.clear();
-		context_state->document_node_ids = CollectVisibleDocumentNodeIds();
-		tree_changed |= context_state->document_node_ids != context_state->published_document_node_ids;
+		const std::lock_guard lock(snapshot_mutex);
+		for (const AccessibilityNodeId node_id : removed_node_ids)
+			tree_changed |= RemoveNodeSnapshot(node_id);
+		removed_node_ids.clear();
+		document_node_ids = CollectVisibleDocumentNodeIds();
+		tree_changed |= document_node_ids != published_document_node_ids;
 	}
 	const bool focus_changed = UpdateFocusedNodeId();
 	if (tree_changed || focus_changed)
-		context_state->PublishAccessKitUpdate();
+		PublishAccessKitUpdate();
 	{
-		const std::lock_guard lock(context_state->snapshot_mutex);
-		context_state->pending_node_update_ids.clear();
+		const std::lock_guard lock(snapshot_mutex);
+		pending_node_update_ids.clear();
 	}
 
 	{
-		const std::lock_guard lock(context_state->pending_action_mutex);
-		std::erase_if(context_state->pending_actions, [context_state](const PendingAction& action) {
-			return context_state->FindNodeSnapshot(action.target) == nullptr;
+		const std::lock_guard lock(pending_action_mutex);
+		std::erase_if(pending_actions, [this](const PendingAction& action) {
+			return FindNodeSnapshot(action.target) == nullptr;
 		});
 	}
 }
@@ -2433,175 +2430,174 @@ void Detail::ContextAccessibilityState::PublishAccessKitUpdate()
 
 accesskit_node* Detail::NodeSnapshot::BuildAccessKitNode() const
 {
-	const NodeSnapshot& snapshot_node = *this;
-	accesskit_node* node = accesskit_node_new(ToAccessKitRole(snapshot_node.role));
-	if (!snapshot_node.name.empty())
-		accesskit_node_set_label(node, snapshot_node.name.c_str());
-	if (!snapshot_node.description.empty())
-		accesskit_node_set_description(node, snapshot_node.description.c_str());
-	if (!snapshot_node.value.empty() && (snapshot_node.role == "combo-box" || snapshot_node.role == "slider"))
-		accesskit_node_set_value(node, snapshot_node.value.c_str());
-	if (snapshot_node.has_url)
-		accesskit_node_set_url(node, snapshot_node.url.c_str());
-	if (!snapshot_node.relations.labelled_by.empty())
-		accesskit_node_set_labelled_by(node, snapshot_node.relations.labelled_by.size(), snapshot_node.relations.labelled_by.data());
-	if (!snapshot_node.relations.described_by.empty())
-		accesskit_node_set_described_by(node, snapshot_node.relations.described_by.size(), snapshot_node.relations.described_by.data());
-	if (!snapshot_node.relations.controls.empty())
-		accesskit_node_set_controls(node, snapshot_node.relations.controls.size(), snapshot_node.relations.controls.data());
-	if (!snapshot_node.relations.owns.empty())
-		accesskit_node_set_owns(node, snapshot_node.relations.owns.size(), snapshot_node.relations.owns.data());
-	if (snapshot_node.level != 0)
-		accesskit_node_set_level(node, snapshot_node.level);
-	if (snapshot_node.has_bounds)
+	accesskit_node* node = accesskit_node_new(ToAccessKitRole(role));
+	if (!name.empty())
+		accesskit_node_set_label(node, name.c_str());
+	if (!description.empty())
+		accesskit_node_set_description(node, description.c_str());
+	if (!value.empty() && (role == "combo-box" || role == "slider"))
+		accesskit_node_set_value(node, value.c_str());
+	if (has_url)
+		accesskit_node_set_url(node, url.c_str());
+	if (!relations.labelled_by.empty())
+		accesskit_node_set_labelled_by(node, relations.labelled_by.size(), relations.labelled_by.data());
+	if (!relations.described_by.empty())
+		accesskit_node_set_described_by(node, relations.described_by.size(), relations.described_by.data());
+	if (!relations.controls.empty())
+		accesskit_node_set_controls(node, relations.controls.size(), relations.controls.data());
+	if (!relations.owns.empty())
+		accesskit_node_set_owns(node, relations.owns.size(), relations.owns.data());
+	if (level != 0)
+		accesskit_node_set_level(node, level);
+	if (has_bounds)
 	{
-		const accesskit_rect accesskit_bounds = {double(snapshot_node.bounds.Left()), double(snapshot_node.bounds.Top()),
-			double(snapshot_node.bounds.Right()), double(snapshot_node.bounds.Bottom())};
+		const accesskit_rect accesskit_bounds = {double(bounds.Left()), double(bounds.Top()),
+			double(bounds.Right()), double(bounds.Bottom())};
 		accesskit_node_set_bounds(node, accesskit_bounds);
 	}
-	if (snapshot_node.role == "checkbox" || snapshot_node.role == "radio-button")
-		accesskit_node_set_toggled(node, snapshot_node.is_checked ? ACCESSKIT_TOGGLED_TRUE : ACCESSKIT_TOGGLED_FALSE);
-	if (snapshot_node.role == "radio-button")
+	if (role == "checkbox" || role == "radio-button")
+		accesskit_node_set_toggled(node, is_checked ? ACCESSKIT_TOGGLED_TRUE : ACCESSKIT_TOGGLED_FALSE);
+	if (role == "radio-button")
 	{
-		if (!snapshot_node.radio_group.empty())
-			accesskit_node_set_radio_group(node, snapshot_node.radio_group.size(), snapshot_node.radio_group.data());
-		if (snapshot_node.size_of_set != 0)
-			accesskit_node_set_position_in_set(node, snapshot_node.position_in_set);
+		if (!radio_group.empty())
+			accesskit_node_set_radio_group(node, radio_group.size(), radio_group.data());
+		if (size_of_set != 0)
+			accesskit_node_set_position_in_set(node, position_in_set);
 	}
-	if (snapshot_node.role == "radio-group" && snapshot_node.size_of_set != 0)
-		accesskit_node_set_size_of_set(node, snapshot_node.size_of_set);
-	if ((snapshot_node.role == "list-item" || snapshot_node.role == "menu-item") && snapshot_node.size_of_set != 0)
+	if (role == "radio-group" && size_of_set != 0)
+		accesskit_node_set_size_of_set(node, size_of_set);
+	if ((role == "list-item" || role == "menu-item") && size_of_set != 0)
 	{
-		accesskit_node_set_position_in_set(node, snapshot_node.position_in_set);
-		accesskit_node_set_size_of_set(node, snapshot_node.size_of_set);
+		accesskit_node_set_position_in_set(node, position_in_set);
+		accesskit_node_set_size_of_set(node, size_of_set);
 	}
-	if (snapshot_node.table.has_row_index)
-		accesskit_node_set_row_index(node, snapshot_node.table.row_index);
-	if (snapshot_node.table.has_column_index)
-		accesskit_node_set_column_index(node, snapshot_node.table.column_index);
-	if (snapshot_node.table.row_count != 0)
-		accesskit_node_set_row_count(node, snapshot_node.table.row_count);
-	if (snapshot_node.table.column_count != 0)
-		accesskit_node_set_column_count(node, snapshot_node.table.column_count);
-	if (snapshot_node.role == "slider" && snapshot_node.has_numeric_value)
+	if (table.has_row_index)
+		accesskit_node_set_row_index(node, table.row_index);
+	if (table.has_column_index)
+		accesskit_node_set_column_index(node, table.column_index);
+	if (table.row_count != 0)
+		accesskit_node_set_row_count(node, table.row_count);
+	if (table.column_count != 0)
+		accesskit_node_set_column_count(node, table.column_count);
+	if (role == "slider" && has_numeric_value)
 	{
-		const auto& numeric = snapshot_node.GetNumericData();
+		const auto& numeric = GetNumericData();
 		accesskit_node_set_numeric_value(node, numeric.value);
 		accesskit_node_set_min_numeric_value(node, numeric.minimum);
 		accesskit_node_set_max_numeric_value(node, numeric.maximum);
 		accesskit_node_set_numeric_value_step(node, numeric.step);
 		accesskit_node_set_orientation(node,
-			snapshot_node.is_vertical ? ACCESSKIT_ORIENTATION_VERTICAL : ACCESSKIT_ORIENTATION_HORIZONTAL);
+			is_vertical ? ACCESSKIT_ORIENTATION_VERTICAL : ACCESSKIT_ORIENTATION_HORIZONTAL);
 	}
-	if (snapshot_node.role == "progress-indicator" && snapshot_node.has_numeric_value)
+	if (role == "progress-indicator" && has_numeric_value)
 	{
-		accesskit_node_set_numeric_value(node, snapshot_node.GetNumericData().value);
-		accesskit_node_set_min_numeric_value(node, snapshot_node.GetNumericData().minimum);
-		accesskit_node_set_max_numeric_value(node, snapshot_node.GetNumericData().maximum);
+		accesskit_node_set_numeric_value(node, GetNumericData().value);
+		accesskit_node_set_min_numeric_value(node, GetNumericData().minimum);
+		accesskit_node_set_max_numeric_value(node, GetNumericData().maximum);
 		accesskit_node_set_read_only(node);
 	}
-	if (snapshot_node.role == "combo-box")
+	if (role == "combo-box")
 	{
-		if (!snapshot_node.value.empty())
-			accesskit_node_set_value(node, snapshot_node.value.c_str());
+		if (!value.empty())
+			accesskit_node_set_value(node, value.c_str());
 		accesskit_node_set_has_popup(node, ACCESSKIT_HAS_POPUP_LISTBOX);
-		if (snapshot_node.has_expanded)
-			accesskit_node_set_expanded(node, snapshot_node.is_expanded);
-		if (snapshot_node.active_descendant != 0)
-			accesskit_node_set_active_descendant(node, snapshot_node.active_descendant);
+		if (has_expanded)
+			accesskit_node_set_expanded(node, is_expanded);
+		if (active_descendant != 0)
+			accesskit_node_set_active_descendant(node, active_descendant);
 	}
-	if (snapshot_node.role == "menu-list-option" || snapshot_node.role == "tab")
-		accesskit_node_set_selected(node, snapshot_node.is_selected);
-	if (IsTextInputRole(snapshot_node.role))
+	if (role == "menu-list-option" || role == "tab")
+		accesskit_node_set_selected(node, is_selected);
+	if (IsTextInputRole(role))
 	{
 		accesskit_node_set_text_direction(node, ACCESSKIT_TEXT_DIRECTION_LEFT_TO_RIGHT);
-		if (!snapshot_node.placeholder.empty())
-			accesskit_node_set_placeholder(node, snapshot_node.placeholder.c_str());
-		if (snapshot_node.has_text_selection)
+		if (!placeholder.empty())
+			accesskit_node_set_placeholder(node, placeholder.c_str());
+		if (has_text_selection)
 		{
 			const accesskit_text_selection selection = {
-				{snapshot_node.GetTextSelectionData().anchor_node_id, snapshot_node.GetTextSelectionData().anchor_offset},
-				{snapshot_node.GetTextSelectionData().focus_node_id, snapshot_node.GetTextSelectionData().focus_offset},
+				{GetTextSelectionData().anchor_node_id, GetTextSelectionData().anchor_offset},
+				{GetTextSelectionData().focus_node_id, GetTextSelectionData().focus_offset},
 			};
 			accesskit_node_set_text_selection(node, selection);
 		}
 	}
-	if (snapshot_node.role == "text-run")
+	if (role == "text-run")
 	{
 		accesskit_node_set_text_direction(node, ACCESSKIT_TEXT_DIRECTION_LEFT_TO_RIGHT);
-		accesskit_node_set_value(node, snapshot_node.value.c_str());
+		accesskit_node_set_value(node, value.c_str());
 		static constexpr std::uint8_t empty_character_lengths = 0;
-		const std::uint8_t* character_length_data = snapshot_node.character_lengths.empty() ?
-			&empty_character_lengths : snapshot_node.character_lengths.data();
-		accesskit_node_set_character_lengths(node, snapshot_node.character_lengths.size(), character_length_data);
+		const std::uint8_t* character_length_data = character_lengths.empty() ?
+			&empty_character_lengths : character_lengths.data();
+		accesskit_node_set_character_lengths(node, character_lengths.size(), character_length_data);
 	}
-	if (snapshot_node.has_live)
+	if (has_live)
 	{
-		const accesskit_live accesskit_live_value = snapshot_node.live == LivePoliteness::Polite ? ACCESSKIT_LIVE_POLITE :
-			snapshot_node.live == LivePoliteness::Assertive ? ACCESSKIT_LIVE_ASSERTIVE : ACCESSKIT_LIVE_OFF;
+		const accesskit_live accesskit_live_value = live == LivePoliteness::Polite ? ACCESSKIT_LIVE_POLITE :
+			live == LivePoliteness::Assertive ? ACCESSKIT_LIVE_ASSERTIVE : ACCESSKIT_LIVE_OFF;
 		accesskit_node_set_live(node, accesskit_live_value);
 	}
-	if (snapshot_node.is_live_atomic)
+	if (is_live_atomic)
 		accesskit_node_set_live_atomic(node);
-	if (snapshot_node.is_disabled)
+	if (is_disabled)
 		accesskit_node_set_disabled(node);
-	if (snapshot_node.has_required && snapshot_node.is_required)
+	if (has_required && is_required)
 		accesskit_node_set_required(node);
-	if (snapshot_node.has_read_only && snapshot_node.is_read_only)
+	if (has_read_only && is_read_only)
 		accesskit_node_set_read_only(node);
-	if (snapshot_node.has_invalid)
-		accesskit_node_set_invalid(node, static_cast<accesskit_invalid>(snapshot_node.invalid_state));
-	if (snapshot_node.has_current)
-		accesskit_node_set_aria_current(node, static_cast<accesskit_aria_current>(snapshot_node.current_state));
-	if (snapshot_node.has_popup)
-		accesskit_node_set_has_popup(node, static_cast<accesskit_has_popup>(snapshot_node.popup_type));
-	if (snapshot_node.is_busy)
+	if (has_invalid)
+		accesskit_node_set_invalid(node, static_cast<accesskit_invalid>(invalid_state));
+	if (has_current)
+		accesskit_node_set_aria_current(node, static_cast<accesskit_aria_current>(current_state));
+	if (has_popup)
+		accesskit_node_set_has_popup(node, static_cast<accesskit_has_popup>(popup_type));
+	if (is_busy)
 		accesskit_node_set_busy(node);
-	if (snapshot_node.is_modal)
+	if (is_modal)
 		accesskit_node_set_modal(node);
-	if (snapshot_node.has_expanded)
-		accesskit_node_set_expanded(node, snapshot_node.is_expanded);
-	if (snapshot_node.role == "tab" || snapshot_node.role == "menu-list-option" || snapshot_node.role == "menu-item" ||
-		snapshot_node.role == "cell" || snapshot_node.role == "row-header" || snapshot_node.role == "column-header")
-		accesskit_node_set_selected(node, snapshot_node.is_selected);
-	if ((snapshot_node.role == "button" || snapshot_node.role == "checkbox" || snapshot_node.role == "radio-button" ||
-		snapshot_node.role == "tab" || snapshot_node.role == "link") &&
-		!snapshot_node.is_disabled)
+	if (has_expanded)
+		accesskit_node_set_expanded(node, is_expanded);
+	if (role == "tab" || role == "menu-list-option" || role == "menu-item" ||
+		role == "cell" || role == "row-header" || role == "column-header")
+		accesskit_node_set_selected(node, is_selected);
+	if ((role == "button" || role == "checkbox" || role == "radio-button" ||
+		role == "tab" || role == "link") &&
+		!is_disabled)
 	{
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_FOCUS);
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_CLICK);
 	}
-	else if (IsTextInputRole(snapshot_node.role) &&
-		!snapshot_node.is_disabled)
+	else if (IsTextInputRole(role) &&
+		!is_disabled)
 	{
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_FOCUS);
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_REPLACE_SELECTED_TEXT);
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_SET_TEXT_SELECTION);
 	}
-	else if (snapshot_node.role == "slider" && !snapshot_node.is_disabled)
+	else if (role == "slider" && !is_disabled)
 	{
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_FOCUS);
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_DECREMENT);
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_INCREMENT);
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_SET_VALUE);
 	}
-	else if (snapshot_node.role == "combo-box" && !snapshot_node.is_disabled)
+	else if (role == "combo-box" && !is_disabled)
 	{
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_FOCUS);
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_CLICK);
 		accesskit_node_add_action(
-			node, snapshot_node.is_expanded ? ACCESSKIT_ACTION_COLLAPSE : ACCESSKIT_ACTION_EXPAND);
+			node, is_expanded ? ACCESSKIT_ACTION_COLLAPSE : ACCESSKIT_ACTION_EXPAND);
 	}
-	else if ((snapshot_node.role == "menu-list-option" || snapshot_node.role == "tab" ||
-		snapshot_node.role == "menu-item") && !snapshot_node.is_disabled)
+	else if ((role == "menu-list-option" || role == "tab" ||
+		role == "menu-item") && !is_disabled)
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_CLICK);
-	else if (snapshot_node.role == "disclosure-triangle" && !snapshot_node.is_disabled)
+	else if (role == "disclosure-triangle" && !is_disabled)
 	{
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_FOCUS);
 		accesskit_node_add_action(node, ACCESSKIT_ACTION_CLICK);
-		accesskit_node_add_action(node, snapshot_node.is_expanded ? ACCESSKIT_ACTION_COLLAPSE : ACCESSKIT_ACTION_EXPAND);
+		accesskit_node_add_action(node, is_expanded ? ACCESSKIT_ACTION_COLLAPSE : ACCESSKIT_ACTION_EXPAND);
 	}
-	for (const AccessibilityNodeId child_id : snapshot_node.children)
+	for (const AccessibilityNodeId child_id : children)
 		accesskit_node_push_child(node, child_id);
 	return node;
 }
@@ -2630,22 +2626,21 @@ static accesskit_node* BuildAccessKitAnnouncementNode(const Detail::DirectAnnoun
 
 accesskit_tree_update* Detail::ContextAccessibilityState::BuildAccessKitInitialTree()
 {
-	ContextAccessibilityState& context_state = *this;
-	const std::lock_guard lock(context_state.snapshot_mutex);
-	const std::size_t node_count = context_state.node_snapshots.size() + 1;
+	const std::lock_guard lock(snapshot_mutex);
+	const std::size_t node_count = node_snapshots.size() + 1;
 	accesskit_tree_update* update =
-		accesskit_tree_update_with_capacity_and_focus(node_count, context_state.focused_node_id);
+		accesskit_tree_update_with_capacity_and_focus(node_count, focused_node_id);
 
-	accesskit_tree* tree = accesskit_tree_new(context_state.window_node_id);
+	accesskit_tree* tree = accesskit_tree_new(window_node_id);
 	accesskit_tree_set_toolkit_name(tree, "RmlUi");
 	accesskit_tree_update_set_tree(update, tree);
 
-	context_state.published_document_node_ids = context_state.document_node_ids;
-	context_state.published_direct_announcement_node_id = 0;
-	accesskit_tree_update_push_node(update, context_state.window_node_id,
-		BuildAccessKitWindowNode(context_state.published_document_node_ids, 0));
+	published_document_node_ids = document_node_ids;
+	published_direct_announcement_node_id = 0;
+	accesskit_tree_update_push_node(update, window_node_id,
+		BuildAccessKitWindowNode(published_document_node_ids, 0));
 
-	for (const NodeSnapshot& snapshot_node : context_state.node_snapshots)
+	for (const NodeSnapshot& snapshot_node : node_snapshots)
 		accesskit_tree_update_push_node(update, snapshot_node.id, snapshot_node.BuildAccessKitNode());
 
 	return update;
@@ -2653,36 +2648,35 @@ accesskit_tree_update* Detail::ContextAccessibilityState::BuildAccessKitInitialT
 
 accesskit_tree_update* Detail::ContextAccessibilityState::BuildAccessKitUpdate()
 {
-	ContextAccessibilityState& context_state = *this;
-	const std::lock_guard lock(context_state.snapshot_mutex);
-	const std::size_t announcement_node_count = context_state.pending_direct_announcement ? 1 : 0;
-	const AccessibilityNodeId announcement_node_id = context_state.pending_direct_announcement ?
-		context_state.pending_direct_announcement->node_id : context_state.published_direct_announcement_node_id;
-	const bool window_node_changed = context_state.document_node_ids != context_state.published_document_node_ids ||
-		announcement_node_id != context_state.published_direct_announcement_node_id;
+	const std::lock_guard lock(snapshot_mutex);
+	const std::size_t announcement_node_count = pending_direct_announcement ? 1 : 0;
+	const AccessibilityNodeId announcement_node_id = pending_direct_announcement ?
+		pending_direct_announcement->node_id : published_direct_announcement_node_id;
+	const bool window_node_changed = document_node_ids != published_document_node_ids ||
+		announcement_node_id != published_direct_announcement_node_id;
 	accesskit_tree_update* update =
 		accesskit_tree_update_with_capacity_and_focus(
-			context_state.pending_node_update_ids.size() + announcement_node_count + std::size_t(window_node_changed),
-			context_state.focused_node_id);
-	for (const AccessibilityNodeId node_id : context_state.pending_node_update_ids)
+			pending_node_update_ids.size() + announcement_node_count + std::size_t(window_node_changed),
+			focused_node_id);
+	for (const AccessibilityNodeId node_id : pending_node_update_ids)
 	{
-		const NodeSnapshot* snapshot_node = context_state.FindNodeSnapshot(node_id);
+		const NodeSnapshot* snapshot_node = FindNodeSnapshot(node_id);
 		if (snapshot_node)
 			accesskit_tree_update_push_node(update, snapshot_node->id, snapshot_node->BuildAccessKitNode());
 	}
 
 	if (window_node_changed)
 	{
-		accesskit_tree_update_push_node(update, context_state.window_node_id,
-			BuildAccessKitWindowNode(context_state.document_node_ids, announcement_node_id));
-		context_state.published_document_node_ids = context_state.document_node_ids;
-		context_state.published_direct_announcement_node_id = announcement_node_id;
+		accesskit_tree_update_push_node(update, window_node_id,
+			BuildAccessKitWindowNode(document_node_ids, announcement_node_id));
+		published_document_node_ids = document_node_ids;
+		published_direct_announcement_node_id = announcement_node_id;
 	}
-	if (context_state.pending_direct_announcement)
+	if (pending_direct_announcement)
 	{
-		accesskit_tree_update_push_node(update, context_state.pending_direct_announcement->node_id,
-			BuildAccessKitAnnouncementNode(*context_state.pending_direct_announcement));
-		context_state.direct_announcement_update_built = true;
+		accesskit_tree_update_push_node(update, pending_direct_announcement->node_id,
+			BuildAccessKitAnnouncementNode(*pending_direct_announcement));
+		direct_announcement_update_built = true;
 	}
 	return update;
 }
