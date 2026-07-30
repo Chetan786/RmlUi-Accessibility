@@ -1010,11 +1010,11 @@ void Detail::ContextAccessibilityState::Update()
 	{
 		const std::lock_guard lock(context_state.snapshot_mutex);
 		for (const AccessibilityNodeId node_id : context_state.removed_node_ids)
-			tree_changed |= bridge.RemoveNodeSnapshot(context_state, node_id);
+			tree_changed |= context_state.RemoveNodeSnapshot(node_id);
 		context_state.removed_node_ids.clear();
 
 		for (const AccessibilityNodeId node_id : inaccessible_node_ids)
-			tree_changed |= bridge.RemoveNodeSnapshot(context_state, node_id);
+			tree_changed |= context_state.RemoveNodeSnapshot(node_id);
 
 		context_state.pending_node_update_ids.clear();
 		for (Element* element : affected_elements)
@@ -1106,7 +1106,7 @@ void AccessibilityBridge::DetachDocument(AccessibleElementDocument& accessible_d
 	{
 		const std::lock_guard lock(context_state->snapshot_mutex);
 		for (const AccessibilityNodeId node_id : context_state->removed_node_ids)
-			tree_changed |= RemoveNodeSnapshot(*context_state, node_id);
+			tree_changed |= context_state->RemoveNodeSnapshot(node_id);
 		context_state->removed_node_ids.clear();
 		context_state->document_node_ids = CollectVisibleDocumentNodeIds(*context_state);
 		tree_changed |= context_state->document_node_ids != context_state->published_document_node_ids;
@@ -1122,7 +1122,7 @@ void AccessibilityBridge::DetachDocument(AccessibleElementDocument& accessible_d
 	{
 		const std::lock_guard lock(context_state->pending_action_mutex);
 		std::erase_if(context_state->pending_actions, [this, context_state](const PendingAction& action) {
-			return FindNodeSnapshot(*context_state, action.target) == nullptr;
+			return context_state->FindNodeSnapshot(action.target) == nullptr;
 		});
 	}
 }
@@ -1512,34 +1512,34 @@ bool AccessibilityBridge::UpdateElementSnapshots(Element& element, std::vector<A
 	const bool has_document_text_run = IsDocumentTextRole(node.role) &&
 		GetPresentationMode(element) == AccessibilityPresentationMode::Document;
 
-	bool changed = UpdateNodeSnapshot(*context_state, std::move(node), changed_node_ids);
+	bool changed = context_state->UpdateNodeSnapshot(std::move(node), changed_node_ids);
 	if (has_text_run && state)
 	{
 		if (auto* input = rmlui_dynamic_cast<ElementFormControlInput*>(&element))
 		{
 			if (!state->text_run_node_ids.empty())
-				changed |= UpdateNodeSnapshot(
-					*context_state, BuildTextRunSnapshot(*input, state->text_run_node_ids.front()), changed_node_ids);
+				changed |= context_state->UpdateNodeSnapshot(
+					BuildTextRunSnapshot(*input, state->text_run_node_ids.front()), changed_node_ids);
 		}
 		else if (auto* text_area = rmlui_dynamic_cast<ElementFormControlTextArea*>(&element))
 		{
 			for (NodeSnapshot text_run : BuildTextRunSnapshots(*text_area, state->text_run_node_ids))
-				changed |= UpdateNodeSnapshot(*context_state, std::move(text_run), changed_node_ids);
+				changed |= context_state->UpdateNodeSnapshot(std::move(text_run), changed_node_ids);
 		}
 	}
 	if (has_document_text_run && state && state->document_text_run_node_id != 0)
-		changed |= UpdateNodeSnapshot(*context_state,
+		changed |= context_state->UpdateNodeSnapshot(
 			BuildDocumentTextRunSnapshot(element, state->document_text_run_node_id), changed_node_ids);
 	const auto& current_text_run_node_ids = state ? state->text_run_node_ids : old_text_run_node_ids;
 	for (const AccessibilityNodeId old_id : old_text_run_node_ids)
 	{
 		if (std::find(current_text_run_node_ids.begin(), current_text_run_node_ids.end(), old_id) ==
 			current_text_run_node_ids.end())
-			changed |= RemoveNodeSnapshot(*context_state, old_id);
+			changed |= context_state->RemoveNodeSnapshot(old_id);
 	}
 	const AccessibilityNodeId current_document_text_run_node_id = state ? state->document_text_run_node_id : 0;
 	if (old_document_text_run_node_id != 0 && old_document_text_run_node_id != current_document_text_run_node_id)
-		changed |= RemoveNodeSnapshot(*context_state, old_document_text_run_node_id);
+		changed |= context_state->RemoveNodeSnapshot(old_document_text_run_node_id);
 	return changed;
 }
 
@@ -2099,32 +2099,31 @@ bool Detail::NodeSnapshot::IsEquivalentTo(const NodeSnapshot& other) const
 		radio_group == other.radio_group && children == other.children;
 }
 
-AccessibilityBridge::NodeSnapshot* AccessibilityBridge::FindNodeSnapshot(
-	ContextState& context_state, AccessibilityNodeId node_id)
+Detail::NodeSnapshot* Detail::ContextAccessibilityState::FindNodeSnapshot(AccessibilityNodeId node_id)
 {
-	const auto iterator = std::find_if(context_state.node_snapshots.begin(), context_state.node_snapshots.end(),
+	const auto iterator = std::find_if(node_snapshots.begin(), node_snapshots.end(),
 		[node_id](const NodeSnapshot& node) { return node.id == node_id; });
-	return iterator != context_state.node_snapshots.end() ? &*iterator : nullptr;
+	return iterator != node_snapshots.end() ? &*iterator : nullptr;
 }
 
-const AccessibilityBridge::NodeSnapshot* AccessibilityBridge::FindNodeSnapshot(
-	const ContextState& context_state, AccessibilityNodeId node_id) const
+const Detail::NodeSnapshot* Detail::ContextAccessibilityState::FindNodeSnapshot(
+	AccessibilityNodeId node_id) const
 {
-	const auto iterator = std::find_if(context_state.node_snapshots.begin(), context_state.node_snapshots.end(),
+	const auto iterator = std::find_if(node_snapshots.begin(), node_snapshots.end(),
 		[node_id](const NodeSnapshot& node) { return node.id == node_id; });
-	return iterator != context_state.node_snapshots.end() ? &*iterator : nullptr;
+	return iterator != node_snapshots.end() ? &*iterator : nullptr;
 }
 
-bool AccessibilityBridge::UpdateNodeSnapshot(
-	ContextState& context_state, NodeSnapshot node, std::vector<AccessibilityNodeId>& changed_node_ids)
+bool Detail::ContextAccessibilityState::UpdateNodeSnapshot(
+	NodeSnapshot node, std::vector<AccessibilityNodeId>& changed_node_ids)
 {
-	auto iterator = std::find_if(context_state.node_snapshots.begin(), context_state.node_snapshots.end(),
+	auto iterator = std::find_if(node_snapshots.begin(), node_snapshots.end(),
 		[&node](const NodeSnapshot& existing) { return existing.id == node.id; });
-	if (iterator != context_state.node_snapshots.end() && iterator->IsEquivalentTo(node))
+	if (iterator != node_snapshots.end() && iterator->IsEquivalentTo(node))
 		return false;
 
-	if (iterator == context_state.node_snapshots.end())
-		context_state.node_snapshots.push_back(node);
+	if (iterator == node_snapshots.end())
+		node_snapshots.push_back(node);
 	else
 		*iterator = node;
 	if (std::find(changed_node_ids.begin(), changed_node_ids.end(), node.id) == changed_node_ids.end())
@@ -2132,10 +2131,10 @@ bool AccessibilityBridge::UpdateNodeSnapshot(
 	return true;
 }
 
-bool AccessibilityBridge::RemoveNodeSnapshot(ContextState& context_state, AccessibilityNodeId node_id)
+bool Detail::ContextAccessibilityState::RemoveNodeSnapshot(AccessibilityNodeId node_id)
 {
-	std::erase(context_state.pending_node_update_ids, node_id);
-	return std::erase_if(context_state.node_snapshots,
+	std::erase(pending_node_update_ids, node_id);
+	return std::erase_if(node_snapshots,
 			   [node_id](const NodeSnapshot& node) { return node.id == node_id; }) != 0;
 }
 
@@ -2341,7 +2340,7 @@ void AccessibilityBridge::LogUpdate(
 		changed_node_ids.size(), context_state.node_snapshots.size());
 	for (const AccessibilityNodeId node_id : changed_node_ids)
 	{
-		const NodeSnapshot* node = FindNodeSnapshot(context_state, node_id);
+		const NodeSnapshot* node = context_state.FindNodeSnapshot(node_id);
 		if (!node)
 			continue;
 		String child_ids;
@@ -2468,7 +2467,7 @@ std::vector<AccessibilityNodeId> AccessibilityBridge::CollectVisibleDocumentNode
 			continue;
 
 		const ElementAccessibilityState* state = GetElementAccessibilityState(current_document);
-		if (state && state->GetNodeId() != 0 && FindNodeSnapshot(context_state, state->GetNodeId()))
+		if (state && state->GetNodeId() != 0 && context_state.FindNodeSnapshot(state->GetNodeId()))
 			result.push_back(state->GetNodeId());
 	}
 	return result;
@@ -2728,7 +2727,7 @@ accesskit_tree_update* AccessibilityBridge::BuildAccessKitUpdate(ContextState& c
 			context_state.focused_node_id);
 	for (const AccessibilityNodeId node_id : context_state.pending_node_update_ids)
 	{
-		const NodeSnapshot* snapshot_node = FindNodeSnapshot(context_state, node_id);
+		const NodeSnapshot* snapshot_node = context_state.FindNodeSnapshot(node_id);
 		if (snapshot_node)
 			accesskit_tree_update_push_node(update, snapshot_node->id, BuildAccessKitNode(*snapshot_node));
 	}

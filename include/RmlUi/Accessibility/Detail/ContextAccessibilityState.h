@@ -173,6 +173,10 @@ public:
 	bool Announce(StringView message, AccessibilityAnnouncementPriority priority);
 	bool ProcessPendingActions();
 	void Update();
+	NodeSnapshot* FindNodeSnapshot(AccessibilityNodeId node_id);
+	const NodeSnapshot* FindNodeSnapshot(AccessibilityNodeId node_id) const;
+	bool UpdateNodeSnapshot(NodeSnapshot node, std::vector<AccessibilityNodeId>& changed_node_ids);
+	bool RemoveNodeSnapshot(AccessibilityNodeId node_id);
 
 	AccessibilityBridge& bridge;
 	Context& context;

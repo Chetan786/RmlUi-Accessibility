@@ -123,8 +123,6 @@ private:
 	void ReconcileAccessibleSubtree(Element& element, std::vector<Element*>& affected_elements,
 		std::vector<AccessibilityNodeId>& inaccessible_node_ids) const;
 	bool GetElementBounds(Element& element, Rectanglef& bounds) const;
-	NodeSnapshot* FindNodeSnapshot(ContextState& context_state, AccessibilityNodeId node_id);
-	const NodeSnapshot* FindNodeSnapshot(const ContextState& context_state, AccessibilityNodeId node_id) const;
 	bool UpdateElementSnapshots(Element& element, std::vector<AccessibilityNodeId>& changed_node_ids);
 	NodeSnapshot BuildNodeSnapshot(Element& element);
 	void AddRadioGroupMetadata(ElementFormControlInput& input, NodeSnapshot& node) const;
@@ -134,8 +132,6 @@ private:
 		ElementFormControlTextArea& text_area, const std::vector<AccessibilityNodeId>& node_ids) const;
 	void AppendSnapshotChildren(Element& element, std::vector<AccessibilityNodeId>& children) const;
 	void AppendDocumentTextRunChildren(Element& element, std::vector<AccessibilityNodeId>& children);
-	bool UpdateNodeSnapshot(ContextState& context_state, NodeSnapshot node, std::vector<AccessibilityNodeId>& changed_node_ids);
-	bool RemoveNodeSnapshot(ContextState& context_state, AccessibilityNodeId node_id);
 	String GetAccessibilityRole(const Element& element) const;
 	AccessibilityPresentationMode GetPresentationMode(const Element& element) const;
 	String GetAccessibleName(const Element& element) const;
