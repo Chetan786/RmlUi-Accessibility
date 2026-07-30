@@ -978,7 +978,7 @@ void Detail::ContextAccessibilityState::Update()
 			{
 				for (ElementAccessibilityState* bound_state : document_state->bound_elements)
 					if (bound_state)
-						bridge.AddAffectedElement(affected_elements, &bound_state->owner_element);
+						affected_elements.push_back(&bound_state->owner_element);
 			}
 		}
 
@@ -993,12 +993,19 @@ void Detail::ContextAccessibilityState::Update()
 		}
 
 		if (HasAnyAccessibilityDirtyFlag(dirty_flags, AccessibilityDirtyFlag::Semantics | AccessibilityDirtyFlag::Children))
-			bridge.AddAffectedElement(affected_elements, bridge.FindAccessibleAncestor(&state.owner_element));
+		{
+			if (Element* ancestor = bridge.FindAccessibleAncestor(&state.owner_element))
+				affected_elements.push_back(ancestor);
+		}
 
 		if (HasAnyAccessibilityDirtyFlag(dirty_flags, AccessibilityDirtyFlag::Subtree))
 		{
-			bridge.AddAffectedElement(affected_elements, bridge.FindAccessibleAncestor(state.owner_element.GetParentNode()));
-			bridge.ReconcileAccessibleSubtree(state.owner_element, affected_elements, inaccessible_node_ids);
+			if (Element* ancestor = bridge.FindAccessibleAncestor(state.owner_element.GetParentNode()))
+				affected_elements.push_back(ancestor);
+			if (DocumentAccessibilityState* document_state =
+					bridge.GetDocumentAccessibilityState(state.owner_element))
+				document_state->ReconcileAccessibleSubtree(
+					bridge, state.owner_element, affected_elements, inaccessible_node_ids);
 		}
 
 		if (HasAnyAccessibilityDirtyFlag(dirty_flags, AccessibilityDirtyFlag::Semantics) &&
@@ -1145,10 +1152,12 @@ DocumentAccessibilityState* AccessibilityBridge::GetDocumentAccessibilityState(c
 	return accessible_document ? &accessible_document->GetDocumentAccessibilityState() : nullptr;
 }
 
-void AccessibilityBridge::ResolveAccessibilityRelations(ElementAccessibilityState& target)
+void DocumentAccessibilityState::ResolveRelations(ElementAccessibilityState& target)
 {
-	auto resolve_id_references = [this, &target](const char* attribute_name, const char* aria_name, AccessibilityRelationType type) {
-		const String references = GetAccessibilityStringAttribute(target.owner_element, attribute_name, aria_name);
+	auto resolve_id_references = [this, &target](
+		const char* attribute_name, const char* aria_name, AccessibilityRelationType type) {
+		const String references =
+			GetAccessibilityStringAttribute(target.owner_element, attribute_name, aria_name);
 		std::size_t offset = 0;
 		while (offset < references.size())
 		{
@@ -1165,8 +1174,7 @@ void AccessibilityBridge::ResolveAccessibilityRelations(ElementAccessibilityStat
 			{
 				if (Element* source = owner_document->GetElementById(id))
 				{
-					if (DocumentAccessibilityState* document_state = GetDocumentAccessibilityState(target.owner_element))
-						document_state->CreateRelation(type, *source, target);
+					CreateRelation(type, *source, target);
 				}
 			}
 		}
@@ -1178,34 +1186,26 @@ void AccessibilityBridge::ResolveAccessibilityRelations(ElementAccessibilityStat
 	resolve_id_references("data-a11y-owns", "aria-owns", AccessibilityRelationType::Owns);
 }
 
-void AccessibilityBridge::ResolveNativeLabelRelations(Element& element)
+void DocumentAccessibilityState::ResolveNativeLabelRelations(Element& element)
 {
 	if (element.GetTagName() == "label")
 	{
-		if (Element* target_element = FindNativeLabelTarget(element))
+		const String target_id = element.GetAttribute<String>("for", "");
+		Element* target_element = !target_id.empty() ? element.GetElementById(target_id) :
+			FindFirstLabelableDescendant(element);
+		if (target_element == &element)
+			target_element = nullptr;
+		if (target_element)
 		{
-			if (ElementAccessibilityState* target = GetElementAccessibilityState(target_element); target && target->bridge == this)
-			{
-				if (DocumentAccessibilityState* document_state = GetDocumentAccessibilityState(target->owner_element))
-					document_state->CreateRelation(AccessibilityRelationType::Label, element, *target);
-			}
+			if (ElementAccessibilityState* target = FindElementState(*target_element);
+				target && target->GetNodeId() != 0)
+				CreateRelation(AccessibilityRelationType::Label, element, *target);
 		}
 	}
 
 	const int num_children = element.GetNumChildren();
 	for (int i = 0; i < num_children; ++i)
 		ResolveNativeLabelRelations(*element.GetChild(i));
-}
-
-Element* AccessibilityBridge::FindNativeLabelTarget(Element& label) const
-{
-	const String target_id = label.GetAttribute<String>("for", "");
-	if (!target_id.empty())
-	{
-		Element* target = label.GetElementById(target_id);
-		return target != &label ? target : nullptr;
-	}
-	return FindFirstLabelableDescendant(label);
 }
 
 void DocumentAccessibilityState::CreateRelation(
@@ -1356,12 +1356,6 @@ Element* AccessibilityBridge::FindAccessibleAncestor(Element* element) const
 	return nullptr;
 }
 
-void AccessibilityBridge::AddAffectedElement(std::vector<Element*>& affected_elements, Element* element) const
-{
-	if (element)
-		affected_elements.push_back(element);
-}
-
 bool AccessibilityBridge::IsElementInVisibleDocument(const Element& element) const
 {
 	const ElementDocument* owner_document = element.GetOwnerDocument();
@@ -1382,14 +1376,15 @@ bool AccessibilityBridge::IsElementIncludedInAccessibilityTree(const Element& el
 		!GetAccessibilityRole(element).empty();
 }
 
-void AccessibilityBridge::ReconcileAccessibleSubtree(Element& element, std::vector<Element*>& affected_elements,
-	std::vector<AccessibilityNodeId>& inaccessible_node_ids) const
+void DocumentAccessibilityState::ReconcileAccessibleSubtree(AccessibilityBridge& bridge,
+	Element& element, std::vector<Element*>& affected_elements,
+	std::vector<AccessibilityNodeId>& inaccessible_node_ids)
 {
-	if (ElementAccessibilityState* state = GetElementAccessibilityState(&element); state && state->GetNodeId() != 0)
+	if (ElementAccessibilityState* state = FindElementState(element); state && state->GetNodeId() != 0)
 	{
-		if (IsElementIncludedInAccessibilityTree(element))
-			AddAffectedElement(affected_elements, &element);
-		else if (!GetAccessibilityRole(element).empty())
+		if (bridge.IsElementIncludedInAccessibilityTree(element))
+			affected_elements.push_back(&element);
+		else if (!bridge.GetAccessibilityRole(element).empty())
 		{
 			inaccessible_node_ids.push_back(state->node_id);
 			for (const AccessibilityNodeId text_run_node_id : state->text_run_node_ids)
@@ -1401,7 +1396,8 @@ void AccessibilityBridge::ReconcileAccessibleSubtree(Element& element, std::vect
 
 	const int num_children = GetNumAccessibilityChildren(element);
 	for (int i = 0; i < num_children; ++i)
-		ReconcileAccessibleSubtree(*element.GetChild(i), affected_elements, inaccessible_node_ids);
+		ReconcileAccessibleSubtree(
+			bridge, *element.GetChild(i), affected_elements, inaccessible_node_ids);
 }
 
 bool AccessibilityBridge::GetElementBounds(Element& element, Rectanglef& bounds) const

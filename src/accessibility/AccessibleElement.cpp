@@ -68,8 +68,8 @@ void AccessibleElementDocument::RebuildAccessibilityRelations()
 
 	ClearAccessibilityRelations();
 	for (ElementAccessibilityState* target : document_state.bound_elements)
-		bridge->ResolveAccessibilityRelations(*target);
-	bridge->ResolveNativeLabelRelations(*this);
+		document_state.ResolveRelations(*target);
+	document_state.ResolveNativeLabelRelations(*this);
 	document_state.accessibility_relations_dirty = false;
 }
 
@@ -111,7 +111,8 @@ void AccessibleElementDocument::CollectChangedTextElements(std::vector<Element*>
 			if (Element* parent_element = text_element->GetParentNode())
 			{
 				document_state.InvalidateDependents(*parent_element, false);
-				bridge->AddAffectedElement(affected_elements, bridge->FindAccessibleAncestor(parent_element));
+				if (Element* ancestor = bridge->FindAccessibleAncestor(parent_element))
+					affected_elements.push_back(ancestor);
 			}
 		}
 		++iterator;

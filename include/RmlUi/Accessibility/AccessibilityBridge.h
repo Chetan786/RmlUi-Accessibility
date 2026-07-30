@@ -97,15 +97,9 @@ private:
 	ElementAccessibilityState* GetElementAccessibilityState(Element* element) const;
 	const ElementAccessibilityState* GetElementAccessibilityState(const Element* element) const;
 	DocumentAccessibilityState* GetDocumentAccessibilityState(const Element& element) const;
-	void ResolveAccessibilityRelations(ElementAccessibilityState& target);
-	void ResolveNativeLabelRelations(Element& element);
-	Element* FindNativeLabelTarget(Element& label) const;
 	bool IsElementInVisibleDocument(const Element& element) const;
 	bool IsElementIncludedInAccessibilityTree(const Element& element) const;
 	Element* FindAccessibleAncestor(Element* element) const;
-	void AddAffectedElement(std::vector<Element*>& affected_elements, Element* element) const;
-	void ReconcileAccessibleSubtree(Element& element, std::vector<Element*>& affected_elements,
-		std::vector<AccessibilityNodeId>& inaccessible_node_ids) const;
 	bool GetElementBounds(Element& element, Rectanglef& bounds) const;
 	bool UpdateElementSnapshots(Element& element, std::vector<AccessibilityNodeId>& changed_node_ids);
 	NodeSnapshot BuildDocumentTextRunSnapshot(Element& element, AccessibilityNodeId node_id) const;
