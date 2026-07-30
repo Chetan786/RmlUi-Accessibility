@@ -13,7 +13,10 @@ class AccessibilityBridge;
 class DocumentAccessibilityState;
 class Element;
 class ElementFormControlInput;
+class ElementFormControlTextArea;
 struct AccessibilityRelation;
+enum class AccessibilityRelationType;
+enum class AccessibilityPresentationMode;
 namespace Detail {
 class ContextAccessibilityState;
 struct NodeSnapshot;
@@ -65,6 +68,10 @@ public:
 	AccessibilityBridge* GetBridge() const { return bridge; }
 	const String& GetDefaultRole() const { return default_role; }
 	void SetDefaultRole(String role) { default_role = std::move(role); }
+	String GetRole() const;
+	String GetName() const;
+	String GetDescription() const;
+	String GetText(bool include_hidden = false) const;
 
 	bool HasTextSelection() const { return text_selection_initialised; }
 	int GetTextSelectionAnchor() const { return text_selection_anchor; }
@@ -115,8 +122,32 @@ private:
 	void Bind(AccessibilityBridge& owner_bridge);
 	void Unbind();
 	void RemoveFromDirtyQueue();
+	bool IsInVisibleDocument() const;
+	bool IsIncludedInAccessibilityTree() const;
+	bool GetBounds(Rectanglef& bounds) const;
+	bool UpdateSnapshots(std::vector<AccessibilityNodeId>& changed_node_ids);
 	Detail::NodeSnapshot BuildNodeSnapshot();
+	Detail::NodeSnapshot BuildDocumentTextRunSnapshot(AccessibilityNodeId text_run_node_id) const;
+	Detail::NodeSnapshot BuildTextRunSnapshot(
+		ElementFormControlInput& input, AccessibilityNodeId text_run_node_id) const;
+	std::vector<Detail::NodeSnapshot> BuildTextRunSnapshots(
+		ElementFormControlTextArea& text_area, const std::vector<AccessibilityNodeId>& node_ids) const;
 	void AddRadioGroupMetadata(ElementFormControlInput& input, Detail::NodeSnapshot& node) const;
+	void AppendSnapshotChildren(Element& element, std::vector<AccessibilityNodeId>& children) const;
+	void AppendDocumentTextRunChildren(Element& element, std::vector<AccessibilityNodeId>& children);
+	static String GetRole(const Element& element);
+	static AccessibilityPresentationMode GetPresentationMode(const Element& element);
+	static String GetName(const Element& element);
+	static String GetDescription(const Element& element);
+	static String GetRelationText(const Element& element, AccessibilityRelationType type, bool& has_relation);
+	static String GetText(const Element& element, bool include_hidden = false);
+	static void AppendText(
+		const Element& element, const Element* name_root, String& text, bool include_hidden);
+	static bool IsInVisibleDocument(const Element& element);
+	static bool IsIncludedInAccessibilityTree(const Element& element);
+	static Element* FindAccessibleAncestor(Element* element);
+	static ElementAccessibilityState* Find(Element& element);
+	static const ElementAccessibilityState* Find(const Element& element);
 	static ElementAccessibilityState* Discover(Element& element);
 	void ProcessEvent(Event& event) override;
 

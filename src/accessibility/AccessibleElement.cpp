@@ -111,7 +111,7 @@ void AccessibleElementDocument::CollectChangedTextElements(std::vector<Element*>
 			if (Element* parent_element = text_element->GetParentNode())
 			{
 				document_state.InvalidateDependents(*parent_element, false);
-				if (Element* ancestor = bridge->FindAccessibleAncestor(parent_element))
+				if (Element* ancestor = ElementAccessibilityState::FindAccessibleAncestor(parent_element))
 					affected_elements.push_back(ancestor);
 			}
 		}
@@ -130,7 +130,7 @@ bool AccessibleElementDocument::CollectChangedGeometry(std::vector<Accessibility
 	bool geometry_changed = false;
 	for (ElementAccessibilityState* state : GetDocumentAccessibilityState().bound_elements)
 	{
-		if (!state || !bridge->IsElementIncludedInAccessibilityTree(state->owner_element))
+		if (!state || !state->IsIncludedInAccessibilityTree())
 			continue;
 
 		Detail::NodeSnapshot* snapshot = context_state->FindNodeSnapshot(state->GetNodeId());
@@ -138,7 +138,7 @@ bool AccessibleElementDocument::CollectChangedGeometry(std::vector<Accessibility
 			continue;
 
 		Rectanglef bounds;
-		const bool has_bounds = bridge->GetElementBounds(state->owner_element, bounds);
+		const bool has_bounds = state->GetBounds(bounds);
 		if (snapshot->has_bounds == has_bounds && (!has_bounds || snapshot->bounds == bounds))
 			continue;
 

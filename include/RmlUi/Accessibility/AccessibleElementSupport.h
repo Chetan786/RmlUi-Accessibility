@@ -29,14 +29,20 @@ public:
 	void SetDefaultRole(String role) { GetAccessibilityState().SetDefaultRole(std::move(role)); }
 	/// Set the author-facing `role` attribute.
 	void SetAccessibilityRole(String role);
+	/// Return the effective role after native defaults and attribute overrides.
 	String GetAccessibilityRole() const;
 	/// Set author-facing ARIA attributes. These convenience methods are
 	/// equivalent to calling Element::SetAttribute and remain visible through
 	/// the ordinary RmlUi attribute API.
 	void SetAccessibleLabel(String label);
 	String GetAccessibleLabel() const;
+	/// Return the computed accessible name, including relations and native text.
+	String GetAccessibleName() const;
 	void SetAccessibleDescription(String description);
+	/// Return the computed accessible description, including relations.
 	String GetAccessibleDescription() const;
+	/// Return normalized descendant text used by accessible name computation.
+	String GetAccessibleText(bool include_hidden = false) const;
 	void SetAccessibilityHidden(bool hidden);
 	bool IsAccessibilityHidden() const;
 	void SetAccessibilityDisabled(bool disabled);

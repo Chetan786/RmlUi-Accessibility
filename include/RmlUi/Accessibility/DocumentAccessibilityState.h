@@ -102,7 +102,7 @@ private:
 	void ResolveNativeLabelRelations(Element& element);
 	void BindSubtree(AccessibilityBridge& bridge, Element& element);
 	void UnbindSubtree(AccessibilityBridge& bridge, Element& element);
-	void ReconcileAccessibleSubtree(AccessibilityBridge& bridge, Element& element,
+	void ReconcileAccessibleSubtree(Element& element,
 		std::vector<Element*>& affected_elements, std::vector<AccessibilityNodeId>& inaccessible_node_ids);
 
 	Detail::ContextAccessibilityState* context_state = nullptr;

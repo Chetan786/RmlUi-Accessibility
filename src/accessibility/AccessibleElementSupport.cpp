@@ -2,8 +2,6 @@
 #include "AccessibleElement.h"
 
 #include <RmlUi/Core/Element.h>
-
-#include <RmlUi/Core/Element.h>
 #include <RmlUi/Core/PropertyIdSet.h>
 
 namespace Rml {
@@ -20,7 +18,7 @@ void AccessibleElementSupport::SetAccessibilityRole(String role)
 
 String AccessibleElementSupport::GetAccessibilityRole() const
 {
-	return GetOwnerElement().GetAttribute<String>("role", "");
+	return GetAccessibilityState().GetRole();
 }
 
 void AccessibleElementSupport::SetAccessibleLabel(String label)
@@ -33,6 +31,11 @@ String AccessibleElementSupport::GetAccessibleLabel() const
 	return GetOwnerElement().GetAttribute<String>("aria-label", "");
 }
 
+String AccessibleElementSupport::GetAccessibleName() const
+{
+	return GetAccessibilityState().GetName();
+}
+
 void AccessibleElementSupport::SetAccessibleDescription(String description)
 {
 	GetOwnerElement().SetAttribute("aria-description", std::move(description));
@@ -40,7 +43,12 @@ void AccessibleElementSupport::SetAccessibleDescription(String description)
 
 String AccessibleElementSupport::GetAccessibleDescription() const
 {
-	return GetOwnerElement().GetAttribute<String>("aria-description", "");
+	return GetAccessibilityState().GetDescription();
+}
+
+String AccessibleElementSupport::GetAccessibleText(bool include_hidden) const
+{
+	return GetAccessibilityState().GetText(include_hidden);
 }
 
 void AccessibleElementSupport::SetAccessibilityHidden(bool hidden)

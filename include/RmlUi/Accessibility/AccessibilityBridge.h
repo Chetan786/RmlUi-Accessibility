@@ -24,17 +24,9 @@
 #include <unordered_map>
 #include <vector>
 
-struct accesskit_action_request;
-struct accesskit_node;
-struct accesskit_tree_update;
-struct accesskit_unix_adapter;
-
 namespace Rml {
 
 class Context;
-class ElementText;
-class ElementFormControlInput;
-class ElementFormControlTextArea;
 
 /// Called from an AccessKit worker thread when pending actions need main-thread processing.
 /// The callback must be thread-safe and must only wake the host event loop; it must not call RmlUi
@@ -87,34 +79,11 @@ private:
 	friend class ElementAccessibilityState;
 	friend class AccessibleElementDocument;
 
-	using NodeSnapshot = Detail::NodeSnapshot;
 	using ContextState = Detail::ContextAccessibilityState;
 
 	ContextState* GetContextState(Context& context);
 	const ContextState* GetContextState(const Context& context) const;
-	ContextState* GetContextState(const Element& element) const;
 	void DetachAllContexts();
-	ElementAccessibilityState* GetElementAccessibilityState(Element* element) const;
-	const ElementAccessibilityState* GetElementAccessibilityState(const Element* element) const;
-	DocumentAccessibilityState* GetDocumentAccessibilityState(const Element& element) const;
-	bool IsElementInVisibleDocument(const Element& element) const;
-	bool IsElementIncludedInAccessibilityTree(const Element& element) const;
-	Element* FindAccessibleAncestor(Element* element) const;
-	bool GetElementBounds(Element& element, Rectanglef& bounds) const;
-	bool UpdateElementSnapshots(Element& element, std::vector<AccessibilityNodeId>& changed_node_ids);
-	NodeSnapshot BuildDocumentTextRunSnapshot(Element& element, AccessibilityNodeId node_id) const;
-	NodeSnapshot BuildTextRunSnapshot(ElementFormControlInput& input, AccessibilityNodeId node_id) const;
-	std::vector<NodeSnapshot> BuildTextRunSnapshots(
-		ElementFormControlTextArea& text_area, const std::vector<AccessibilityNodeId>& node_ids) const;
-	void AppendSnapshotChildren(Element& element, std::vector<AccessibilityNodeId>& children) const;
-	void AppendDocumentTextRunChildren(Element& element, std::vector<AccessibilityNodeId>& children);
-	String GetAccessibilityRole(const Element& element) const;
-	AccessibilityPresentationMode GetPresentationMode(const Element& element) const;
-	String GetAccessibleName(const Element& element) const;
-	String GetAccessibleDescription(const Element& element) const;
-	String GetAccessibilityRelationText(const Element& element, AccessibilityRelationType type, bool& has_relation) const;
-	String GetAccessibleText(const Element& element, bool include_hidden = false) const;
-	void AppendAccessibleText(const Element& element, const Element* name_root, String& text, bool include_hidden) const;
 	void RestoreRegisteredElementInstancers();
 
 	struct RegisteredElementInstancer {
