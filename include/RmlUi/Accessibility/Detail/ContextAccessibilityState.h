@@ -14,6 +14,9 @@
 #include <variant>
 #include <vector>
 
+struct accesskit_action_request;
+struct accesskit_node;
+struct accesskit_tree_update;
 struct accesskit_unix_adapter;
 
 namespace Rml {
@@ -125,6 +128,7 @@ struct NodeSnapshot {
 	std::vector<AccessibilityNodeId> children;
 
 	bool IsEquivalentTo(const NodeSnapshot& other) const;
+	accesskit_node* BuildAccessKitNode() const;
 };
 
 enum class PendingActionType {
@@ -177,6 +181,15 @@ public:
 	const NodeSnapshot* FindNodeSnapshot(AccessibilityNodeId node_id) const;
 	bool UpdateNodeSnapshot(NodeSnapshot node, std::vector<AccessibilityNodeId>& changed_node_ids);
 	bool RemoveNodeSnapshot(AccessibilityNodeId node_id);
+	void InitialiseAccessKit();
+	void PublishAccessKitUpdate();
+	accesskit_tree_update* BuildAccessKitInitialTree();
+	accesskit_tree_update* BuildAccessKitUpdate();
+
+	static accesskit_tree_update* HandleAccessKitActivation(void* userdata);
+	static accesskit_tree_update* HandleAccessKitUpdate(void* userdata);
+	static void HandleAccessKitAction(accesskit_action_request* request, void* userdata);
+	static void HandleAccessKitDeactivation(void* userdata);
 
 	AccessibilityBridge& bridge;
 	Context& context;

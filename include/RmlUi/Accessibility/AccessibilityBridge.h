@@ -144,19 +144,7 @@ private:
 	AccessibilityNodeId GetFocusedNodeId(const ContextState& context_state) const;
 	bool UpdateFocusedNodeId(ContextState& context_state);
 	std::vector<AccessibilityNodeId> CollectVisibleDocumentNodeIds(const ContextState& context_state) const;
-	void InitialiseAccessKit(ContextState& context_state);
 	void RestoreRegisteredElementInstancers();
-	void PublishAccessKitUpdate(ContextState& context_state);
-	accesskit_node* BuildAccessKitNode(const NodeSnapshot& snapshot_node) const;
-	accesskit_node* BuildAccessKitWindowNode(
-		const std::vector<AccessibilityNodeId>& child_document_node_ids, AccessibilityNodeId announcement_node_id) const;
-	accesskit_node* BuildAccessKitAnnouncementNode(const DirectAnnouncement& announcement) const;
-	accesskit_tree_update* BuildAccessKitInitialTree(ContextState& context_state);
-	accesskit_tree_update* BuildAccessKitUpdate(ContextState& context_state);
-	static accesskit_tree_update* HandleAccessKitActivation(void* userdata);
-	static accesskit_tree_update* HandleAccessKitUpdate(void* userdata);
-	static void HandleAccessKitAction(accesskit_action_request* request, void* userdata);
-	static void HandleAccessKitDeactivation(void* userdata);
 
 	struct RegisteredElementInstancer {
 		String tag;
