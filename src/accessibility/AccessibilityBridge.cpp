@@ -512,13 +512,13 @@ void AccessibilityBridge::RegisterStandardElementSemantics()
 	RegisterElement<AccessibleElementDisclosure>("summary");
 }
 
-AccessibilityBridge::ContextState* AccessibilityBridge::GetContextState(Context& context)
+Detail::ContextAccessibilityState* AccessibilityBridge::GetContextState(Context& context)
 {
 	const auto iterator = context_states.find(&context);
 	return iterator != context_states.end() ? &iterator->second : nullptr;
 }
 
-const AccessibilityBridge::ContextState* AccessibilityBridge::GetContextState(const Context& context) const
+const Detail::ContextAccessibilityState* AccessibilityBridge::GetContextState(const Context& context) const
 {
 	const auto iterator = context_states.find(const_cast<Context*>(&context));
 	return iterator != context_states.end() ? &iterator->second : nullptr;
@@ -526,13 +526,13 @@ const AccessibilityBridge::ContextState* AccessibilityBridge::GetContextState(co
 
 AccessibilityContext* AccessibilityBridge::GetAccessibilityContext(Context& context)
 {
-	ContextState* context_state = GetContextState(context);
+	Detail::ContextAccessibilityState* context_state = GetContextState(context);
 	return context_state ? &context_state->public_interface : nullptr;
 }
 
 const AccessibilityContext* AccessibilityBridge::GetAccessibilityContext(const Context& context) const
 {
-	const ContextState* context_state = GetContextState(context);
+	const Detail::ContextAccessibilityState* context_state = GetContextState(context);
 	return context_state ? &context_state->public_interface : nullptr;
 }
 
@@ -559,7 +559,7 @@ void AccessibilityBridge::OnContextDestroy(Context* context)
 	if (iterator == context_states.end())
 		return;
 
-	ContextState& context_state = iterator->second;
+	Detail::ContextAccessibilityState& context_state = iterator->second;
 	while (!context_state.documents.empty())
 	{
 		auto* document = rmlui_dynamic_cast<ElementDocument*>(context_state.documents.back().get());
@@ -635,7 +635,7 @@ void AccessibilityBridge::OnDocumentLoad(ElementDocument* loaded_document)
 	{
 		if (Context* context = loaded_document->GetContext())
 		{
-			if (ContextState* context_state = GetContextState(*context))
+			if (Detail::ContextAccessibilityState* context_state = GetContextState(*context))
 				context_state->AddDocument(*loaded_document);
 		}
 	}
@@ -647,7 +647,7 @@ void AccessibilityBridge::OnDocumentUnload(ElementDocument* unloaded_document)
 	{
 		if (Context* context = unloaded_document->GetContext())
 		{
-			if (ContextState* context_state = GetContextState(*context))
+			if (Detail::ContextAccessibilityState* context_state = GetContextState(*context))
 				context_state->RemoveDocument(*unloaded_document);
 		}
 	}
@@ -1459,16 +1459,11 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 	AccessibilityBridge& accessibility_bridge = *bridge;
 	ElementAccessibilityState* state = this;
 	Element& element = owner_element;
-	using InvalidState = Detail::InvalidState;
-	using AriaCurrent = Detail::AriaCurrent;
-	using PopupType = Detail::PopupType;
-	using LivePoliteness = Detail::LivePoliteness;
-	using NodeSnapshot = Detail::NodeSnapshot;
 	auto FindElementByNodeId = [this](Element& target, AccessibilityNodeId target_node_id) {
 		return registered_document && registered_document->context_state ?
 			registered_document->context_state->FindElementByNodeId(target, target_node_id) : nullptr;
 	};
-	NodeSnapshot node;
+	Detail::NodeSnapshot node;
 	node.id = state->GetNodeId();
 	node.role = GetRole(element);
 	const bool has_document_text_run = IsDocumentTextRole(node.role) &&
@@ -1515,20 +1510,27 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 	if (!invalid.empty() && invalid != "false")
 	{
 		node.has_invalid = true;
-		node.invalid_state = invalid == "grammar" ? InvalidState::Grammar : invalid == "spelling" ? InvalidState::Spelling : InvalidState::True;
+		node.invalid_state = invalid == "grammar" ? Detail::InvalidState::Grammar :
+			invalid == "spelling" ? Detail::InvalidState::Spelling : Detail::InvalidState::True;
 	}
 	const String current = GetAccessibilityStringAttribute(element, "data-a11y-current", "aria-current");
 	if (!current.empty() && current != "false")
 	{
 		node.has_current = true;
-		node.current_state = current == "page" ? AriaCurrent::Page : current == "step" ? AriaCurrent::Step : current == "location" ? AriaCurrent::Location :
-		current == "date" ? AriaCurrent::Date : current == "time" ? AriaCurrent::Time : AriaCurrent::True;
+		node.current_state = current == "page" ? Detail::AriaCurrent::Page :
+			current == "step" ? Detail::AriaCurrent::Step :
+			current == "location" ? Detail::AriaCurrent::Location :
+			current == "date" ? Detail::AriaCurrent::Date :
+			current == "time" ? Detail::AriaCurrent::Time : Detail::AriaCurrent::True;
 	}
 	const String popup = GetAccessibilityStringAttribute(element, "data-a11y-haspopup", "aria-haspopup");
 	if (!popup.empty() && popup != "false")
 	{
 		node.has_popup = true;
-		node.popup_type = popup == "listbox" ? PopupType::Listbox : popup == "tree" ? PopupType::Tree : popup == "grid" ? PopupType::Grid : popup == "dialog" ? PopupType::Dialog : PopupType::Menu;
+		node.popup_type = popup == "listbox" ? Detail::PopupType::Listbox :
+			popup == "tree" ? Detail::PopupType::Tree :
+			popup == "grid" ? Detail::PopupType::Grid :
+			popup == "dialog" ? Detail::PopupType::Dialog : Detail::PopupType::Menu;
 	}
 	node.is_busy = GetAccessibilityBoolAttribute(element, "data-a11y-busy", "aria-busy", false);
 	node.is_modal = GetAccessibilityBoolAttribute(element, "data-a11y-modal", "aria-modal", false);
@@ -1541,17 +1543,17 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 	if (live == "off")
 	{
 		node.has_live = true;
-		node.live = LivePoliteness::Off;
+		node.live = Detail::LivePoliteness::Off;
 	}
 	else if (live == "polite" || (live.empty() && node.role == "status"))
 	{
 		node.has_live = true;
-		node.live = LivePoliteness::Polite;
+		node.live = Detail::LivePoliteness::Polite;
 	}
 	else if (live == "assertive" || (live.empty() && node.role == "alert"))
 	{
 		node.has_live = true;
-		node.live = LivePoliteness::Assertive;
+		node.live = Detail::LivePoliteness::Assertive;
 	}
 	const bool default_live_atomic = node.role == "status" || node.role == "alert";
 	node.is_live_atomic = element.HasAttribute("data-a11y-atomic") ?

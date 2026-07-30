@@ -79,10 +79,8 @@ private:
 	friend class ElementAccessibilityState;
 	friend class AccessibleElementDocument;
 
-	using ContextState = Detail::ContextAccessibilityState;
-
-	ContextState* GetContextState(Context& context);
-	const ContextState* GetContextState(const Context& context) const;
+	Detail::ContextAccessibilityState* GetContextState(Context& context);
+	const Detail::ContextAccessibilityState* GetContextState(const Context& context) const;
 	void DetachAllContexts();
 	void RestoreRegisteredElementInstancers();
 
@@ -95,7 +93,7 @@ private:
 	bool element_instancers_restored = false;
 
 	// RmlUi lifecycle and globally unique identity state.
-	std::unordered_map<Context*, ContextState> context_states;
+	std::unordered_map<Context*, Detail::ContextAccessibilityState> context_states;
 	AccessibilityNodeId next_node_id = 1;
 
 	// Host and platform adapter state.
