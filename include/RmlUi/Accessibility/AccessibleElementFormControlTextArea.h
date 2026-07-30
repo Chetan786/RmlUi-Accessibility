@@ -30,7 +30,6 @@ public:
 
 protected:
 	void OnUpdate() override;
-	void OnAttributeChange(const ElementAttributes& changed_attributes) override;
 
 private:
 	String observed_value;

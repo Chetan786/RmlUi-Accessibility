@@ -20,9 +20,6 @@ public:
 	RMLUI_RTTI_DefineWithParent(AccessibleElementProgress, AccessibleElementAdapter<ElementProgress>)
 
 	using AccessibleElementAdapter<ElementProgress>::AccessibleElementAdapter;
-
-protected:
-	void OnAttributeChange(const ElementAttributes& changed_attributes) override;
 };
 
 } // namespace Rml

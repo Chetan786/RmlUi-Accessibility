@@ -39,7 +39,7 @@ void ElementAccessibilityState::SetDefaultRole(String role)
 
 void ElementAccessibilityState::MarkDirty(AccessibilityDirtyFlag flags)
 {
-	if (node_id == 0)
+	if (node_id == 0 || flags == AccessibilityDirtyFlag::None)
 		return;
 	if (HasAnyAccessibilityDirtyFlag(flags, AccessibilityDirtyFlag::Subtree) && registered_document)
 	{

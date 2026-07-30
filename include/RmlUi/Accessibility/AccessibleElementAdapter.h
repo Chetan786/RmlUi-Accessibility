@@ -132,7 +132,7 @@ protected:
 	void OnAttributeChange(const ElementAttributes& changed_attributes) override
 	{
 		ElementType::OnAttributeChange(changed_attributes);
-		accessibility_state.MarkDirty(AccessibilityDirtyFlag::Semantics | AccessibilityDirtyFlag::Subtree);
+		InvalidateAccessibilityAttributes(changed_attributes);
 	}
 
 	void OnPropertyChange(const PropertyIdSet& changed_properties) override
@@ -164,6 +164,38 @@ protected:
 	{
 		ElementType::OnChildRemove(child);
 		accessibility_state.OnChildRemove(child);
+	}
+
+	void InvalidateAccessibilityAttributes(const ElementAttributes& changed_attributes)
+	{
+		AccessibilityDirtyFlag flags = AccessibilityDirtyFlag::None;
+		for (const auto& [name, value] : changed_attributes)
+		{
+			(void)value;
+			const bool affects_topology =
+				name == "role" || name == "data-a11y-role" ||
+				name == "aria-hidden" || name == "data-a11y-hidden" ||
+				name == "type";
+			const bool affects_relations =
+				name == "id" || name == "for" ||
+				name == "aria-labelledby" || name == "data-a11y-labelledby" ||
+				name == "aria-describedby" || name == "data-a11y-describedby" ||
+				name == "aria-controls" || name == "data-a11y-controls" ||
+				name == "aria-owns" || name == "data-a11y-owns";
+			if (affects_topology || affects_relations)
+			{
+				flags |= AccessibilityDirtyFlag::Semantics | AccessibilityDirtyFlag::Subtree;
+			}
+			else if (name.starts_with("aria-") || name.starts_with("data-a11y-") ||
+				name == "alt" || name == "href" || name == "disabled" ||
+				name == "checked" || name == "selected" || name == "open" ||
+				name == "placeholder" || name == "value" || name == "min" ||
+				name == "max" || name == "step" || name == "orientation")
+			{
+				flags |= AccessibilityDirtyFlag::Semantics;
+			}
+		}
+		accessibility_state.MarkDirty(flags);
 	}
 
 	ElementAccessibilityState accessibility_state{*this};

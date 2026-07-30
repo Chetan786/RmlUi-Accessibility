@@ -15,8 +15,8 @@ namespace Rml {
 
 void AccessibleElementImage::OnAttributeChange(const ElementAttributes& changed_attributes)
 {
-	ElementImage::OnAttributeChange(changed_attributes);
-	accessibility_state.MarkDirty(AccessibilityDirtyFlag::Semantics | AccessibilityDirtyFlag::Geometry);
+	AccessibleElementAdapter::OnAttributeChange(changed_attributes);
+	accessibility_state.MarkDirty(AccessibilityDirtyFlag::Geometry);
 }
 
 void AccessibleElementImage::OnPropertyChange(const PropertyIdSet& changed_properties)
