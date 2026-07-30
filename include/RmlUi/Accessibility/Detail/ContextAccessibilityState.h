@@ -114,7 +114,6 @@ struct NodeSnapshot {
 	bool has_expanded : 1 = false;
 	bool is_expanded : 1 = false;
 	bool is_selected : 1 = false;
-	bool has_url : 1 = false;
 	String url;
 	AccessibilityNodeId active_descendant = 0;
 	RelationMetadata relations;

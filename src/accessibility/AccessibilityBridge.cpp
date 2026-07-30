@@ -1556,7 +1556,6 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 	if (node.role == "link" && element.HasAttribute("href"))
 	{
 		node.url = element.GetAttribute<String>("href", "");
-		node.has_url = !node.url.empty();
 	}
 	const String live = GetAccessibilityStringAttribute(element, "data-a11y-live", "aria-live");
 	if (live == "off")
@@ -1991,7 +1990,7 @@ bool Detail::NodeSnapshot::IsEquivalentTo(const NodeSnapshot& other) const
 		invalid_state == other.invalid_state && has_current == other.has_current &&
 		current_state == other.current_state && has_popup == other.has_popup &&
 		popup_type == other.popup_type && is_busy == other.is_busy && is_modal == other.is_modal &&
-		has_url == other.has_url && url == other.url && active_descendant == other.active_descendant &&
+		url == other.url && active_descendant == other.active_descendant &&
 		relations.labelled_by == other.relations.labelled_by && relations.described_by == other.relations.described_by &&
 		relations.controls == other.relations.controls && relations.owns == other.relations.owns &&
 		has_live == other.has_live && live == other.live &&
@@ -2426,7 +2425,7 @@ accesskit_node* Detail::NodeSnapshot::BuildAccessKitNode() const
 		accesskit_node_set_description(node, description.c_str());
 	if (!value.empty() && (role == "combo-box" || role == "slider"))
 		accesskit_node_set_value(node, value.c_str());
-	if (has_url)
+	if (!url.empty())
 		accesskit_node_set_url(node, url.c_str());
 	if (!relations.labelled_by.empty())
 		accesskit_node_set_labelled_by(node, relations.labelled_by.size(), relations.labelled_by.data());
