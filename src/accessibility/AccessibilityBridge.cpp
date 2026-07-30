@@ -577,14 +577,14 @@ void AccessibilityBridge::OnContextDestroy(Context* context)
 			context_state.documents.pop_back();
 			continue;
 		}
-		RemoveDocument(*document);
+		context_state.RemoveDocument(*document);
 	}
 	while (context_state.dirty_head)
 		RemoveDirtyElement(*context_state.dirty_head);
 	context_states.erase(iterator);
 }
 
-void AccessibilityBridge::AddDocument(ElementDocument& new_document)
+void Detail::ContextAccessibilityState::AddDocument(ElementDocument& new_document)
 {
 	auto* accessible_document = rmlui_dynamic_cast<AccessibleElementDocument*>(&new_document);
 	if (!accessible_document)
@@ -595,9 +595,7 @@ void AccessibilityBridge::AddDocument(ElementDocument& new_document)
 		return;
 	}
 
-	Context* context = new_document.GetContext();
-	ContextState* context_state = context ? GetContextState(*context) : nullptr;
-	if (!context_state)
+	if (new_document.GetContext() != &context)
 	{
 		Log::Message(Log::LT_WARNING,
 			"AccessibilityBridge ignored document '%s': its RmlUi context is not tracked.",
@@ -605,38 +603,37 @@ void AccessibilityBridge::AddDocument(ElementDocument& new_document)
 		return;
 	}
 
-	const auto existing = std::find_if(context_state->documents.begin(), context_state->documents.end(),
+	const auto existing = std::find_if(documents.begin(), documents.end(),
 		[accessible_document](const ObserverPtr<Element>& item) { return item == accessible_document; });
-	if (existing != context_state->documents.end())
+	if (existing != documents.end())
 		return;
 
-	context_state->documents.push_back(accessible_document->GetObserverPtr());
+	documents.push_back(accessible_document->GetObserverPtr());
 	DocumentAccessibilityState& document_state = accessible_document->GetDocumentAccessibilityState();
-	document_state.context_state = context_state;
+	document_state.context_state = this;
 	document_state.observed_title = new_document.GetTitle();
-	BindSubtree(new_document);
+	bridge.BindSubtree(new_document);
 	document_state.accessibility_relations_dirty = true;
 	document_state.radio_groups_dirty = true;
 }
 
-void AccessibilityBridge::RemoveDocument(ElementDocument& removed_document)
+void Detail::ContextAccessibilityState::RemoveDocument(ElementDocument& removed_document)
 {
 	auto* accessible_document = rmlui_dynamic_cast<AccessibleElementDocument*>(&removed_document);
 	if (!accessible_document)
 		return;
 	DocumentAccessibilityState& document_state = accessible_document->GetDocumentAccessibilityState();
-	ContextState* context_state = document_state.context_state;
-	if (!context_state)
+	if (document_state.context_state != this)
 		return;
 
-	const auto item = std::find_if(context_state->documents.begin(), context_state->documents.end(),
+	const auto item = std::find_if(documents.begin(), documents.end(),
 		[&removed_document](const ObserverPtr<Element>& candidate) {
 			return candidate == &removed_document;
 		});
-	if (item == context_state->documents.end())
+	if (item == documents.end())
 		return;
 
-	context_state->documents.erase(item);
+	documents.erase(item);
 	DetachDocument(*accessible_document);
 	document_state.context_state = nullptr;
 }
@@ -644,13 +641,25 @@ void AccessibilityBridge::RemoveDocument(ElementDocument& removed_document)
 void AccessibilityBridge::OnDocumentLoad(ElementDocument* loaded_document)
 {
 	if (loaded_document)
-		AddDocument(*loaded_document);
+	{
+		if (Context* context = loaded_document->GetContext())
+		{
+			if (ContextState* context_state = GetContextState(*context))
+				context_state->AddDocument(*loaded_document);
+		}
+	}
 }
 
 void AccessibilityBridge::OnDocumentUnload(ElementDocument* unloaded_document)
 {
 	if (unloaded_document)
-		RemoveDocument(*unloaded_document);
+	{
+		if (Context* context = unloaded_document->GetContext())
+		{
+			if (ContextState* context_state = GetContextState(*context))
+				context_state->RemoveDocument(*unloaded_document);
+		}
+	}
 }
 
 int AccessibilityBridge::GetEventClasses()
@@ -685,7 +694,7 @@ void AccessibilityBridge::DetachAllContexts()
 			context_state.documents.pop_back();
 			if (accessible_document)
 			{
-				DetachDocument(*accessible_document);
+				context_state.DetachDocument(*accessible_document);
 				accessible_document->GetDocumentAccessibilityState().context_state = nullptr;
 			}
 		}
@@ -1085,16 +1094,16 @@ void AccessibilityBridge::UnbindSubtree(Element& element)
 		UnbindElement(*state);
 }
 
-void AccessibilityBridge::DetachDocument(AccessibleElementDocument& accessible_document)
+void Detail::ContextAccessibilityState::DetachDocument(AccessibleElementDocument& accessible_document)
 {
+	ContextAccessibilityState* context_state = this;
 	DocumentAccessibilityState& document_state = accessible_document.GetDocumentAccessibilityState();
-	ContextState* context_state = document_state.context_state;
-	if (!context_state)
+	if (document_state.context_state != this)
 		return;
 
 	accessible_document.ClearAccessibilityRelations();
 
-	UnbindSubtree(accessible_document);
+	bridge.UnbindSubtree(accessible_document);
 	document_state.accessibility_relations_dirty = false;
 	document_state.radio_groups_dirty = false;
 	document_state.observed_title.clear();
@@ -1108,10 +1117,10 @@ void AccessibilityBridge::DetachDocument(AccessibleElementDocument& accessible_d
 		for (const AccessibilityNodeId node_id : context_state->removed_node_ids)
 			tree_changed |= context_state->RemoveNodeSnapshot(node_id);
 		context_state->removed_node_ids.clear();
-		context_state->document_node_ids = CollectVisibleDocumentNodeIds(*context_state);
+		context_state->document_node_ids = bridge.CollectVisibleDocumentNodeIds(*context_state);
 		tree_changed |= context_state->document_node_ids != context_state->published_document_node_ids;
 	}
-	const bool focus_changed = UpdateFocusedNodeId(*context_state);
+	const bool focus_changed = bridge.UpdateFocusedNodeId(*context_state);
 	if (tree_changed || focus_changed)
 		context_state->PublishAccessKitUpdate();
 	{
@@ -1121,7 +1130,7 @@ void AccessibilityBridge::DetachDocument(AccessibleElementDocument& accessible_d
 
 	{
 		const std::lock_guard lock(context_state->pending_action_mutex);
-		std::erase_if(context_state->pending_actions, [this, context_state](const PendingAction& action) {
+		std::erase_if(context_state->pending_actions, [context_state](const PendingAction& action) {
 			return context_state->FindNodeSnapshot(action.target) == nullptr;
 		});
 	}

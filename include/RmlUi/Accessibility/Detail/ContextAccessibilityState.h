@@ -24,6 +24,8 @@ namespace Rml {
 class AccessibilityBridge;
 class Context;
 class Element;
+class ElementDocument;
+class AccessibleElementDocument;
 
 namespace Detail {
 
@@ -183,6 +185,9 @@ public:
 	bool RemoveNodeSnapshot(AccessibilityNodeId node_id);
 	void InitialiseAccessKit();
 	void PublishAccessKitUpdate();
+	void AddDocument(ElementDocument& document);
+	void RemoveDocument(ElementDocument& document);
+	void DetachDocument(AccessibleElementDocument& document);
 	accesskit_tree_update* BuildAccessKitInitialTree();
 	accesskit_tree_update* BuildAccessKitUpdate();
 
