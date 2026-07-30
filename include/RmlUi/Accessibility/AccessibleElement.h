@@ -32,8 +32,7 @@ class AccessibleElement : public AccessibleElementAdapter<Element> {
 public:
 	RMLUI_RTTI_DefineWithParent(AccessibleElement, AccessibleElementAdapter<Element>)
 
-	explicit AccessibleElement(const String& element_tag);
-	~AccessibleElement() override;
+	using AccessibleElementAdapter<Element>::AccessibleElementAdapter;
 };
 
 /// Accessible document root installed for the `body` tag by AccessibilityBridge.

@@ -18,12 +18,6 @@
 
 namespace Rml {
 
-AccessibleElementFormControlTextArea::AccessibleElementFormControlTextArea(const String& element_tag) :
-	AccessibleElementAdapter(element_tag)
-{}
-
-AccessibleElementFormControlTextArea::~AccessibleElementFormControlTextArea() = default;
-
 void AccessibleElementFormControlTextArea::OnUpdate()
 {
 	ElementFormControlTextArea::OnUpdate();

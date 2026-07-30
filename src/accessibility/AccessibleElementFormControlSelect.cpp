@@ -13,12 +13,6 @@
 
 namespace Rml {
 
-AccessibleElementFormControlSelect::AccessibleElementFormControlSelect(const String& element_tag) :
-	AccessibleElementAdapter(element_tag)
-{}
-
-AccessibleElementFormControlSelect::~AccessibleElementFormControlSelect() = default;
-
 void AccessibleElementFormControlSelect::OnUpdate()
 {
 	ElementFormControlSelect::OnUpdate();

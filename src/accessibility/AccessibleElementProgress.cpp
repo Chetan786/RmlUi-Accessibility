@@ -13,12 +13,6 @@
 
 namespace Rml {
 
-AccessibleElementProgress::AccessibleElementProgress(const String& element_tag) :
-	AccessibleElementAdapter(element_tag)
-{}
-
-AccessibleElementProgress::~AccessibleElementProgress() = default;
-
 void AccessibleElementProgress::OnAttributeChange(const ElementAttributes& changed_attributes)
 {
 	ElementProgress::OnAttributeChange(changed_attributes);

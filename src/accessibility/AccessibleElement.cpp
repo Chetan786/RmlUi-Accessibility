@@ -18,10 +18,6 @@
 
 namespace Rml {
 
-AccessibleElement::AccessibleElement(const String& element_tag) : AccessibleElementAdapter(element_tag) {}
-
-AccessibleElement::~AccessibleElement() = default;
-
 AccessibleElementDocument::AccessibleElementDocument(const String& element_tag) : AccessibleElementAdapter(element_tag)
 {
 	document_accessibility_state.RegisterElementState(accessibility_state);

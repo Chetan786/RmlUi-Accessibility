@@ -19,8 +19,7 @@ class AccessibleElementFormControlInput : public AccessibleElementAdapter<Elemen
 public:
 	RMLUI_RTTI_DefineWithParent(AccessibleElementFormControlInput, AccessibleElementAdapter<ElementFormControlInput>)
 
-	explicit AccessibleElementFormControlInput(const String& element_tag);
-	~AccessibleElementFormControlInput() override;
+	using AccessibleElementAdapter<ElementFormControlInput>::AccessibleElementAdapter;
 
 protected:
 	void OnUpdate() override;

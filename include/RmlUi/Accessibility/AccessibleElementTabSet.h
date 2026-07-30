@@ -10,8 +10,7 @@ class AccessibleElementTabSet : public AccessibleElementAdapter<ElementTabSet> {
 public:
 	RMLUI_RTTI_DefineWithParent(AccessibleElementTabSet, AccessibleElementAdapter<ElementTabSet>)
 
-	explicit AccessibleElementTabSet(const String& element_tag);
-	~AccessibleElementTabSet() override;
+	using AccessibleElementAdapter<ElementTabSet>::AccessibleElementAdapter;
 
 protected:
 	void OnUpdate() override;

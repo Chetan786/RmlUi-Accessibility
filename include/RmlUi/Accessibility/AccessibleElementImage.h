@@ -13,8 +13,7 @@ class AccessibleElementImage : public AccessibleElementAdapter<ElementImage> {
 public:
 	RMLUI_RTTI_DefineWithParent(AccessibleElementImage, AccessibleElementAdapter<ElementImage>)
 
-	explicit AccessibleElementImage(const String& element_tag);
-	~AccessibleElementImage() override;
+	using AccessibleElementAdapter<ElementImage>::AccessibleElementAdapter;
 
 protected:
 	void OnAttributeChange(const ElementAttributes& changed_attributes) override;

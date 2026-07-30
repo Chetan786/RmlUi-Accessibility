@@ -19,8 +19,7 @@ class AccessibleElementProgress : public AccessibleElementAdapter<ElementProgres
 public:
 	RMLUI_RTTI_DefineWithParent(AccessibleElementProgress, AccessibleElementAdapter<ElementProgress>)
 
-	explicit AccessibleElementProgress(const String& element_tag);
-	~AccessibleElementProgress() override;
+	using AccessibleElementAdapter<ElementProgress>::AccessibleElementAdapter;
 
 protected:
 	void OnAttributeChange(const ElementAttributes& changed_attributes) override;

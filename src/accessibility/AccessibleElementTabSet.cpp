@@ -4,12 +4,6 @@
 
 namespace Rml {
 
-AccessibleElementTabSet::AccessibleElementTabSet(const String& element_tag) :
-	AccessibleElementAdapter(element_tag)
-{}
-
-AccessibleElementTabSet::~AccessibleElementTabSet() = default;
-
 void AccessibleElementTabSet::OnUpdate()
 {
 	ElementTabSet::OnUpdate();

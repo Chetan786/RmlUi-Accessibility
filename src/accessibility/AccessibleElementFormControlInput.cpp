@@ -13,12 +13,6 @@
 
 namespace Rml {
 
-AccessibleElementFormControlInput::AccessibleElementFormControlInput(const String& element_tag) :
-	AccessibleElementAdapter(element_tag)
-{}
-
-AccessibleElementFormControlInput::~AccessibleElementFormControlInput() = default;
-
 void AccessibleElementFormControlInput::OnUpdate()
 {
 	ElementFormControlInput::OnUpdate();

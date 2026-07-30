@@ -19,8 +19,7 @@ class AccessibleElementFormControlSelect : public AccessibleElementAdapter<Eleme
 public:
 	RMLUI_RTTI_DefineWithParent(AccessibleElementFormControlSelect, AccessibleElementAdapter<ElementFormControlSelect>)
 
-	explicit AccessibleElementFormControlSelect(const String& element_tag);
-	~AccessibleElementFormControlSelect() override;
+	using AccessibleElementAdapter<ElementFormControlSelect>::AccessibleElementAdapter;
 
 protected:
 	void OnUpdate() override;

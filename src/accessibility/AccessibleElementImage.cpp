@@ -13,12 +13,6 @@
 
 namespace Rml {
 
-AccessibleElementImage::AccessibleElementImage(const String& element_tag) :
-	AccessibleElementAdapter(element_tag)
-{}
-
-AccessibleElementImage::~AccessibleElementImage() = default;
-
 void AccessibleElementImage::OnAttributeChange(const ElementAttributes& changed_attributes)
 {
 	ElementImage::OnAttributeChange(changed_attributes);

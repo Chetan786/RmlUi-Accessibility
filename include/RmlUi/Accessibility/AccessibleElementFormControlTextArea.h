@@ -19,10 +19,8 @@ class AccessibleElementFormControlTextArea : public AccessibleElementAdapter<Ele
 public:
 	RMLUI_RTTI_DefineWithParent(AccessibleElementFormControlTextArea, AccessibleElementAdapter<ElementFormControlTextArea>)
 
-	explicit AccessibleElementFormControlTextArea(const String& element_tag);
-	~AccessibleElementFormControlTextArea() override;
+	using AccessibleElementAdapter<ElementFormControlTextArea>::AccessibleElementAdapter;
 
-public:
 	/// Apply logical vertical caret movement to the textarea's canonical value.
 	/// Hosts should call this from their native key handler when RmlUi's widget
 	/// cannot navigate short explicit-newline layouts correctly.
