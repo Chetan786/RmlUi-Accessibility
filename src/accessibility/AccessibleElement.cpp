@@ -73,6 +73,7 @@ AccessibleElementDocument::~AccessibleElementDocument()
 	// descendants. The bridge must therefore detach all element-owned state in
 	// OnDocumentUnload while the complete subtree is still valid.
 	RMLUI_ASSERT(document_accessibility_state.bound_elements.empty());
+	RMLUI_ASSERT(document_accessibility_state.element_states.empty());
 	RMLUI_ASSERT(document_accessibility_state.tracked_text_elements.empty());
 	RMLUI_ASSERT(document_accessibility_state.relation_sources.empty());
 	RMLUI_ASSERT(document_accessibility_state.relation_slots.empty());

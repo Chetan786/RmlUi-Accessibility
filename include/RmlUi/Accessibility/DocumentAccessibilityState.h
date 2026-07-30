@@ -83,8 +83,12 @@ private:
 	friend class AccessibilityBridge;
 	friend class AccessibleElementDocument;
 
+	ElementAccessibilityState* FindElementState(Element& element);
+	const ElementAccessibilityState* FindElementState(const Element& element) const;
+
 	Detail::ContextAccessibilityState* context_state = nullptr;
 	std::vector<ElementAccessibilityState*> bound_elements;
+	std::unordered_map<Element*, ElementAccessibilityState*> element_states;
 	std::vector<TrackedAccessibilityTextElement> tracked_text_elements;
 	std::deque<AccessibilityRelationSlot> relation_slots;
 	std::unordered_map<Element*, AccessibilityRelationSource> relation_sources;

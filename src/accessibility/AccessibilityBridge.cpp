@@ -333,6 +333,18 @@ accesskit_role ToAccessKitRole(const String& role)
 
 AccessibilityRelationSource::AccessibilityRelationSource(Element& source_element) : element(source_element.GetObserverPtr()) {}
 
+ElementAccessibilityState* DocumentAccessibilityState::FindElementState(Element& element)
+{
+	const auto iterator = element_states.find(&element);
+	return iterator != element_states.end() ? iterator->second : nullptr;
+}
+
+const ElementAccessibilityState* DocumentAccessibilityState::FindElementState(const Element& element) const
+{
+	const auto iterator = element_states.find(const_cast<Element*>(&element));
+	return iterator != element_states.end() ? iterator->second : nullptr;
+}
+
 Detail::ContextAccessibilityState::ContextAccessibilityState(
 	AccessibilityBridge& owner_bridge, Context& owner_context, AccessibilityNodeId root_node_id) :
 	bridge(owner_bridge), context(owner_context), public_interface(*this), window_node_id(root_node_id),
@@ -1117,6 +1129,9 @@ void AccessibilityBridge::BindElement(ElementAccessibilityState& state)
 		return;
 	}
 	document_state->bound_elements.push_back(&state);
+	const auto [iterator, inserted] = document_state->element_states.emplace(&state.element, &state);
+	(void)iterator;
+	RMLUI_ASSERT(inserted);
 	QueueDirtyElement(state,
 		AccessibilityDirtyFlag::Semantics | AccessibilityDirtyFlag::Geometry | AccessibilityDirtyFlag::Children);
 }
@@ -1130,7 +1145,11 @@ void AccessibilityBridge::UnbindElement(ElementAccessibilityState& state)
 	DestroyAccessibilityRelations(state);
 	RemoveDirtyElement(state);
 	if (DocumentAccessibilityState* document_state = GetDocumentAccessibilityState(state.element))
+	{
 		std::erase(document_state->bound_elements, &state);
+		const std::size_t erased = document_state->element_states.erase(&state.element);
+		RMLUI_ASSERT(erased == 1);
+	}
 	ContextState* context_state = GetContextState(state.element);
 	if (context_state)
 	{
