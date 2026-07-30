@@ -1,7 +1,6 @@
 #pragma once
 
-#include "ElementAccessibilityState.h"
-#include "AccessibleElementSupport.h"
+#include "AccessibleElementAdapter.h"
 
 #if defined(__clang__) || defined(__GNUC__)
 	#pragma GCC diagnostic push
@@ -16,18 +15,12 @@
 
 namespace Rml {
 
-class AccessibleElementFormControlTextArea : public ElementFormControlTextArea, public AccessibleElementSupport {
+class AccessibleElementFormControlTextArea : public AccessibleElementAdapter<ElementFormControlTextArea> {
 public:
-	RMLUI_RTTI_DefineWithParent(AccessibleElementFormControlTextArea, ElementFormControlTextArea)
+	RMLUI_RTTI_DefineWithParent(AccessibleElementFormControlTextArea, AccessibleElementAdapter<ElementFormControlTextArea>)
 
 	explicit AccessibleElementFormControlTextArea(const String& element_tag);
 	~AccessibleElementFormControlTextArea() override;
-
-private:
-	Element& GetOwnerElement() override { return *this; }
-	const Element& GetOwnerElement() const override { return *this; }
-	ElementAccessibilityState& GetAccessibilityState() override { return accessibility_state; }
-	const ElementAccessibilityState& GetAccessibilityState() const override { return accessibility_state; }
 
 public:
 	/// Apply logical vertical caret movement to the textarea's canonical value.
@@ -39,16 +32,9 @@ public:
 
 protected:
 	void OnUpdate() override;
-	void OnResize() override;
-	void OnLayout() override;
 	void OnAttributeChange(const ElementAttributes& changed_attributes) override;
-	void OnPropertyChange(const PropertyIdSet& changed_properties) override;
-	void OnPseudoClassChange(const String& pseudo_class, bool activate) override;
-	void OnChildAdd(Element* child) override;
-	void OnChildRemove(Element* child) override;
 
 private:
-	ElementAccessibilityState accessibility_state{*this};
 	String observed_value;
 	int observed_selection_start = 0;
 	int observed_selection_end = 0;

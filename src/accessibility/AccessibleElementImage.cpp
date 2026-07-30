@@ -14,22 +14,10 @@
 namespace Rml {
 
 AccessibleElementImage::AccessibleElementImage(const String& element_tag) :
-	ElementImage(element_tag)
+	AccessibleElementAdapter(element_tag)
 {}
 
 AccessibleElementImage::~AccessibleElementImage() = default;
-
-void AccessibleElementImage::OnResize()
-{
-	ElementImage::OnResize();
-	accessibility_state.MarkDirty(AccessibilityDirtyFlag::Geometry);
-}
-
-void AccessibleElementImage::OnLayout()
-{
-	ElementImage::OnLayout();
-	accessibility_state.MarkDirty(AccessibilityDirtyFlag::Geometry);
-}
 
 void AccessibleElementImage::OnAttributeChange(const ElementAttributes& changed_attributes)
 {
@@ -53,12 +41,6 @@ void AccessibleElementImage::OnDpRatioChange()
 {
 	ElementImage::OnDpRatioChange();
 	accessibility_state.MarkDirty(AccessibilityDirtyFlag::Geometry);
-}
-
-void AccessibleElementImage::OnChildAdd(Element* child)
-{
-	ElementImage::OnChildAdd(child);
-	AccessibleElementSupport::OnChildAdd(child);
 }
 
 } // namespace Rml

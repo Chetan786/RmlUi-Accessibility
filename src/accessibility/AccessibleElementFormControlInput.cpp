@@ -14,7 +14,7 @@
 namespace Rml {
 
 AccessibleElementFormControlInput::AccessibleElementFormControlInput(const String& element_tag) :
-	ElementFormControlInput(element_tag)
+	AccessibleElementAdapter(element_tag)
 {}
 
 AccessibleElementFormControlInput::~AccessibleElementFormControlInput() = default;
@@ -67,18 +67,6 @@ void AccessibleElementFormControlInput::OnUpdate()
 	}
 }
 
-void AccessibleElementFormControlInput::OnResize()
-{
-	ElementFormControlInput::OnResize();
-	accessibility_state.MarkDirty(AccessibilityDirtyFlag::Geometry);
-}
-
-void AccessibleElementFormControlInput::OnLayout()
-{
-	ElementFormControlInput::OnLayout();
-	accessibility_state.MarkDirty(AccessibilityDirtyFlag::Geometry);
-}
-
 void AccessibleElementFormControlInput::OnAttributeChange(const ElementAttributes& changed_attributes)
 {
 	ElementFormControlInput::OnAttributeChange(changed_attributes);
@@ -94,32 +82,6 @@ void AccessibleElementFormControlInput::OnAttributeChange(const ElementAttribute
 		accessibility_state.InvalidateRadioGroupMembership();
 
 	accessibility_state.MarkDirty(dirty_flags);
-}
-
-void AccessibleElementFormControlInput::OnPropertyChange(const PropertyIdSet& changed_properties)
-{
-	ElementFormControlInput::OnPropertyChange(changed_properties);
-	accessibility_state.MarkDirty(GetAccessibilityPropertyDirtyFlags(changed_properties));
-}
-
-void AccessibleElementFormControlInput::OnPseudoClassChange(const String& pseudo_class, bool activate)
-{
-	ElementFormControlInput::OnPseudoClassChange(pseudo_class, activate);
-
-	if (pseudo_class == "focus" || pseudo_class == "checked" || pseudo_class == "selected" || pseudo_class == "disabled")
-		accessibility_state.MarkDirty(AccessibilityDirtyFlag::Semantics);
-}
-
-void AccessibleElementFormControlInput::OnChildAdd(Element* child)
-{
-	ElementFormControlInput::OnChildAdd(child);
-	AccessibleElementSupport::OnChildAdd(child);
-}
-
-void AccessibleElementFormControlInput::OnChildRemove(Element* child)
-{
-	ElementFormControlInput::OnChildRemove(child);
-	AccessibleElementSupport::OnChildRemove(child);
 }
 
 } // namespace Rml

@@ -14,22 +14,10 @@
 namespace Rml {
 
 AccessibleElementProgress::AccessibleElementProgress(const String& element_tag) :
-	ElementProgress(element_tag)
+	AccessibleElementAdapter(element_tag)
 {}
 
 AccessibleElementProgress::~AccessibleElementProgress() = default;
-
-void AccessibleElementProgress::OnResize()
-{
-	ElementProgress::OnResize();
-	accessibility_state.MarkDirty(AccessibilityDirtyFlag::Geometry);
-}
-
-void AccessibleElementProgress::OnLayout()
-{
-	ElementProgress::OnLayout();
-	accessibility_state.MarkDirty(AccessibilityDirtyFlag::Geometry);
-}
 
 void AccessibleElementProgress::OnAttributeChange(const ElementAttributes& changed_attributes)
 {
@@ -42,24 +30,6 @@ void AccessibleElementProgress::OnAttributeChange(const ElementAttributes& chang
 		dirty_flags |= AccessibilityDirtyFlag::Subtree;
 	}
 	accessibility_state.MarkDirty(dirty_flags);
-}
-
-void AccessibleElementProgress::OnPropertyChange(const PropertyIdSet& changed_properties)
-{
-	ElementProgress::OnPropertyChange(changed_properties);
-	accessibility_state.MarkDirty(GetAccessibilityPropertyDirtyFlags(changed_properties));
-}
-
-void AccessibleElementProgress::OnChildAdd(Element* child)
-{
-	ElementProgress::OnChildAdd(child);
-	AccessibleElementSupport::OnChildAdd(child);
-}
-
-void AccessibleElementProgress::OnChildRemove(Element* child)
-{
-	ElementProgress::OnChildRemove(child);
-	AccessibleElementSupport::OnChildRemove(child);
 }
 
 } // namespace Rml

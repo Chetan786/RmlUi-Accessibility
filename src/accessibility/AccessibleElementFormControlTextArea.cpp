@@ -19,7 +19,7 @@
 namespace Rml {
 
 AccessibleElementFormControlTextArea::AccessibleElementFormControlTextArea(const String& element_tag) :
-	ElementFormControlTextArea(element_tag)
+	AccessibleElementAdapter(element_tag)
 {}
 
 AccessibleElementFormControlTextArea::~AccessibleElementFormControlTextArea() = default;
@@ -183,18 +183,6 @@ bool AccessibleElementFormControlTextArea::HandleLineBoundaryNavigation(bool to_
 	return true;
 }
 
-void AccessibleElementFormControlTextArea::OnResize()
-{
-	ElementFormControlTextArea::OnResize();
-	accessibility_state.MarkDirty(AccessibilityDirtyFlag::Geometry);
-}
-
-void AccessibleElementFormControlTextArea::OnLayout()
-{
-	ElementFormControlTextArea::OnLayout();
-	accessibility_state.MarkDirty(AccessibilityDirtyFlag::Geometry);
-}
-
 void AccessibleElementFormControlTextArea::OnAttributeChange(const ElementAttributes& changed_attributes)
 {
 	ElementFormControlTextArea::OnAttributeChange(changed_attributes);
@@ -206,32 +194,6 @@ void AccessibleElementFormControlTextArea::OnAttributeChange(const ElementAttrib
 		dirty_flags |= AccessibilityDirtyFlag::Subtree;
 	}
 	accessibility_state.MarkDirty(dirty_flags);
-}
-
-void AccessibleElementFormControlTextArea::OnPropertyChange(const PropertyIdSet& changed_properties)
-{
-	ElementFormControlTextArea::OnPropertyChange(changed_properties);
-	accessibility_state.MarkDirty(GetAccessibilityPropertyDirtyFlags(changed_properties));
-}
-
-void AccessibleElementFormControlTextArea::OnPseudoClassChange(const String& pseudo_class, bool activate)
-{
-	ElementFormControlTextArea::OnPseudoClassChange(pseudo_class, activate);
-
-	if (pseudo_class == "focus" || pseudo_class == "disabled")
-		accessibility_state.MarkDirty(AccessibilityDirtyFlag::Semantics);
-}
-
-void AccessibleElementFormControlTextArea::OnChildAdd(Element* child)
-{
-	ElementFormControlTextArea::OnChildAdd(child);
-	AccessibleElementSupport::OnChildAdd(child);
-}
-
-void AccessibleElementFormControlTextArea::OnChildRemove(Element* child)
-{
-	ElementFormControlTextArea::OnChildRemove(child);
-	AccessibleElementSupport::OnChildRemove(child);
 }
 
 } // namespace Rml

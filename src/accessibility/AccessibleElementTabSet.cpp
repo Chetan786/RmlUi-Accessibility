@@ -5,7 +5,7 @@
 namespace Rml {
 
 AccessibleElementTabSet::AccessibleElementTabSet(const String& element_tag) :
-	ElementTabSet(element_tag)
+	AccessibleElementAdapter(element_tag)
 {}
 
 AccessibleElementTabSet::~AccessibleElementTabSet() = default;
@@ -24,41 +24,15 @@ void AccessibleElementTabSet::OnUpdate()
 	}
 }
 
-void AccessibleElementTabSet::OnResize()
-{
-	ElementTabSet::OnResize();
-	accessibility_state.MarkDirty(AccessibilityDirtyFlag::Geometry);
-}
-
-void AccessibleElementTabSet::OnLayout()
-{
-	ElementTabSet::OnLayout();
-	accessibility_state.MarkDirty(AccessibilityDirtyFlag::Geometry);
-}
-
-void AccessibleElementTabSet::OnAttributeChange(const ElementAttributes& changed_attributes)
-{
-	ElementTabSet::OnAttributeChange(changed_attributes);
-	accessibility_state.MarkDirty(AccessibilityDirtyFlag::Semantics | AccessibilityDirtyFlag::Subtree);
-}
-
-void AccessibleElementTabSet::OnPropertyChange(const PropertyIdSet& changed_properties)
-{
-	ElementTabSet::OnPropertyChange(changed_properties);
-	accessibility_state.MarkDirty(GetAccessibilityPropertyDirtyFlags(changed_properties));
-}
-
 void AccessibleElementTabSet::OnChildAdd(Element* child)
 {
-	ElementTabSet::OnChildAdd(child);
-	AccessibleElementSupport::OnChildAdd(child);
+	AccessibleElementAdapter::OnChildAdd(child);
 	accessibility_state.MarkDirty(AccessibilityDirtyFlag::Children | AccessibilityDirtyFlag::Subtree);
 }
 
 void AccessibleElementTabSet::OnChildRemove(Element* child)
 {
-	ElementTabSet::OnChildRemove(child);
-	AccessibleElementSupport::OnChildRemove(child);
+	AccessibleElementAdapter::OnChildRemove(child);
 	accessibility_state.MarkDirty(AccessibilityDirtyFlag::Children | AccessibilityDirtyFlag::Subtree);
 }
 
