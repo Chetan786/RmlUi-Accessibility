@@ -92,14 +92,12 @@ private:
 	void TrackTextElement(ElementText& element);
 	void UntrackTextElement(ElementText& element);
 	void InvalidateRadioGroups() { radio_groups_dirty = true; }
-	void CreateRelation(AccessibilityBridge& bridge, AccessibilityRelationType type,
-		Element& source, ElementAccessibilityState& target);
+	void CreateRelation(AccessibilityRelationType type, Element& source, ElementAccessibilityState& target);
 	void DestroyRelation(AccessibilityRelation& relation);
 	void DestroyRelations(ElementAccessibilityState& target);
-	void RemoveRelationSource(AccessibilityBridge& bridge, Element* source_element, bool invalidate_dependents);
-	void InvalidateDependents(AccessibilityBridge& bridge,
-		Element& changed_element, bool include_descendant_sources);
-	void InvalidateRelationSource(AccessibilityBridge& bridge, AccessibilityRelationSource& source);
+	void RemoveRelationSource(Element* source_element, bool invalidate_dependents);
+	void InvalidateDependents(Element& changed_element, bool include_descendant_sources);
+	void InvalidateRelationSource(AccessibilityRelationSource& source);
 	void BindSubtree(AccessibilityBridge& bridge, Element& element);
 	void UnbindSubtree(AccessibilityBridge& bridge, Element& element);
 

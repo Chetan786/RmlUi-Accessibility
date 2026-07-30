@@ -580,7 +580,7 @@ void AccessibilityBridge::OnContextDestroy(Context* context)
 		context_state.RemoveDocument(*document);
 	}
 	while (context_state.dirty_head)
-		RemoveDirtyElement(*context_state.dirty_head);
+		context_state.RemoveDirtyElement(*context_state.dirty_head);
 	context_states.erase(iterator);
 }
 
@@ -672,7 +672,7 @@ void AccessibilityBridge::OnElementDestroy(Element* destroyed_element)
 	if (destroyed_element)
 	{
 		if (DocumentAccessibilityState* document_state = GetDocumentAccessibilityState(*destroyed_element))
-			document_state->RemoveRelationSource(*this, destroyed_element, true);
+			document_state->RemoveRelationSource(destroyed_element, true);
 	}
 }
 
@@ -921,7 +921,7 @@ void Detail::ContextAccessibilityState::Update()
 		{
 			document_state.observed_title = accessible_document->GetTitle();
 			if (ElementAccessibilityState* state = bridge.GetElementAccessibilityState(accessible_document))
-				bridge.QueueDirtyElement(*state, AccessibilityDirtyFlag::Semantics);
+				state->MarkDirty(AccessibilityDirtyFlag::Semantics);
 		}
 
 		if (accessible_document->GetPresentationMode() == AccessibilityPresentationMode::Document)
@@ -952,7 +952,7 @@ void Detail::ContextAccessibilityState::Update()
 			for (ElementAccessibilityState* state : document_state.bound_elements)
 			{
 				if (state && bridge.GetAccessibilityRole(state->element) == "radio-button")
-					bridge.QueueDirtyElement(*state, AccessibilityDirtyFlag::Semantics);
+					state->MarkDirty(AccessibilityDirtyFlag::Semantics);
 			}
 			document_state.radio_groups_dirty = false;
 		}
@@ -988,7 +988,7 @@ void Detail::ContextAccessibilityState::Update()
 			if (DocumentAccessibilityState* document_state = bridge.GetDocumentAccessibilityState(state.element))
 			{
 				document_state->InvalidateDependents(
-					bridge, state.element, HasAnyAccessibilityDirtyFlag(dirty_flags, AccessibilityDirtyFlag::Subtree));
+					state.element, HasAnyAccessibilityDirtyFlag(dirty_flags, AccessibilityDirtyFlag::Subtree));
 			}
 		}
 
@@ -1059,7 +1059,7 @@ void DocumentAccessibilityState::BindSubtree(AccessibilityBridge& bridge, Elemen
 		TrackTextElement(*text_element);
 
 	if (ElementAccessibilityState* state = FindElementState(element))
-		bridge.BindElement(*state);
+		state->Bind(bridge);
 
 	const int num_children = GetNumAccessibilityChildren(element);
 	for (int i = 0; i < num_children; ++i)
@@ -1070,7 +1070,7 @@ void DocumentAccessibilityState::UnbindSubtree(AccessibilityBridge& bridge, Elem
 {
 	accessibility_relations_dirty = true;
 	radio_groups_dirty = true;
-	RemoveRelationSource(bridge, &element, true);
+	RemoveRelationSource(&element, true);
 
 	const int num_children = GetNumAccessibilityChildren(element);
 	for (int i = 0; i < num_children; ++i)
@@ -1080,7 +1080,7 @@ void DocumentAccessibilityState::UnbindSubtree(AccessibilityBridge& bridge, Elem
 		UntrackTextElement(*text_element);
 
 	if (ElementAccessibilityState* state = FindElementState(element))
-		bridge.UnbindElement(*state);
+		state->Unbind();
 }
 
 void Detail::ContextAccessibilityState::DetachDocument(AccessibleElementDocument& accessible_document)
@@ -1145,90 +1145,6 @@ DocumentAccessibilityState* AccessibilityBridge::GetDocumentAccessibilityState(c
 	return accessible_document ? &accessible_document->GetDocumentAccessibilityState() : nullptr;
 }
 
-void AccessibilityBridge::BindElement(ElementAccessibilityState& state)
-{
-	if (state.bridge == this)
-		return;
-
-	if (state.bridge)
-		state.bridge->UnbindElement(state);
-
-	state.bridge = this;
-	state.node_id = next_node_id++;
-	DocumentAccessibilityState* document_state = GetDocumentAccessibilityState(state.element);
-	RMLUI_ASSERT(document_state);
-	if (!document_state)
-	{
-		state.bridge = nullptr;
-		state.node_id = 0;
-		return;
-	}
-	document_state->RegisterElementState(state);
-	document_state->bound_elements.push_back(&state);
-	QueueDirtyElement(state,
-		AccessibilityDirtyFlag::Semantics | AccessibilityDirtyFlag::Geometry | AccessibilityDirtyFlag::Children);
-}
-
-void AccessibilityBridge::UnbindElement(ElementAccessibilityState& state)
-{
-	if (state.bridge != this)
-		return;
-
-	if (DocumentAccessibilityState* document_state = GetDocumentAccessibilityState(state.element))
-	{
-		document_state->RemoveRelationSource(*this, &state.element, true);
-		document_state->DestroyRelations(state);
-	}
-	RemoveDirtyElement(state);
-	if (DocumentAccessibilityState* document_state = GetDocumentAccessibilityState(state.element))
-		std::erase(document_state->bound_elements, &state);
-	ContextState* context_state = GetContextState(state.element);
-	if (context_state)
-	{
-		context_state->removed_node_ids.push_back(state.node_id);
-		for (const AccessibilityNodeId text_run_node_id : state.text_run_node_ids)
-			context_state->removed_node_ids.push_back(text_run_node_id);
-		if (state.document_text_run_node_id != 0)
-			context_state->removed_node_ids.push_back(state.document_text_run_node_id);
-	}
-	state.dirty_flags = AccessibilityDirtyFlag::None;
-	state.node_id = 0;
-	state.text_run_node_ids.clear();
-	state.document_text_run_node_id = 0;
-	state.bridge = nullptr;
-}
-
-void AccessibilityBridge::QueueDirtyElement(ElementAccessibilityState& state, AccessibilityDirtyFlag dirty_flags)
-{
-	if (HasAnyAccessibilityDirtyFlag(dirty_flags, AccessibilityDirtyFlag::Subtree))
-	{
-		if (DocumentAccessibilityState* document_state = GetDocumentAccessibilityState(state.element))
-		{
-			document_state->accessibility_relations_dirty = true;
-			document_state->radio_groups_dirty = true;
-		}
-	}
-
-	state.dirty_flags |= dirty_flags;
-	if (state.dirty_link.previous_next)
-		return;
-
-	ContextState* context_state = GetContextState(state.element);
-	if (!context_state)
-		return;
-	context_state->QueueDirtyElement(state);
-}
-
-void AccessibilityBridge::RemoveDirtyElement(ElementAccessibilityState& state)
-{
-	if (ContextState* context_state = GetContextState(state.element))
-		context_state->RemoveDirtyElement(state);
-	else
-	{
-		RMLUI_ASSERT(!state.dirty_link.previous_next);
-	}
-}
-
 void AccessibilityBridge::ResolveAccessibilityRelations(ElementAccessibilityState& target)
 {
 	auto resolve_id_references = [this, &target](const char* attribute_name, const char* aria_name, AccessibilityRelationType type) {
@@ -1250,7 +1166,7 @@ void AccessibilityBridge::ResolveAccessibilityRelations(ElementAccessibilityStat
 				if (Element* source = owner_document->GetElementById(id))
 				{
 					if (DocumentAccessibilityState* document_state = GetDocumentAccessibilityState(target.element))
-						document_state->CreateRelation(*this, type, *source, target);
+						document_state->CreateRelation(type, *source, target);
 				}
 			}
 		}
@@ -1271,7 +1187,7 @@ void AccessibilityBridge::ResolveNativeLabelRelations(Element& element)
 			if (ElementAccessibilityState* target = GetElementAccessibilityState(target_element); target && target->bridge == this)
 			{
 				if (DocumentAccessibilityState* document_state = GetDocumentAccessibilityState(target->element))
-					document_state->CreateRelation(*this, AccessibilityRelationType::Label, element, *target);
+					document_state->CreateRelation(AccessibilityRelationType::Label, element, *target);
 			}
 		}
 	}
@@ -1292,7 +1208,7 @@ Element* AccessibilityBridge::FindNativeLabelTarget(Element& label) const
 	return FindFirstLabelableDescendant(label);
 }
 
-void DocumentAccessibilityState::CreateRelation(AccessibilityBridge& bridge,
+void DocumentAccessibilityState::CreateRelation(
 	AccessibilityRelationType type, Element& source_element, ElementAccessibilityState& target)
 {
 	if (source_element.GetOwnerDocument() != target.element.GetOwnerDocument())
@@ -1334,7 +1250,7 @@ void DocumentAccessibilityState::CreateRelation(AccessibilityBridge& bridge,
 	*target.relations_tail_next = &relation;
 	target.relations_tail_next = &relation.target_link.next;
 
-	bridge.QueueDirtyElement(target, AccessibilityDirtyFlag::Semantics);
+	target.MarkDirty(AccessibilityDirtyFlag::Semantics);
 }
 
 void DocumentAccessibilityState::DestroyRelation(AccessibilityRelation& relation)
@@ -1361,7 +1277,7 @@ void DocumentAccessibilityState::DestroyRelations(ElementAccessibilityState& tar
 }
 
 void DocumentAccessibilityState::RemoveRelationSource(
-	AccessibilityBridge& bridge, Element* source_element, bool invalidate_dependents)
+	Element* source_element, bool invalidate_dependents)
 {
 	if (!source_element)
 		return;
@@ -1373,8 +1289,8 @@ void DocumentAccessibilityState::RemoveRelationSource(
 	while (source.dependents_head)
 	{
 		AccessibilityRelation& relation = *source.dependents_head;
-		if (invalidate_dependents && relation.target->bridge == &bridge)
-			bridge.QueueDirtyElement(*relation.target, AccessibilityDirtyFlag::Semantics);
+		if (invalidate_dependents && relation.target->bridge)
+			relation.target->MarkDirty(AccessibilityDirtyFlag::Semantics);
 		DestroyRelation(relation);
 	}
 	relation_sources.erase(source_iterator);
@@ -1382,13 +1298,13 @@ void DocumentAccessibilityState::RemoveRelationSource(
 }
 
 void DocumentAccessibilityState::InvalidateDependents(
-	AccessibilityBridge& bridge, Element& changed_element, bool include_descendant_sources)
+	Element& changed_element, bool include_descendant_sources)
 {
 	for (Element* element = &changed_element; element; element = element->GetParentNode())
 	{
 		const auto source_iterator = relation_sources.find(element);
 		if (source_iterator != relation_sources.end())
-			InvalidateRelationSource(bridge, source_iterator->second);
+			InvalidateRelationSource(source_iterator->second);
 	}
 
 	if (include_descendant_sources)
@@ -1396,13 +1312,12 @@ void DocumentAccessibilityState::InvalidateDependents(
 		for (auto& [element, source] : relation_sources)
 		{
 			if (element != &changed_element && changed_element.Contains(element))
-				InvalidateRelationSource(bridge, source);
+				InvalidateRelationSource(source);
 		}
 	}
 }
 
-void DocumentAccessibilityState::InvalidateRelationSource(
-	AccessibilityBridge& bridge, AccessibilityRelationSource& source)
+void DocumentAccessibilityState::InvalidateRelationSource(AccessibilityRelationSource& source)
 {
 	if (source.propagation_generation == relation_propagation_generation)
 		return;
@@ -1410,8 +1325,8 @@ void DocumentAccessibilityState::InvalidateRelationSource(
 
 	for (AccessibilityRelation* relation = source.dependents_head; relation; relation = relation->source_link.next)
 	{
-		if (relation->target->bridge == &bridge)
-			bridge.QueueDirtyElement(*relation->target, AccessibilityDirtyFlag::Semantics);
+		if (relation->target->bridge)
+			relation->target->MarkDirty(AccessibilityDirtyFlag::Semantics);
 	}
 }
 

@@ -63,7 +63,7 @@ void AccessibleElementDocument::RebuildAccessibilityRelations()
 	for (AccessibilityRelationSlot& slot : document_state.relation_slots)
 	{
 		if (auto* relation = std::get_if<AccessibilityRelation>(&slot))
-			bridge->QueueDirtyElement(*relation->target, AccessibilityDirtyFlag::Semantics);
+			relation->target->MarkDirty(AccessibilityDirtyFlag::Semantics);
 	}
 
 	ClearAccessibilityRelations();
@@ -110,7 +110,7 @@ void AccessibleElementDocument::CollectChangedTextElements(std::vector<Element*>
 			iterator->text = text_element->GetText();
 			if (Element* parent_element = text_element->GetParentNode())
 			{
-				document_state.InvalidateDependents(*bridge, *parent_element, false);
+				document_state.InvalidateDependents(*parent_element, false);
 				bridge->AddAffectedElement(affected_elements, bridge->FindAccessibleAncestor(parent_element));
 			}
 		}

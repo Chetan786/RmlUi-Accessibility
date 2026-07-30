@@ -110,6 +110,9 @@ private:
 	friend class Detail::ContextAccessibilityState;
 
 	void RegisterWithOwnerDocument();
+	void Bind(AccessibilityBridge& owner_bridge);
+	void Unbind();
+	void RemoveFromDirtyQueue();
 	static ElementAccessibilityState* Discover(Element& element);
 	void ProcessEvent(Event& event) override;
 

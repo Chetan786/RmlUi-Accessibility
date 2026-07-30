@@ -2,6 +2,7 @@
 
 #include "AccessibleElement.h"
 #include "AccessibilityBridge.h"
+#include "Detail/ContextAccessibilityState.h"
 
 #include <RmlUi/Core/Element.h>
 
@@ -22,7 +23,7 @@ ElementAccessibilityState::ElementAccessibilityState(Element& owner_element) : e
 ElementAccessibilityState::~ElementAccessibilityState()
 {
 	if (bridge)
-		bridge->UnbindElement(*this);
+		Unbind();
 	if (registered_document)
 		registered_document->UnregisterElementState(*this);
 	element.RemoveEventListener(state_query_event, this);
@@ -30,8 +31,18 @@ ElementAccessibilityState::~ElementAccessibilityState()
 
 void ElementAccessibilityState::MarkDirty(AccessibilityDirtyFlag flags)
 {
-	if (bridge)
-		bridge->QueueDirtyElement(*this, flags);
+	if (!bridge)
+		return;
+	if (HasAnyAccessibilityDirtyFlag(flags, AccessibilityDirtyFlag::Subtree) && registered_document)
+	{
+		registered_document->accessibility_relations_dirty = true;
+		registered_document->radio_groups_dirty = true;
+	}
+	dirty_flags |= flags;
+	if (dirty_link.previous_next)
+		return;
+	if (registered_document && registered_document->context_state)
+		registered_document->context_state->QueueDirtyElement(*this);
 }
 
 void ElementAccessibilityState::InvalidateRadioGroupMembership()
@@ -66,6 +77,61 @@ void ElementAccessibilityState::RegisterWithOwnerDocument()
 		registered_document->UnregisterElementState(*this);
 	if (document_state)
 		document_state->RegisterElementState(*this);
+}
+
+void ElementAccessibilityState::Bind(AccessibilityBridge& owner_bridge)
+{
+	if (bridge == &owner_bridge)
+		return;
+	if (bridge)
+		Unbind();
+
+	bridge = &owner_bridge;
+	node_id = owner_bridge.next_node_id++;
+	if (!registered_document)
+	{
+		bridge = nullptr;
+		node_id = 0;
+		return;
+	}
+	registered_document->bound_elements.push_back(this);
+	MarkDirty(AccessibilityDirtyFlag::Semantics | AccessibilityDirtyFlag::Geometry |
+		AccessibilityDirtyFlag::Children);
+}
+
+void ElementAccessibilityState::Unbind()
+{
+	if (!bridge)
+		return;
+	if (registered_document)
+	{
+		registered_document->RemoveRelationSource(&element, true);
+		registered_document->DestroyRelations(*this);
+		std::erase(registered_document->bound_elements, this);
+	}
+	RemoveFromDirtyQueue();
+	if (registered_document && registered_document->context_state)
+	{
+		Detail::ContextAccessibilityState& context_state = *registered_document->context_state;
+		context_state.removed_node_ids.push_back(node_id);
+		for (const AccessibilityNodeId text_run_node_id : text_run_node_ids)
+			context_state.removed_node_ids.push_back(text_run_node_id);
+		if (document_text_run_node_id != 0)
+			context_state.removed_node_ids.push_back(document_text_run_node_id);
+	}
+	dirty_flags = AccessibilityDirtyFlag::None;
+	node_id = 0;
+	text_run_node_ids.clear();
+	document_text_run_node_id = 0;
+	bridge = nullptr;
+}
+
+void ElementAccessibilityState::RemoveFromDirtyQueue()
+{
+	if (registered_document && registered_document->context_state)
+		registered_document->context_state->RemoveDirtyElement(*this);
+	else
+		RMLUI_ASSERT(!dirty_link.previous_next);
 }
 
 ElementAccessibilityState* ElementAccessibilityState::Discover(Element& element)

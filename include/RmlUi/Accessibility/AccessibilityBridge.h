@@ -104,10 +104,6 @@ private:
 	ElementAccessibilityState* GetElementAccessibilityState(Element* element) const;
 	const ElementAccessibilityState* GetElementAccessibilityState(const Element* element) const;
 	DocumentAccessibilityState* GetDocumentAccessibilityState(const Element& element) const;
-	void BindElement(ElementAccessibilityState& state);
-	void UnbindElement(ElementAccessibilityState& state);
-	void QueueDirtyElement(ElementAccessibilityState& state, AccessibilityDirtyFlag dirty_flags);
-	void RemoveDirtyElement(ElementAccessibilityState& state);
 	void ResolveAccessibilityRelations(ElementAccessibilityState& target);
 	void ResolveNativeLabelRelations(Element& element);
 	Element* FindNativeLabelTarget(Element& label) const;
