@@ -153,7 +153,7 @@ private:
 
 	struct DirtyLink {
 		// Pointer-to-pointer linkage permits constant-time removal without a
-		// special case for the global dirty-list head. A null previous_next
+		// special case for the context dirty-list head. A null previous_next
 		// means the element is not currently queued.
 		ElementAccessibilityState** previous_next = nullptr;
 		ElementAccessibilityState* next = nullptr;

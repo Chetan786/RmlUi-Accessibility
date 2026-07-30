@@ -69,9 +69,10 @@ struct TrackedAccessibilityTextElement {
 
 /// Document-scoped ownership and reconciliation state.
 ///
-/// Global dirty queuing, node snapshots, identifiers, focus, and AccessKit
-/// publication remain on the bridge because every visible document contributes
-/// to one application accessibility tree.
+/// This augments, rather than derives from, the document root's ordinary
+/// ElementAccessibilityState. Element semantics remain element-owned while
+/// registries, relations, and bulk document teardown remain document-owned.
+/// Dirty queuing, snapshots, focus, and publication are context-owned.
 class DocumentAccessibilityState {
 public:
 	DocumentAccessibilityState() = default;

@@ -22,25 +22,31 @@ focus, announcements, and mutex-protected action queue. Its embedded
 delegates directly to its state; context operations do not route back through
 the bridge.
 
-Accessible RmlUi elements derive from a public `AccessibleElement<RmlElement>`
-adapter. The adapter derives from the selected RmlUi element class, intercepts
+Accessible RmlUi elements derive from the public
+`AccessibleElementAdapter<RmlElement>` template. The adapter derives from the
+selected RmlUi element class, intercepts
 the common mutation hooks, exposes typed application conveniences over
-`aria-*` and `data-a11y-*` attributes, and privately implements
-`ElementAccessibilityState`. The state is the type-erased internal interface
-used by document and context machinery. It owns node identity, dirty flags,
-intrusive queue linkage, relation target linkage, generated text-run IDs, and
-canonical text-selection state. It reaches the complete RmlUi element through
-a virtual accessor implemented by the adapter, rather than retaining a
-self-pointer.
+`aria-*` and `data-a11y-*` attributes, and owns one embedded
+`ElementAccessibilityState`. `AccessibleElementSupport` is the public API
+facade; its private virtual getter reaches that embedded state without storing
+a second state pointer. The state is the type-erased internal interface used by
+document and context machinery. It retains a non-owning reference to its
+element and owns node identity, computed semantics, dirty flags, intrusive queue
+linkage, relation target linkage, generated text-run IDs, and canonical
+text-selection state.
 
-Each `AccessibleElementDocument` owns a `DocumentAccessibilityState`, which is
-also the element state for the document root. The document state indexes bound
-states by their `Element*` and owns tracked text values, relation storage and
-source lookup, radio-group invalidation, and the observed title. An adapter
-binds itself to this registry after it acquires an owner document; no language
-RTTI or concrete accessible-element type switch is required. The one supported
-document-root cast follows RmlUi's own RTTI hierarchy. Custom accessible
-documents must derive from `AccessibleElementDocument`.
+Each `AccessibleElementDocument` separately owns a
+`DocumentAccessibilityState`. This is composition, not inheritance: the
+document root's embedded `ElementAccessibilityState` has exactly the same
+single-element responsibilities as every other node, while the document state
+owns the element registry, tracked text values, relation storage and source
+lookup, radio-group invalidation, observed title, and bulk teardown. An adapter
+registers its state after it acquires an owner document. Registry lookup then
+maps arbitrary `Element*` values to state without language RTTI or a concrete
+accessible-element type switch. RmlUi-created implementation children can
+identify their adapter through a private, non-bubbling discovery event on the
+first lookup. The one document-root cast uses RmlUi's own RTTI hierarchy.
+Custom accessible documents must derive from `AccessibleElementDocument`.
 
 Explicit application semantics use RmlUi attributes as their canonical
 representation. Typed C++ accessors set or remove those attributes so markup,
@@ -78,10 +84,11 @@ hooks become available, but not with unconditional whole-tree reconstruction.
 ## Relations and semantic elements
 
 Accessible subclasses provide compile-time defaults for native controls and
-opt-in HTML-like tags. Attribute metadata can override roles and common
-ARIA-derived properties. Applications can register these instancers under
-standard or custom tag names and can derive complex widgets from the closest
-accessible implementation.
+opt-in HTML-like tags. `ElementAccessibilityState` combines those defaults,
+native control data, and author attributes into retained snapshots. Attribute
+metadata can override roles and common ARIA-derived properties. Applications
+can register these instancers under standard or custom tag names and can derive
+complex widgets from the closest accessible implementation.
 
 RmlUi's native label is not publicly extensible, so label and other relation
 sources use document-owned sidecar metadata. Relation edges occupy stable slots

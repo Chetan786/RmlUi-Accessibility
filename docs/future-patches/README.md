@@ -17,7 +17,7 @@ The observations were last checked against:
 | Upstream | Proposal | Current `rmlui-accessibility` workaround |
 | --- | --- | --- |
 | RmlUi | [Notify observers when text nodes change](rmlui-text-change-notifications.md) | Retain every live `ElementText` value and compare them after each context update. |
-| RmlUi | [Make native labels safely extensible](rmlui-extensible-label-elements.md) | Keep relation-source metadata in a bridge-owned sidecar map and reproduce label-target resolution. |
+| RmlUi | [Make native labels safely extensible](rmlui-extensible-label-elements.md) | Keep relation-source metadata in a document-owned sidecar map and reproduce label-target resolution. |
 | RmlUi | [Expose reliable geometry invalidation](rmlui-geometry-change-notifications.md) | Recalculate bounds for every bound accessible element after every context update. |
 | RmlUi | [Implement native radio-group keyboard navigation](rmlui-radio-keyboard-navigation.md) | Expose correct radio semantics while accepting that every radio remains a tab stop and arrow keys do not change the selection. |
 | RmlUi | [Make `ElementImage` a public extension point](rmlui-public-element-image.md) | Subclass the source-tree-only image element and exclude the image header from installation. |

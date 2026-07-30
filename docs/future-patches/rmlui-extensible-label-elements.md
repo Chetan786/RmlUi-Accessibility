@@ -12,7 +12,7 @@ The built-in `ElementLabel` handles label activation, forwards clicks and focus 
 
 `Factory::RegisterElementInstancer("label", ...)` can replace the built-in instancer, but a replacement must reimplement that behavior from source or silently change label semantics. Copying the implementation also ties an integration to private details and makes fixes in RmlUi's native label behavior easy to miss.
 
-`rmlui-accessibility` leaves labels as native RmlUi objects and keeps relation-source state in a bridge-owned sidecar map. It separately reproduces native target resolution. Relation edges still appropriately belong to the relation graph, but label-specific source metadata and lifecycle bookkeeping could live in the label allocation if the native class were extensible.
+`rmlui-accessibility` leaves labels as native RmlUi objects and keeps relation-source state in a document-owned sidecar map. It separately reproduces native target resolution. Relation edges still appropriately belong to the relation graph, but label-specific source metadata and lifecycle bookkeeping could live in the label allocation if the native class were extensible.
 
 Relevant implementation:
 
