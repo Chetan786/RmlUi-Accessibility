@@ -1,4 +1,5 @@
 #include "application.hpp"
+#include <RmlUi/Accessibility/AccessibleElementFormControlInput.h>
 #include <RmlUi/Accessibility/AccessibleElementFormControlTextArea.h>
 #include <RmlUi/Accessibility/AccessibleElementSemantic.h>
 
@@ -7,6 +8,23 @@
 #include <string>
 
 namespace {
+
+class AccessibleMediaControl : public Rml::AccessibleElement {
+public:
+    RMLUI_RTTI_DefineWithParent(AccessibleMediaControl, Rml::AccessibleElement)
+
+    explicit AccessibleMediaControl(const Rml::String& element_tag) : AccessibleElement(element_tag)
+    {
+        SetDefaultRole("button");
+    }
+};
+
+class AccessibleSearchInput : public Rml::AccessibleElementFormControlInput {
+public:
+    RMLUI_RTTI_DefineWithParent(AccessibleSearchInput, Rml::AccessibleElementFormControlInput)
+
+    explicit AccessibleSearchInput(const Rml::String& element_tag) : AccessibleElementFormControlInput(element_tag) {}
+};
 
 constexpr auto hello_world_document = R"RML(
 <rml>
@@ -434,6 +452,9 @@ constexpr auto hello_world_document = R"RML(
     <button id="metadata-popup" aria-label="Popup setting" aria-haspopup="dialog"></button>
     <a id="metadata-current" href="#current" aria-label="Current page" aria-current="page"></a>
     <div id="metadata-modal" data-a11y-role="group" data-a11y-label="Busy modal" aria-busy="true" aria-modal="true"></div>
+    <media-control id="custom-media-control" aria-label="Custom media control"></media-control>
+    <search-input id="custom-search-input" type="text" data-a11y-role="text-input"
+                  aria-label="Custom search input"></search-input>
     <input id="metadata-range" type="range" aria-label="ARIA volume" aria-valuenow="42" aria-valuemin="10" aria-valuemax="90" aria-valuetext="Forty two percent" />
     <input id="metadata-readonly" type="text" aria-label="Read only value" aria-readonly="true" />
     <div id="dynamic-content" data-a11y-role="group" data-a11y-label="Dynamic content"></div>
@@ -1062,6 +1083,8 @@ bool Application::InitialiseRmlUi() {
         WakeAccessibility(accessibility_context);
     });
     accessibility_bridge_->RegisterStandardElementSemantics();
+    accessibility_bridge_->RegisterElement<AccessibleMediaControl>("media-control");
+    accessibility_bridge_->RegisterElement<AccessibleSearchInput>("search-input");
 
     int width = 0;
     int height = 0;

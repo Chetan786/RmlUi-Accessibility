@@ -383,6 +383,20 @@ def test_common_aria_states_are_exposed(lege_application: Atspi.Accessible) -> N
     assert readonly.get_state_set().contains(Atspi.StateType.READ_ONLY)
 
 
+def test_application_accessible_subclasses_retain_semantics(
+    lege_application: Atspi.Accessible,
+) -> None:
+    media = find_node(
+        lege_application, Atspi.Role.PUSH_BUTTON, "Custom media control"
+    )
+    search = find_node(
+        lege_application, Atspi.Role.ENTRY, "Custom search input"
+    )
+
+    assert Atspi.Action.get_n_actions(media) == 1
+    assert search.is_text()
+
+
 def test_aria_range_metadata_is_exposed(lege_application: Atspi.Accessible) -> None:
     aria_range = find_node(lege_application, Atspi.Role.SLIDER, "ARIA volume")
     assert Atspi.Value.get_current_value(aria_range) == pytest.approx(42)
