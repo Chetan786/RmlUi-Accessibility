@@ -9,11 +9,19 @@
 
 namespace {
 
-class AccessibleMediaControl : public Rml::AccessibleElement {
+class MediaControlElement : public Rml::Element {
 public:
-    RMLUI_RTTI_DefineWithParent(AccessibleMediaControl, Rml::AccessibleElement)
+    RMLUI_RTTI_DefineWithParent(MediaControlElement, Rml::Element)
 
-    explicit AccessibleMediaControl(const Rml::String& element_tag) : AccessibleElement(element_tag)
+    explicit MediaControlElement(const Rml::String& element_tag) : Element(element_tag) {}
+};
+
+class AccessibleMediaControl : public Rml::AccessibleElementAdapter<MediaControlElement> {
+public:
+    RMLUI_RTTI_DefineWithParent(
+        AccessibleMediaControl, Rml::AccessibleElementAdapter<MediaControlElement>)
+
+    explicit AccessibleMediaControl(const Rml::String& element_tag) : AccessibleElementAdapter(element_tag)
     {
         SetDefaultRole("button");
     }

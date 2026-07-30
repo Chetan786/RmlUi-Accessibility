@@ -82,9 +82,12 @@ public:
 private:
 	friend class AccessibilityBridge;
 	friend class AccessibleElementDocument;
+	friend class ElementAccessibilityState;
 
 	ElementAccessibilityState* FindElementState(Element& element);
 	const ElementAccessibilityState* FindElementState(const Element& element) const;
+	void RegisterElementState(ElementAccessibilityState& state);
+	void UnregisterElementState(ElementAccessibilityState& state);
 
 	Detail::ContextAccessibilityState* context_state = nullptr;
 	std::vector<ElementAccessibilityState*> bound_elements;

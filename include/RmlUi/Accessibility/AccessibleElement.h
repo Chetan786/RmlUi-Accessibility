@@ -51,6 +51,7 @@ protected:
 
 private:
 	friend class AccessibilityBridge;
+	friend class ElementAccessibilityState;
 
 	void RebuildAccessibilityRelations();
 	void ClearAccessibilityRelations();

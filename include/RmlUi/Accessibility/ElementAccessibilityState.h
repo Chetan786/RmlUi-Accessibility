@@ -5,10 +5,12 @@
 #include <utility>
 
 #include <RmlUi/Core/Types.h>
+#include <RmlUi/Core/EventListener.h>
 
 namespace Rml {
 
 class AccessibilityBridge;
+class DocumentAccessibilityState;
 class Element;
 struct AccessibilityRelation;
 namespace Detail {
@@ -47,7 +49,7 @@ constexpr bool HasAnyAccessibilityDirtyFlag(AccessibilityDirtyFlag value, Access
 ///
 /// This is support machinery for AccessibleElementSupport and the bridge, not
 /// an independently owned sidecar. Its lifetime must exactly match its Element.
-class ElementAccessibilityState {
+class ElementAccessibilityState : private EventListener {
 public:
 	explicit ElementAccessibilityState(Element& owner_element);
 	~ElementAccessibilityState();
@@ -104,7 +106,12 @@ public:
 private:
 	friend class AccessibilityBridge;
 	friend class AccessibleElementDocument;
+	friend class DocumentAccessibilityState;
 	friend class Detail::ContextAccessibilityState;
+
+	void RegisterWithOwnerDocument();
+	static ElementAccessibilityState* Discover(Element& element);
+	void ProcessEvent(Event& event) override;
 
 	struct DirtyLink {
 		// Pointer-to-pointer linkage permits constant-time removal without a
@@ -115,6 +122,7 @@ private:
 	};
 
 	Element& element;
+	DocumentAccessibilityState* registered_document = nullptr;
 	AccessibilityBridge* bridge = nullptr;
 	AccessibilityNodeId node_id = 0;
 	String default_role;
