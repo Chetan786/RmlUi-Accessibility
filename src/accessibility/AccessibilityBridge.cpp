@@ -1607,16 +1607,14 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 					selection_end = GetTextSelectionFocus();
 				}
 				const std::size_t character_count = StringUtilities::LengthUTF8(input->GetValue());
-				node.has_text_selection = !text_run_node_ids.empty();
 				auto& selection = node.EnsureTextSelectionData();
-				selection.anchor_node_id = node.has_text_selection ? text_run_node_ids.front() : 0;
+				selection.anchor_node_id = text_run_node_ids.front();
 				selection.focus_node_id = selection.anchor_node_id;
 				selection.anchor_offset = std::min(std::size_t(std::max(selection_start, 0)), character_count);
 				selection.focus_offset = std::min(std::size_t(std::max(selection_end, 0)), character_count);
 			}
 			else if (node.role == "slider")
 			{
-				node.has_numeric_value = true;
 				auto& numeric = node.EnsureNumericData();
 				numeric.value = input->GetAttribute<float>("value", 0.f);
 				numeric.minimum = input->GetAttribute<float>("min", 0.f);
@@ -1659,43 +1657,38 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 				selection_end = GetTextSelectionFocus();
 			}
 			const std::size_t character_count = StringUtilities::LengthUTF8(text_area->GetValue());
-			node.has_text_selection = !text_run_node_ids.empty();
 			auto& selection = node.EnsureTextSelectionData();
 			selection.anchor_offset = std::min(std::size_t(std::max(selection_start, 0)), character_count);
 			selection.focus_offset = std::min(std::size_t(std::max(selection_end, 0)), character_count);
-			if (node.has_text_selection)
-			{
-				const auto get_position = [&](std::size_t offset) {
-					if (offset == StringUtilities::LengthUTF8(value) && !value.empty() && value.back() != '\n')
-						return std::pair{text_run_node_ids.size() - 1, std::size_t(0)};
-					std::size_t line = 0;
-					std::size_t line_start = 0;
-					const int byte_offset = StringUtilities::ConvertCharacterOffsetToByteOffset(value, int(offset));
-					std::size_t character_index = 0;
-					for (int byte_index = 0; byte_index < byte_offset;)
+			const auto get_position = [&](std::size_t offset) {
+				if (offset == StringUtilities::LengthUTF8(value) && !value.empty() && value.back() != '\n')
+					return std::pair{text_run_node_ids.size() - 1, std::size_t(0)};
+				std::size_t line = 0;
+				std::size_t line_start = 0;
+				const int byte_offset = StringUtilities::ConvertCharacterOffsetToByteOffset(value, int(offset));
+				std::size_t character_index = 0;
+				for (int byte_index = 0; byte_index < byte_offset;)
+				{
+					if (value[std::size_t(byte_index)] == '\n')
 					{
-						if (value[std::size_t(byte_index)] == '\n')
-						{
-							++line;
-							line_start = character_index + 1;
-						}
-						const char byte_value = value[std::size_t(byte_index)];
-						if ((static_cast<unsigned char>(byte_value) & 0xc0) != 0x80)
-							++character_index;
-						++byte_index;
+						++line;
+						line_start = character_index + 1;
 					}
-					return std::pair{line, offset - line_start};
-				};
-				auto& selection_position = node.EnsureTextSelectionData();
-				auto [anchor_line, anchor_offset] = get_position(selection_position.anchor_offset);
-				auto [focus_line, focus_offset] = get_position(selection_position.focus_offset);
-				anchor_line = std::min(anchor_line, text_run_node_ids.size() - 1);
-				focus_line = std::min(focus_line, text_run_node_ids.size() - 1);
-				selection_position.anchor_node_id = text_run_node_ids[anchor_line];
-				selection_position.focus_node_id = text_run_node_ids[focus_line];
-				selection_position.anchor_offset = anchor_offset;
-				selection_position.focus_offset = focus_offset;
-			}
+					const char byte_value = value[std::size_t(byte_index)];
+					if ((static_cast<unsigned char>(byte_value) & 0xc0) != 0x80)
+						++character_index;
+					++byte_index;
+				}
+				return std::pair{line, offset - line_start};
+			};
+			auto [anchor_line, anchor_offset] = get_position(selection.anchor_offset);
+			auto [focus_line, focus_offset] = get_position(selection.focus_offset);
+			anchor_line = std::min(anchor_line, text_run_node_ids.size() - 1);
+			focus_line = std::min(focus_line, text_run_node_ids.size() - 1);
+			selection.anchor_node_id = text_run_node_ids[anchor_line];
+			selection.focus_node_id = text_run_node_ids[focus_line];
+			selection.anchor_offset = anchor_offset;
+			selection.focus_offset = focus_offset;
 			node.placeholder = text_area->GetAttribute<String>("placeholder", "");
 		}
 	}
@@ -1703,7 +1696,6 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 	{
 		if (auto* progress = rmlui_dynamic_cast<ElementProgress*>(&element))
 		{
-			node.has_numeric_value = true;
 			auto& numeric = node.EnsureNumericData();
 			numeric.value = progress->GetValue();
 			numeric.minimum = 0;
@@ -1815,19 +1807,16 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 	}
 	if (element.HasAttribute("aria-valuenow"))
 	{
-		node.has_numeric_value = true;
 		auto& numeric = node.EnsureNumericData();
 		numeric.value = element.GetAttribute<double>("aria-valuenow", 0.0);
 	}
 	if (element.HasAttribute("aria-valuemin"))
 	{
-		node.has_numeric_value = true;
 		auto& numeric = node.EnsureNumericData();
 		numeric.minimum = element.GetAttribute<double>("aria-valuemin", numeric.minimum);
 	}
 	if (element.HasAttribute("aria-valuemax"))
 	{
-		node.has_numeric_value = true;
 		auto& numeric = node.EnsureNumericData();
 		numeric.maximum = element.GetAttribute<double>("aria-valuemax", numeric.maximum);
 	}
@@ -1992,7 +1981,7 @@ bool Detail::NodeSnapshot::IsEquivalentTo(const NodeSnapshot& other) const
 {
 	return id == other.id && role == other.role && name == other.name && description == other.description &&
 		value == other.value && placeholder == other.placeholder && level == other.level &&
-		has_numeric_value == other.has_numeric_value && role_data == other.role_data && is_vertical == other.is_vertical &&
+		role_data == other.role_data && is_vertical == other.is_vertical &&
 		has_bounds == other.has_bounds && (!has_bounds || bounds == other.bounds) &&
 		is_checked == other.is_checked && is_disabled == other.is_disabled &&
 		has_expanded == other.has_expanded && is_expanded == other.is_expanded &&
@@ -2006,7 +1995,7 @@ bool Detail::NodeSnapshot::IsEquivalentTo(const NodeSnapshot& other) const
 		relations.labelled_by == other.relations.labelled_by && relations.described_by == other.relations.described_by &&
 		relations.controls == other.relations.controls && relations.owns == other.relations.owns &&
 		has_live == other.has_live && live == other.live &&
-		is_live_atomic == other.is_live_atomic && has_text_selection == other.has_text_selection &&
+		is_live_atomic == other.is_live_atomic &&
 		position_in_set == other.position_in_set && size_of_set == other.size_of_set &&
 		table.has_row_index == other.table.has_row_index && table.has_column_index == other.table.has_column_index &&
 		table.row_index == other.table.row_index && table.column_index == other.table.column_index && table.row_count == other.table.row_count &&
@@ -2479,7 +2468,7 @@ accesskit_node* Detail::NodeSnapshot::BuildAccessKitNode() const
 		accesskit_node_set_row_count(node, table.row_count);
 	if (table.column_count != 0)
 		accesskit_node_set_column_count(node, table.column_count);
-	if (role == "slider" && has_numeric_value)
+	if (role == "slider" && HasNumericData())
 	{
 		const auto& numeric = GetNumericData();
 		accesskit_node_set_numeric_value(node, numeric.value);
@@ -2489,7 +2478,7 @@ accesskit_node* Detail::NodeSnapshot::BuildAccessKitNode() const
 		accesskit_node_set_orientation(node,
 			is_vertical ? ACCESSKIT_ORIENTATION_VERTICAL : ACCESSKIT_ORIENTATION_HORIZONTAL);
 	}
-	if (role == "progress-indicator" && has_numeric_value)
+	if (role == "progress-indicator" && HasNumericData())
 	{
 		accesskit_node_set_numeric_value(node, GetNumericData().value);
 		accesskit_node_set_min_numeric_value(node, GetNumericData().minimum);
@@ -2513,7 +2502,7 @@ accesskit_node* Detail::NodeSnapshot::BuildAccessKitNode() const
 		accesskit_node_set_text_direction(node, ACCESSKIT_TEXT_DIRECTION_LEFT_TO_RIGHT);
 		if (!placeholder.empty())
 			accesskit_node_set_placeholder(node, placeholder.c_str());
-		if (has_text_selection)
+		if (HasTextSelectionData())
 		{
 			const accesskit_text_selection selection = {
 				{GetTextSelectionData().anchor_node_id, GetTextSelectionData().anchor_offset},

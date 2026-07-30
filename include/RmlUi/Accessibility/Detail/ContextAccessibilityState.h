@@ -83,6 +83,8 @@ struct NodeSnapshot {
 	}
 	const NumericValueData& GetNumericData() const { return std::get<NumericValueData>(role_data); }
 	const TextSelectionData& GetTextSelectionData() const { return std::get<TextSelectionData>(role_data); }
+	bool HasNumericData() const { return std::holds_alternative<NumericValueData>(role_data); }
+	bool HasTextSelectionData() const { return std::holds_alternative<TextSelectionData>(role_data); }
 
 	AccessibilityNodeId id = 0;
 	String role;
@@ -94,7 +96,6 @@ struct NodeSnapshot {
 	Rectanglef bounds;
 	RoleData role_data;
 	bool has_bounds : 1 = false;
-	bool has_numeric_value : 1 = false;
 	bool is_vertical : 1 = false;
 	bool is_checked : 1 = false;
 	bool is_disabled : 1 = false;
@@ -120,7 +121,6 @@ struct NodeSnapshot {
 	bool has_live : 1 = false;
 	LivePoliteness live = LivePoliteness::Off;
 	bool is_live_atomic : 1 = false;
-	bool has_text_selection : 1 = false;
 	std::vector<AccessibilityNodeId> text_run_node_ids;
 	std::size_t position_in_set = 0;
 	std::size_t size_of_set = 0;
