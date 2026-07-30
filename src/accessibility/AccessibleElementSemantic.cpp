@@ -9,90 +9,6 @@ AccessibleElementForm::AccessibleElementForm(const String& element_tag) : Access
 	SetDefaultRole("form");
 }
 
-AccessibleElementLink::AccessibleElementLink(const String& element_tag) : AccessibleElement(element_tag)
-{
-	SetDefaultRole("link");
-}
-
-AccessibleElementList::AccessibleElementList(const String& element_tag) : AccessibleElement(element_tag)
-{
-	SetDefaultRole("list");
-}
-
-AccessibleElementListItem::AccessibleElementListItem(const String& element_tag) : AccessibleElement(element_tag)
-{
-	SetDefaultRole("list-item");
-}
-
-AccessibleElementSeparator::AccessibleElementSeparator(const String& element_tag) : AccessibleElement(element_tag)
-{
-	SetDefaultRole("separator");
-}
-
-AccessibleElementFieldSet::AccessibleElementFieldSet(const String& element_tag) : AccessibleElement(element_tag)
-{
-	SetDefaultRole("group");
-}
-
-AccessibleElementLegend::AccessibleElementLegend(const String& element_tag) : AccessibleElement(element_tag)
-{
-	SetDefaultRole("legend");
-}
-
-AccessibleElementTable::AccessibleElementTable(const String& element_tag) : AccessibleElement(element_tag)
-{
-	SetDefaultRole("table");
-}
-
-AccessibleElementTableCaption::AccessibleElementTableCaption(const String& element_tag) : AccessibleElement(element_tag)
-{
-	SetDefaultRole("caption");
-}
-
-AccessibleElementTableRow::AccessibleElementTableRow(const String& element_tag) : AccessibleElement(element_tag)
-{
-	SetDefaultRole("row");
-}
-
-AccessibleElementTableCell::AccessibleElementTableCell(const String& element_tag) : AccessibleElement(element_tag)
-{
-	SetDefaultRole("cell");
-}
-
-AccessibleElementTableHeaderCell::AccessibleElementTableHeaderCell(const String& element_tag) : AccessibleElement(element_tag)
-{
-	SetDefaultRole("column-header");
-}
-
-AccessibleElementTableRowGroup::AccessibleElementTableRowGroup(const String& element_tag) : AccessibleElement(element_tag)
-{
-	SetDefaultRole("row-group");
-}
-
-#define RML_DEFINE_SEMANTIC_ELEMENT(ClassName, RoleName) \
-	ClassName::ClassName(const String& element_tag) : AccessibleElement(element_tag) \
-	{ SetDefaultRole(RoleName); }
-
-RML_DEFINE_SEMANTIC_ELEMENT(AccessibleElementMain, "main")
-RML_DEFINE_SEMANTIC_ELEMENT(AccessibleElementNavigation, "navigation")
-RML_DEFINE_SEMANTIC_ELEMENT(AccessibleElementSection, "section")
-RML_DEFINE_SEMANTIC_ELEMENT(AccessibleElementArticle, "article")
-RML_DEFINE_SEMANTIC_ELEMENT(AccessibleElementAside, "complementary")
-RML_DEFINE_SEMANTIC_ELEMENT(AccessibleElementHeader, "header")
-RML_DEFINE_SEMANTIC_ELEMENT(AccessibleElementFooter, "footer")
-RML_DEFINE_SEMANTIC_ELEMENT(AccessibleElementFigure, "figure")
-RML_DEFINE_SEMANTIC_ELEMENT(AccessibleElementFigureCaption, "figure-caption")
-
-#undef RML_DEFINE_SEMANTIC_ELEMENT
-
-#define RML_DEFINE_SIMPLE_SEMANTIC_ELEMENT(ClassName, RoleName) \
-	ClassName::ClassName(const String& element_tag) : AccessibleElement(element_tag) \
-	{ SetDefaultRole(RoleName); }
-RML_DEFINE_SIMPLE_SEMANTIC_ELEMENT(AccessibleElementMenu, "menu")
-RML_DEFINE_SIMPLE_SEMANTIC_ELEMENT(AccessibleElementMenuItem, "menu-item")
-RML_DEFINE_SIMPLE_SEMANTIC_ELEMENT(AccessibleElementDescriptionList, "description-list")
-RML_DEFINE_SIMPLE_SEMANTIC_ELEMENT(AccessibleElementDescriptionTerm, "list-item")
-RML_DEFINE_SIMPLE_SEMANTIC_ELEMENT(AccessibleElementDescriptionDetails, "list-item")
 AccessibleElementDisclosure::AccessibleElementDisclosure(const String& element_tag) : AccessibleElement(element_tag)
 {
 	SetDefaultRole("disclosure-triangle");
@@ -131,6 +47,5 @@ void AccessibleElementDisclosure::ProcessEvent(Event& event)
 		event.StopPropagation();
 	}
 }
-#undef RML_DEFINE_SIMPLE_SEMANTIC_ELEMENT
 
 } // namespace Rml
