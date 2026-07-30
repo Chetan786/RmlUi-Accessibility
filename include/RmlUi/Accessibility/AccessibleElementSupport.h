@@ -27,6 +27,39 @@ public:
 	AccessibleElementDocument* GetAccessibleDocument() const;
 	/// Set the role used when no role attribute overrides this element.
 	void SetDefaultRole(String role) { GetAccessibilityState().SetDefaultRole(std::move(role)); }
+	/// Set the author-facing `role` attribute.
+	void SetAccessibilityRole(String role);
+	String GetAccessibilityRole() const;
+	/// Set author-facing ARIA attributes. These convenience methods are
+	/// equivalent to calling Element::SetAttribute and remain visible through
+	/// the ordinary RmlUi attribute API.
+	void SetAccessibleLabel(String label);
+	String GetAccessibleLabel() const;
+	void SetAccessibleDescription(String description);
+	String GetAccessibleDescription() const;
+	void SetAccessibilityHidden(bool hidden);
+	bool IsAccessibilityHidden() const;
+	void SetAccessibilityDisabled(bool disabled);
+	bool IsAccessibilityDisabled() const;
+	void SetAccessibilityRequired(bool required);
+	bool IsAccessibilityRequired() const;
+	void SetAccessibilityReadOnly(bool read_only);
+	bool IsAccessibilityReadOnly() const;
+	void SetAccessibilitySelected(bool selected);
+	bool IsAccessibilitySelected() const;
+	void SetAccessibilityExpanded(bool expanded);
+	bool IsAccessibilityExpanded() const;
+	void SetAccessibilityChecked(bool checked);
+	bool IsAccessibilityChecked() const;
+	void SetAccessibilityLabelledBy(String element_ids);
+	String GetAccessibilityLabelledBy() const;
+	void SetAccessibilityDescribedBy(String element_ids);
+	String GetAccessibilityDescribedBy() const;
+	void SetAccessibilityControls(String element_ids);
+	String GetAccessibilityControls() const;
+	void SetAccessibilityValue(double value);
+	void SetAccessibilityValueRange(double minimum, double maximum);
+	void SetAccessibilityValueText(String text);
 	/// Return the application-wide AccessKit node ID, or zero before binding.
 	AccessibilityNodeId GetNodeId() const { return GetAccessibilityState().GetNodeId(); }
 	bool HasTextSelection() const { return GetAccessibilityState().HasTextSelection(); }

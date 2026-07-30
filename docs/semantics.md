@@ -39,12 +39,18 @@ Calling `RegisterStandardElementSemantics()` additionally registers:
 These are opt-in defaults because RmlUi permits applications to assign different
 behavior to any tag. `RegisterElement<ElementType>(tag)` can associate the same
 implementation with an application-specific tag. Complex custom widgets should
-derive from the closest accessible class so native widget behavior and embedded
-accessibility state remain in one allocation.
+derive from the closest accessible class, or directly from
+`AccessibleElementAdapter<RmlElementType>` when adapting their own RmlUi base.
+The adapter keeps native widget behavior and embedded accessibility state in
+one allocation and does not require language RTTI.
 
 ## Attributes
 
 Where both forms are accepted, `data-a11y-*` takes precedence over `aria-*`.
+The typed setters on `AccessibleElementSupport` write the standard `role` and
+`aria-*` forms through `Element::SetAttribute`; values therefore use the same
+invalidation path as markup and remain visible to ordinary RmlUi attribute
+queries.
 
 | Purpose | Attributes |
 | --- | --- |

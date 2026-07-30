@@ -23,7 +23,7 @@ public:
 
     explicit AccessibleMediaControl(const Rml::String& element_tag) : AccessibleElementAdapter(element_tag)
     {
-        SetDefaultRole("button");
+        SetAccessibilityRole("button");
     }
 };
 

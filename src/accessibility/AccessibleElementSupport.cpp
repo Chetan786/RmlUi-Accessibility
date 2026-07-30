@@ -13,6 +13,152 @@ AccessibleElementDocument* AccessibleElementSupport::GetAccessibleDocument() con
 	return rmlui_dynamic_cast<AccessibleElementDocument*>(GetOwnerElement().GetOwnerDocument());
 }
 
+void AccessibleElementSupport::SetAccessibilityRole(String role)
+{
+	GetOwnerElement().SetAttribute("role", std::move(role));
+}
+
+String AccessibleElementSupport::GetAccessibilityRole() const
+{
+	return GetOwnerElement().GetAttribute<String>("role", "");
+}
+
+void AccessibleElementSupport::SetAccessibleLabel(String label)
+{
+	GetOwnerElement().SetAttribute("aria-label", std::move(label));
+}
+
+String AccessibleElementSupport::GetAccessibleLabel() const
+{
+	return GetOwnerElement().GetAttribute<String>("aria-label", "");
+}
+
+void AccessibleElementSupport::SetAccessibleDescription(String description)
+{
+	GetOwnerElement().SetAttribute("aria-description", std::move(description));
+}
+
+String AccessibleElementSupport::GetAccessibleDescription() const
+{
+	return GetOwnerElement().GetAttribute<String>("aria-description", "");
+}
+
+void AccessibleElementSupport::SetAccessibilityHidden(bool hidden)
+{
+	GetOwnerElement().SetAttribute("aria-hidden", hidden);
+}
+
+bool AccessibleElementSupport::IsAccessibilityHidden() const
+{
+	return GetOwnerElement().GetAttribute<bool>("aria-hidden", false);
+}
+
+void AccessibleElementSupport::SetAccessibilityDisabled(bool disabled)
+{
+	GetOwnerElement().SetAttribute("aria-disabled", disabled);
+}
+
+bool AccessibleElementSupport::IsAccessibilityDisabled() const
+{
+	return GetOwnerElement().GetAttribute<bool>("aria-disabled", false);
+}
+
+void AccessibleElementSupport::SetAccessibilityRequired(bool required)
+{
+	GetOwnerElement().SetAttribute("aria-required", required);
+}
+
+bool AccessibleElementSupport::IsAccessibilityRequired() const
+{
+	return GetOwnerElement().GetAttribute<bool>("aria-required", false);
+}
+
+void AccessibleElementSupport::SetAccessibilityReadOnly(bool read_only)
+{
+	GetOwnerElement().SetAttribute("aria-readonly", read_only);
+}
+
+bool AccessibleElementSupport::IsAccessibilityReadOnly() const
+{
+	return GetOwnerElement().GetAttribute<bool>("aria-readonly", false);
+}
+
+void AccessibleElementSupport::SetAccessibilitySelected(bool selected)
+{
+	GetOwnerElement().SetAttribute("aria-selected", selected);
+}
+
+bool AccessibleElementSupport::IsAccessibilitySelected() const
+{
+	return GetOwnerElement().GetAttribute<bool>("aria-selected", false);
+}
+
+void AccessibleElementSupport::SetAccessibilityExpanded(bool expanded)
+{
+	GetOwnerElement().SetAttribute("aria-expanded", expanded);
+}
+
+bool AccessibleElementSupport::IsAccessibilityExpanded() const
+{
+	return GetOwnerElement().GetAttribute<bool>("aria-expanded", false);
+}
+
+void AccessibleElementSupport::SetAccessibilityChecked(bool checked)
+{
+	GetOwnerElement().SetAttribute("aria-checked", checked);
+}
+
+bool AccessibleElementSupport::IsAccessibilityChecked() const
+{
+	return GetOwnerElement().GetAttribute<bool>("aria-checked", false);
+}
+
+void AccessibleElementSupport::SetAccessibilityLabelledBy(String element_ids)
+{
+	GetOwnerElement().SetAttribute("aria-labelledby", std::move(element_ids));
+}
+
+String AccessibleElementSupport::GetAccessibilityLabelledBy() const
+{
+	return GetOwnerElement().GetAttribute<String>("aria-labelledby", "");
+}
+
+void AccessibleElementSupport::SetAccessibilityDescribedBy(String element_ids)
+{
+	GetOwnerElement().SetAttribute("aria-describedby", std::move(element_ids));
+}
+
+String AccessibleElementSupport::GetAccessibilityDescribedBy() const
+{
+	return GetOwnerElement().GetAttribute<String>("aria-describedby", "");
+}
+
+void AccessibleElementSupport::SetAccessibilityControls(String element_ids)
+{
+	GetOwnerElement().SetAttribute("aria-controls", std::move(element_ids));
+}
+
+String AccessibleElementSupport::GetAccessibilityControls() const
+{
+	return GetOwnerElement().GetAttribute<String>("aria-controls", "");
+}
+
+void AccessibleElementSupport::SetAccessibilityValue(double value)
+{
+	GetOwnerElement().SetAttribute("aria-valuenow", value);
+}
+
+void AccessibleElementSupport::SetAccessibilityValueRange(double minimum, double maximum)
+{
+	GetOwnerElement().SetAttribute("aria-valuemin", minimum);
+	GetOwnerElement().SetAttribute("aria-valuemax", maximum);
+}
+
+void AccessibleElementSupport::SetAccessibilityValueText(String text)
+{
+	GetOwnerElement().SetAttribute("aria-valuetext", std::move(text));
+}
+
 namespace {
 
 constexpr AccessibilityDirtyFlag geometry_and_semantics =
