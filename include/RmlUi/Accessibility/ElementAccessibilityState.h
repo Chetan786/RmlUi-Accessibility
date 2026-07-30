@@ -11,6 +11,9 @@ namespace Rml {
 class AccessibilityBridge;
 class Element;
 struct AccessibilityRelation;
+namespace Detail {
+class ContextAccessibilityState;
+}
 
 using AccessibilityNodeId = std::uint64_t;
 
@@ -101,6 +104,7 @@ public:
 private:
 	friend class AccessibilityBridge;
 	friend class AccessibleElementDocument;
+	friend class Detail::ContextAccessibilityState;
 
 	struct DirtyLink {
 		// Pointer-to-pointer linkage permits constant-time removal without a

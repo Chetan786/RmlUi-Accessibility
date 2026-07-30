@@ -359,6 +359,31 @@ Detail::ContextAccessibilityState::~ContextAccessibilityState()
 #endif
 }
 
+void Detail::ContextAccessibilityState::QueueDirtyElement(ElementAccessibilityState& state)
+{
+	if (state.dirty_link.previous_next)
+		return;
+
+	state.dirty_link.next = dirty_head;
+	if (dirty_head)
+		dirty_head->dirty_link.previous_next = &state.dirty_link.next;
+	dirty_head = &state;
+	state.dirty_link.previous_next = &dirty_head;
+}
+
+void Detail::ContextAccessibilityState::RemoveDirtyElement(ElementAccessibilityState& state)
+{
+	if (!state.dirty_link.previous_next)
+		return;
+
+	*state.dirty_link.previous_next = state.dirty_link.next;
+	if (state.dirty_link.next)
+		state.dirty_link.next->dirty_link.previous_next = state.dirty_link.previous_next;
+
+	state.dirty_link.previous_next = nullptr;
+	state.dirty_link.next = nullptr;
+}
+
 Context& AccessibilityContext::GetContext() const
 {
 	return state->context;
@@ -1184,11 +1209,7 @@ void AccessibilityBridge::QueueDirtyElement(ElementAccessibilityState& state, Ac
 	ContextState* context_state = GetContextState(state.element);
 	if (!context_state)
 		return;
-	state.dirty_link.next = context_state->dirty_head;
-	if (context_state->dirty_head)
-		context_state->dirty_head->dirty_link.previous_next = &state.dirty_link.next;
-	context_state->dirty_head = &state;
-	state.dirty_link.previous_next = &context_state->dirty_head;
+	context_state->QueueDirtyElement(state);
 }
 
 void AccessibilityBridge::InvalidateRadioGroups(Element& element)
@@ -1199,15 +1220,12 @@ void AccessibilityBridge::InvalidateRadioGroups(Element& element)
 
 void AccessibilityBridge::RemoveDirtyElement(ElementAccessibilityState& state)
 {
-	if (!state.dirty_link.previous_next)
-		return;
-
-	*state.dirty_link.previous_next = state.dirty_link.next;
-	if (state.dirty_link.next)
-		state.dirty_link.next->dirty_link.previous_next = state.dirty_link.previous_next;
-
-	state.dirty_link.previous_next = nullptr;
-	state.dirty_link.next = nullptr;
+	if (ContextState* context_state = GetContextState(state.element))
+		context_state->RemoveDirtyElement(state);
+	else
+	{
+		RMLUI_ASSERT(!state.dirty_link.previous_next);
+	}
 }
 
 void AccessibilityBridge::ResolveAccessibilityRelations(ElementAccessibilityState& target)

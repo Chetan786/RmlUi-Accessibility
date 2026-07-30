@@ -167,6 +167,9 @@ public:
 	ContextAccessibilityState(ContextAccessibilityState&&) = delete;
 	ContextAccessibilityState& operator=(ContextAccessibilityState&&) = delete;
 
+	void QueueDirtyElement(ElementAccessibilityState& state);
+	void RemoveDirtyElement(ElementAccessibilityState& state);
+
 	AccessibilityBridge& bridge;
 	Context& context;
 	AccessibilityContext public_interface;
