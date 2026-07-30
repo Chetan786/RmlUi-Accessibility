@@ -4,17 +4,10 @@
 
 namespace Rml {
 
-AccessibleElementForm::AccessibleElementForm(const String& element_tag) : ElementForm(element_tag)
+AccessibleElementForm::AccessibleElementForm(const String& element_tag) : AccessibleElementAdapter(element_tag)
 {
 	SetDefaultRole("form");
 }
-void AccessibleElementForm::OnResize() { ElementForm::OnResize(); AccessibleElementSupport::OnResize(); }
-void AccessibleElementForm::OnLayout() { ElementForm::OnLayout(); AccessibleElementSupport::OnLayout(); }
-void AccessibleElementForm::OnAttributeChange(const ElementAttributes& attributes) { ElementForm::OnAttributeChange(attributes); AccessibleElementSupport::OnAttributeChange(); }
-void AccessibleElementForm::OnPropertyChange(const PropertyIdSet& properties) { ElementForm::OnPropertyChange(properties); AccessibleElementSupport::OnPropertyChange(properties); }
-void AccessibleElementForm::OnPseudoClassChange(const String& pseudo_class, bool activate) { ElementForm::OnPseudoClassChange(pseudo_class, activate); AccessibleElementSupport::OnPseudoClassChange(pseudo_class); }
-void AccessibleElementForm::OnChildAdd(Element* child) { ElementForm::OnChildAdd(child); AccessibleElementSupport::OnChildAdd(child); }
-void AccessibleElementForm::OnChildRemove(Element* child) { ElementForm::OnChildRemove(child); AccessibleElementSupport::OnChildRemove(child); }
 
 AccessibleElementLink::AccessibleElementLink(const String& element_tag) : AccessibleElement(element_tag)
 {

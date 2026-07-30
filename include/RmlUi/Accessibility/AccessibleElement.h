@@ -1,7 +1,6 @@
 #pragma once
 
-#include "ElementAccessibilityState.h"
-#include "AccessibleElementSupport.h"
+#include "AccessibleElementAdapter.h"
 #include "DocumentAccessibilityState.h"
 
 #if defined(__clang__) || defined(__GNUC__)
@@ -25,38 +24,20 @@ enum class AccessibilityPresentationMode { Application, Document };
 /// Accessible implementation of RmlUi's generic Element.
 /// Derive application-specific semantic elements from this class when they do
 /// not require the behavior of a more specialized RmlUi element type.
-class AccessibleElement : public Element, public AccessibleElementSupport {
+class AccessibleElement : public AccessibleElementAdapter<Element> {
 public:
-	RMLUI_RTTI_DefineWithParent(AccessibleElement, Element)
+	RMLUI_RTTI_DefineWithParent(AccessibleElement, AccessibleElementAdapter<Element>)
 
 	explicit AccessibleElement(const String& element_tag);
 	~AccessibleElement() override;
-
-private:
-	Element& GetOwnerElement() override { return *this; }
-	const Element& GetOwnerElement() const override { return *this; }
-	ElementAccessibilityState& GetAccessibilityState() override { return accessibility_state; }
-	const ElementAccessibilityState& GetAccessibilityState() const override { return accessibility_state; }
-
-protected:
-	void OnResize() override;
-	void OnLayout() override;
-	void OnAttributeChange(const ElementAttributes& changed_attributes) override;
-	void OnPropertyChange(const PropertyIdSet& changed_properties) override;
-	void OnPseudoClassChange(const String& pseudo_class, bool activate) override;
-	void OnChildAdd(Element* child) override;
-	void OnChildRemove(Element* child) override;
-
-	// Derived semantic elements set their compile-time role through the support object.
-	ElementAccessibilityState accessibility_state{*this};
 };
 
 /// Accessible document root installed for the `body` tag by AccessibilityBridge.
 /// Custom document instancers must derive from this class to participate in
 /// automatic lifecycle tracking and document-local reconciliation.
-class AccessibleElementDocument : public ElementDocument, public AccessibleElementSupport {
+class AccessibleElementDocument : public AccessibleElementAdapter<ElementDocument> {
 public:
-	RMLUI_RTTI_DefineWithParent(AccessibleElementDocument, ElementDocument)
+	RMLUI_RTTI_DefineWithParent(AccessibleElementDocument, AccessibleElementAdapter<ElementDocument>)
 
 	explicit AccessibleElementDocument(const String& element_tag);
 	~AccessibleElementDocument() override;
@@ -65,20 +46,8 @@ public:
 	/// attribute. Application mode is used for missing or unrecognized values.
 	[[nodiscard]] AccessibilityPresentationMode GetPresentationMode() const;
 
-private:
-	Element& GetOwnerElement() override { return *this; }
-	const Element& GetOwnerElement() const override { return *this; }
-	ElementAccessibilityState& GetAccessibilityState() override { return accessibility_state; }
-	const ElementAccessibilityState& GetAccessibilityState() const override { return accessibility_state; }
-
 protected:
-	void OnResize() override;
-	void OnLayout() override;
 	void OnAttributeChange(const ElementAttributes& changed_attributes) override;
-	void OnPropertyChange(const PropertyIdSet& changed_properties) override;
-	void OnPseudoClassChange(const String& pseudo_class, bool activate) override;
-	void OnChildAdd(Element* child) override;
-	void OnChildRemove(Element* child) override;
 
 private:
 	friend class AccessibilityBridge;
@@ -91,7 +60,6 @@ private:
 	DocumentAccessibilityState& GetDocumentAccessibilityState() { return document_accessibility_state; }
 	const DocumentAccessibilityState& GetDocumentAccessibilityState() const { return document_accessibility_state; }
 
-	ElementAccessibilityState accessibility_state{*this};
 	DocumentAccessibilityState document_accessibility_state;
 };
 

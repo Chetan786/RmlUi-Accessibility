@@ -13,25 +13,10 @@ namespace Rml {
 /// RmlUi treats most of these tags as generic elements. Applications can
 /// register these classes under standard or application-specific tag names,
 /// and may derive from them to add widget behavior while retaining semantics.
-class AccessibleElementForm : public ElementForm, public AccessibleElementSupport {
+class AccessibleElementForm : public AccessibleElementAdapter<ElementForm> {
 public:
-	RMLUI_RTTI_DefineWithParent(AccessibleElementForm, ElementForm)
+	RMLUI_RTTI_DefineWithParent(AccessibleElementForm, AccessibleElementAdapter<ElementForm>)
 	explicit AccessibleElementForm(const String& element_tag);
-private:
-	Element& GetOwnerElement() override { return *this; }
-	const Element& GetOwnerElement() const override { return *this; }
-	ElementAccessibilityState& GetAccessibilityState() override { return accessibility_state; }
-	const ElementAccessibilityState& GetAccessibilityState() const override { return accessibility_state; }
-protected:
-	void OnResize() override;
-	void OnLayout() override;
-	void OnAttributeChange(const ElementAttributes&) override;
-	void OnPropertyChange(const PropertyIdSet&) override;
-	void OnPseudoClassChange(const String&, bool) override;
-	void OnChildAdd(Element*) override;
-	void OnChildRemove(Element*) override;
-private:
-	ElementAccessibilityState accessibility_state{*this};
 };
 
 class AccessibleElementLink : public AccessibleElement {
