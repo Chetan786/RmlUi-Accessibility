@@ -99,10 +99,6 @@ private:
 	ContextState* GetContextState(Context& context);
 	const ContextState* GetContextState(const Context& context) const;
 	ContextState* GetContextState(const Element& element) const;
-	void SetWindowFocus(ContextState& context_state, bool focused);
-	bool Announce(ContextState& context_state, StringView message, AccessibilityAnnouncementPriority priority);
-	bool ProcessPendingActions(ContextState& context_state);
-	void Update(ContextState& context_state);
 	void BindSubtree(Element& element);
 	void UnbindSubtree(Element& element);
 	void AddDocument(ElementDocument& document);

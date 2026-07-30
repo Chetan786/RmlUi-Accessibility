@@ -169,6 +169,10 @@ public:
 
 	void QueueDirtyElement(ElementAccessibilityState& state);
 	void RemoveDirtyElement(ElementAccessibilityState& state);
+	void SetWindowFocus(bool focused);
+	bool Announce(StringView message, AccessibilityAnnouncementPriority priority);
+	bool ProcessPendingActions();
+	void Update();
 
 	AccessibilityBridge& bridge;
 	Context& context;

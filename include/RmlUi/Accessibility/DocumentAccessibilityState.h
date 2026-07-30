@@ -83,6 +83,7 @@ private:
 	friend class AccessibilityBridge;
 	friend class AccessibleElementDocument;
 	friend class ElementAccessibilityState;
+	friend class Detail::ContextAccessibilityState;
 
 	ElementAccessibilityState* FindElementState(Element& element);
 	const ElementAccessibilityState* FindElementState(const Element& element) const;

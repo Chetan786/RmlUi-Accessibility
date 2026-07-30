@@ -17,6 +17,10 @@
 
 namespace Rml {
 
+namespace Detail {
+class ContextAccessibilityState;
+}
+
 /// Selects whether a document behaves as an application surface or exposes a
 /// synthesized read-only text stream for screen-reader document navigation.
 enum class AccessibilityPresentationMode { Application, Document };
@@ -52,6 +56,7 @@ protected:
 private:
 	friend class AccessibilityBridge;
 	friend class ElementAccessibilityState;
+	friend class Detail::ContextAccessibilityState;
 
 	void RebuildAccessibilityRelations();
 	void ClearAccessibilityRelations();
