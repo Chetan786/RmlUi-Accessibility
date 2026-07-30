@@ -612,7 +612,7 @@ void Detail::ContextAccessibilityState::AddDocument(ElementDocument& new_documen
 	DocumentAccessibilityState& document_state = accessible_document->GetDocumentAccessibilityState();
 	document_state.context_state = this;
 	document_state.observed_title = new_document.GetTitle();
-	bridge.BindSubtree(new_document);
+	document_state.BindSubtree(bridge, new_document);
 	document_state.accessibility_relations_dirty = true;
 	document_state.radio_groups_dirty = true;
 }
@@ -1050,48 +1050,37 @@ void Detail::ContextAccessibilityState::Update()
 	}
 }
 
-void AccessibilityBridge::BindSubtree(Element& element)
+void DocumentAccessibilityState::BindSubtree(AccessibilityBridge& bridge, Element& element)
 {
-	DocumentAccessibilityState* document_state = GetDocumentAccessibilityState(element);
-	if (!document_state)
-		return;
-	document_state->accessibility_relations_dirty = true;
-	document_state->radio_groups_dirty = true;
+	accessibility_relations_dirty = true;
+	radio_groups_dirty = true;
 
 	if (auto* text_element = rmlui_dynamic_cast<ElementText*>(&element))
-		document_state->TrackTextElement(*text_element);
+		TrackTextElement(*text_element);
 
-	if (ElementAccessibilityState* state = GetElementAccessibilityState(&element))
-		BindElement(*state);
+	if (ElementAccessibilityState* state = FindElementState(element))
+		bridge.BindElement(*state);
 
 	const int num_children = GetNumAccessibilityChildren(element);
 	for (int i = 0; i < num_children; ++i)
-		BindSubtree(*element.GetChild(i));
+		BindSubtree(bridge, *element.GetChild(i));
 }
 
-void AccessibilityBridge::UnbindSubtree(Element& element)
+void DocumentAccessibilityState::UnbindSubtree(AccessibilityBridge& bridge, Element& element)
 {
-	DocumentAccessibilityState* document_state = GetDocumentAccessibilityState(element);
-	if (document_state)
-	{
-		document_state->accessibility_relations_dirty = true;
-		document_state->radio_groups_dirty = true;
-	}
-	if (document_state)
-		document_state->RemoveRelationSource(*this, &element, true);
+	accessibility_relations_dirty = true;
+	radio_groups_dirty = true;
+	RemoveRelationSource(bridge, &element, true);
 
 	const int num_children = GetNumAccessibilityChildren(element);
 	for (int i = 0; i < num_children; ++i)
-		UnbindSubtree(*element.GetChild(i));
+		UnbindSubtree(bridge, *element.GetChild(i));
 
 	if (auto* text_element = rmlui_dynamic_cast<ElementText*>(&element))
-	{
-		if (document_state)
-			document_state->UntrackTextElement(*text_element);
-	}
+		UntrackTextElement(*text_element);
 
-	if (ElementAccessibilityState* state = GetElementAccessibilityState(&element))
-		UnbindElement(*state);
+	if (ElementAccessibilityState* state = FindElementState(element))
+		bridge.UnbindElement(*state);
 }
 
 void Detail::ContextAccessibilityState::DetachDocument(AccessibleElementDocument& accessible_document)
@@ -1103,7 +1092,7 @@ void Detail::ContextAccessibilityState::DetachDocument(AccessibleElementDocument
 
 	accessible_document.ClearAccessibilityRelations();
 
-	bridge.UnbindSubtree(accessible_document);
+	document_state.UnbindSubtree(bridge, accessible_document);
 	document_state.accessibility_relations_dirty = false;
 	document_state.radio_groups_dirty = false;
 	document_state.observed_title.clear();

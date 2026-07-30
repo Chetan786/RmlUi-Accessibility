@@ -100,8 +100,6 @@ private:
 	ContextState* GetContextState(Context& context);
 	const ContextState* GetContextState(const Context& context) const;
 	ContextState* GetContextState(const Element& element) const;
-	void BindSubtree(Element& element);
-	void UnbindSubtree(Element& element);
 	void DetachAllContexts();
 	ElementAccessibilityState* GetElementAccessibilityState(Element* element) const;
 	const ElementAccessibilityState* GetElementAccessibilityState(const Element* element) const;

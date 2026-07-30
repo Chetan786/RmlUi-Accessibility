@@ -50,7 +50,8 @@ void ElementAccessibilityState::OnChildAdd(Element* child)
 	if (!bridge || !child || !element.Contains(child))
 		return;
 
-	bridge->BindSubtree(*child);
+	if (registered_document)
+		registered_document->BindSubtree(*bridge, *child);
 	MarkDirty(AccessibilityDirtyFlag::Children | AccessibilityDirtyFlag::Semantics);
 }
 
@@ -91,7 +92,8 @@ void ElementAccessibilityState::OnChildRemove(Element* child)
 	if (!bridge || !child || child == &element || !element.Contains(child))
 		return;
 
-	bridge->UnbindSubtree(*child);
+	if (registered_document)
+		registered_document->UnbindSubtree(*bridge, *child);
 	MarkDirty(AccessibilityDirtyFlag::Children | AccessibilityDirtyFlag::Semantics);
 }
 

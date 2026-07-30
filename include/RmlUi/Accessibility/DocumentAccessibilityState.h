@@ -100,6 +100,8 @@ private:
 	void InvalidateDependents(AccessibilityBridge& bridge,
 		Element& changed_element, bool include_descendant_sources);
 	void InvalidateRelationSource(AccessibilityBridge& bridge, AccessibilityRelationSource& source);
+	void BindSubtree(AccessibilityBridge& bridge, Element& element);
+	void UnbindSubtree(AccessibilityBridge& bridge, Element& element);
 
 	Detail::ContextAccessibilityState* context_state = nullptr;
 	std::vector<ElementAccessibilityState*> bound_elements;
