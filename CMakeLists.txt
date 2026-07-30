@@ -148,7 +148,6 @@ target_sources(rmlui_accessibility
         src/accessibility/AccessibleElementFormControlSelect.cpp
         src/accessibility/AccessibleElementFormControlTextArea.cpp
         src/accessibility/AccessibleElementImage.cpp
-        src/accessibility/AccessibleElementProgress.cpp
         src/accessibility/AccessibleElementTabSet.cpp
         src/accessibility/ElementAccessibilityState.cpp
 )

@@ -15,11 +15,6 @@
 
 namespace Rml {
 
-class AccessibleElementProgress : public AccessibleElementAdapter<ElementProgress> {
-public:
-	RMLUI_RTTI_DefineWithParent(AccessibleElementProgress, AccessibleElementAdapter<ElementProgress>)
-
-	using AccessibleElementAdapter<ElementProgress>::AccessibleElementAdapter;
-};
+using AccessibleElementProgress = AccessibleElementAdapter<ElementProgress>;
 
 } // namespace Rml
