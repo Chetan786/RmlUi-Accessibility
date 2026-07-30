@@ -329,6 +329,24 @@ accesskit_role ToAccessKitRole(const String& role)
 	return ACCESSKIT_ROLE_GENERIC_CONTAINER;
 }
 
+Detail::NodeSnapshot BuildTextRunNode(AccessibilityNodeId node_id, String value)
+{
+	Detail::NodeSnapshot node;
+	node.id = node_id;
+	node.role = "text-run";
+	node.value = std::move(value);
+
+	const char* character = node.value.data();
+	const char* const end = character + node.value.size();
+	while (character != end)
+	{
+		const char* const next = StringUtilities::SeekForwardUTF8(character + 1, end);
+		node.character_lengths.push_back(static_cast<std::uint8_t>(next - character));
+		character = next;
+	}
+	return node;
+}
+
 } // namespace
 
 AccessibilityRelationSource::AccessibilityRelationSource(Element& source_element) : element(source_element.GetObserverPtr()) {}
@@ -1875,44 +1893,20 @@ void ElementAccessibilityState::AddRadioGroupMetadata(
 Detail::NodeSnapshot ElementAccessibilityState::BuildDocumentTextRunSnapshot(
 	AccessibilityNodeId text_run_node_id) const
 {
-	Detail::NodeSnapshot node;
-	node.id = text_run_node_id;
-	node.role = "text-run";
-	node.value = GetText(false);
+	String value = GetText(false);
 	// Document-mode runs represent block-level semantic elements. Delimit them
 	// so consumers can expose useful line boundaries while concatenating the
 	// direct runs into the document's read-only text stream.
-	node.value += "\n";
+	value += "\n";
+	Detail::NodeSnapshot node = BuildTextRunNode(text_run_node_id, std::move(value));
 	node.has_bounds = GetBounds(node.bounds);
-
-	const char* character = node.value.data();
-	const char* const end = character + node.value.size();
-	while (character != end)
-	{
-		const char* const next = StringUtilities::SeekForwardUTF8(character + 1, end);
-		node.character_lengths.push_back(static_cast<std::uint8_t>(next - character));
-		character = next;
-	}
 	return node;
 }
 
 Detail::NodeSnapshot ElementAccessibilityState::BuildTextRunSnapshot(
 	ElementFormControlInput& input, AccessibilityNodeId text_run_node_id) const
 {
-	Detail::NodeSnapshot node;
-	node.id = text_run_node_id;
-	node.role = "text-run";
-	node.value = GetAccessibleTextValue(input);
-
-	const char* character = node.value.data();
-	const char* const end = character + node.value.size();
-	while (character != end)
-	{
-		const char* const next = StringUtilities::SeekForwardUTF8(character + 1, end);
-		node.character_lengths.push_back(static_cast<std::uint8_t>(next - character));
-		character = next;
-	}
-	return node;
+	return BuildTextRunNode(text_run_node_id, GetAccessibleTextValue(input));
 }
 
 std::vector<Detail::NodeSnapshot> ElementAccessibilityState::BuildTextRunSnapshots(
@@ -1937,21 +1931,10 @@ std::vector<Detail::NodeSnapshot> ElementAccessibilityState::BuildTextRunSnapsho
 			if (ends_line)
 				break;
 		}
-		Detail::NodeSnapshot node;
-		node.id = node_ids[line_index++];
-		node.role = "text-run";
 		const int start_byte = StringUtilities::ConvertCharacterOffsetToByteOffset(value, int(line_start_character));
 		const int end_byte = StringUtilities::ConvertCharacterOffsetToByteOffset(value, int(line_end_character));
-		node.value = value.substr(std::size_t(start_byte), std::size_t(end_byte - start_byte));
-		const char* current = node.value.data();
-		const char* const node_end = current + node.value.size();
-		while (current != node_end)
-		{
-			const char* next = StringUtilities::SeekForwardUTF8(current + 1, node_end);
-			node.character_lengths.push_back(static_cast<std::uint8_t>(next - current));
-			current = next;
-		}
-		result.push_back(std::move(node));
+		result.push_back(BuildTextRunNode(node_ids[line_index++],
+			value.substr(std::size_t(start_byte), std::size_t(end_byte - start_byte))));
 		line_start_character = line_end_character;
 		character = line_end;
 	}
