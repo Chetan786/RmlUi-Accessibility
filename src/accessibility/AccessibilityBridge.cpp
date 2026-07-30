@@ -2070,8 +2070,8 @@ String ElementAccessibilityState::GetRole(const Element& element)
 	if (element.GetTagName() == "th" && element.GetAttribute<String>("scope", "col") == "row")
 		return "row-header";
 	if (const ElementAccessibilityState* state = Find(element);
-		state && !state->GetDefaultRole().empty())
-		return state->GetDefaultRole();
+		state && !state->default_role.empty())
+		return state->default_role;
 
 	const String& tag = element.GetTagName();
 	if (tag == "body")
@@ -2096,7 +2096,7 @@ String ElementAccessibilityState::GetRole(const Element& element)
 	if (tag == "img")
 	{
 		const String alt = element.GetAttribute<String>("alt", "");
-	const String label = GetAccessibilityStringAttribute(element, "data-a11y-label", "aria-label");
+		const String label = GetAccessibilityStringAttribute(element, "data-a11y-label", "aria-label");
 		return (!alt.empty() || !label.empty()) ? "image" : String{};
 	}
 	if (tag == "progress" || tag == "progressbar")

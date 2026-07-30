@@ -64,8 +64,6 @@ public:
 
 	AccessibilityNodeId GetNodeId() const { return node_id; }
 	const std::vector<AccessibilityNodeId>& GetTextRunNodeIds() const { return text_run_node_ids; }
-	AccessibilityNodeId GetDocumentTextRunNodeId() const { return document_text_run_node_id; }
-	const String& GetDefaultRole() const { return default_role; }
 	void SetDefaultRole(String role);
 	String GetRole() const;
 	String GetName() const;

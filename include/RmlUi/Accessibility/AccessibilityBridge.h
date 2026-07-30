@@ -1,9 +1,7 @@
 #pragma once
 
-#include "AccessibleElement.h"
 #include "AccessibilityContext.h"
 #include "Detail/ContextAccessibilityState.h"
-#include "DocumentAccessibilityState.h"
 
 #if defined(__clang__) || defined(__GNUC__)
 	#pragma GCC diagnostic push
@@ -11,9 +9,7 @@
 #endif
 
 #include <RmlUi/Core/ElementInstancer.h>
-#include <RmlUi/Core/ObserverPtr.h>
 #include <RmlUi/Core/Plugin.h>
-#include <RmlUi/Core/StringUtilities.h>
 
 #if defined(__clang__) || defined(__GNUC__)
 	#pragma GCC diagnostic pop
@@ -26,7 +22,9 @@
 
 namespace Rml {
 
+class AccessibleElementDocument;
 class Context;
+class DocumentAccessibilityState;
 
 /// Called from an AccessKit worker thread when pending actions need main-thread processing.
 /// The callback must be thread-safe and must only wake the host event loop; it must not call RmlUi
