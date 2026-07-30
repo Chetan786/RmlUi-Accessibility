@@ -188,6 +188,11 @@ public:
 	void AddDocument(ElementDocument& document);
 	void RemoveDocument(ElementDocument& document);
 	void DetachDocument(AccessibleElementDocument& document);
+	Element* FindElementByNodeId(Element& element, AccessibilityNodeId node_id) const;
+	AccessibilityNodeId GetFocusedNodeId() const;
+	bool UpdateFocusedNodeId();
+	std::vector<AccessibilityNodeId> CollectVisibleDocumentNodeIds() const;
+	void LogUpdate(const std::vector<AccessibilityNodeId>& changed_node_ids) const;
 	accesskit_tree_update* BuildAccessKitInitialTree();
 	accesskit_tree_update* BuildAccessKitUpdate();
 

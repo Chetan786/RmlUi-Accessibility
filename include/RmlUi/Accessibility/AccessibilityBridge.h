@@ -87,14 +87,7 @@ private:
 	friend class ElementAccessibilityState;
 	friend class AccessibleElementDocument;
 
-	using InvalidState = Detail::InvalidState;
-	using AriaCurrent = Detail::AriaCurrent;
-	using PopupType = Detail::PopupType;
-	using LivePoliteness = Detail::LivePoliteness;
 	using NodeSnapshot = Detail::NodeSnapshot;
-	using PendingAction = Detail::PendingAction;
-	using PendingActionType = Detail::PendingActionType;
-	using DirectAnnouncement = Detail::DirectAnnouncement;
 	using ContextState = Detail::ContextAccessibilityState;
 
 	ContextState* GetContextState(Context& context);
@@ -128,11 +121,6 @@ private:
 	String GetAccessibilityRelationText(const Element& element, AccessibilityRelationType type, bool& has_relation) const;
 	String GetAccessibleText(const Element& element, bool include_hidden = false) const;
 	void AppendAccessibleText(const Element& element, const Element* name_root, String& text, bool include_hidden) const;
-	void LogUpdate(const ContextState& context_state, const std::vector<AccessibilityNodeId>& changed_node_ids) const;
-	Element* FindElementByNodeId(Element& element, AccessibilityNodeId node_id) const;
-	AccessibilityNodeId GetFocusedNodeId(const ContextState& context_state) const;
-	bool UpdateFocusedNodeId(ContextState& context_state);
-	std::vector<AccessibilityNodeId> CollectVisibleDocumentNodeIds(const ContextState& context_state) const;
 	void RestoreRegisteredElementInstancers();
 
 	struct RegisteredElementInstancer {

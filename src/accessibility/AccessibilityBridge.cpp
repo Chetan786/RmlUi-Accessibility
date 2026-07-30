@@ -764,7 +764,7 @@ bool Detail::ContextAccessibilityState::ProcessPendingActions()
 		for (const ObserverPtr<Element>& document : context_state.documents)
 		{
 			if (document)
-				target = bridge.FindElementByNodeId(*document.get(), action.target);
+				target = FindElementByNodeId(*document.get(), action.target);
 			if (target)
 				break;
 		}
@@ -1033,14 +1033,14 @@ void Detail::ContextAccessibilityState::Update()
 			if (auto* accessible_document = rmlui_dynamic_cast<AccessibleElementDocument*>(document.get()))
 				tree_changed |= accessible_document->CollectChangedGeometry(context_state.pending_node_update_ids);
 		}
-		context_state.document_node_ids = bridge.CollectVisibleDocumentNodeIds(context_state);
+		context_state.document_node_ids = CollectVisibleDocumentNodeIds();
 		tree_changed |= context_state.document_node_ids != context_state.published_document_node_ids;
 
 		if (tree_changed)
-			bridge.LogUpdate(context_state, context_state.pending_node_update_ids);
+			LogUpdate(context_state.pending_node_update_ids);
 	}
 
-	const bool focus_changed = bridge.UpdateFocusedNodeId(context_state);
+	const bool focus_changed = UpdateFocusedNodeId();
 	context_state.InitialiseAccessKit();
 	if (tree_changed || focus_changed)
 		context_state.PublishAccessKitUpdate();
@@ -1106,10 +1106,10 @@ void Detail::ContextAccessibilityState::DetachDocument(AccessibleElementDocument
 		for (const AccessibilityNodeId node_id : context_state->removed_node_ids)
 			tree_changed |= context_state->RemoveNodeSnapshot(node_id);
 		context_state->removed_node_ids.clear();
-		context_state->document_node_ids = bridge.CollectVisibleDocumentNodeIds(*context_state);
+		context_state->document_node_ids = CollectVisibleDocumentNodeIds();
 		tree_changed |= context_state->document_node_ids != context_state->published_document_node_ids;
 	}
-	const bool focus_changed = bridge.UpdateFocusedNodeId(*context_state);
+	const bool focus_changed = UpdateFocusedNodeId();
 	if (tree_changed || focus_changed)
 		context_state->PublishAccessKitUpdate();
 	{
@@ -1497,8 +1497,9 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 		Element& target, std::vector<AccessibilityNodeId>& children) {
 		accessibility_bridge.AppendDocumentTextRunChildren(target, children);
 	};
-	auto FindElementByNodeId = [&accessibility_bridge](Element& target, AccessibilityNodeId target_node_id) {
-		return accessibility_bridge.FindElementByNodeId(target, target_node_id);
+	auto FindElementByNodeId = [this](Element& target, AccessibilityNodeId target_node_id) {
+		return registered_document && registered_document->context_state ?
+			registered_document->context_state->FindElementByNodeId(target, target_node_id) : nullptr;
 	};
 	NodeSnapshot node;
 	node.id = state->GetNodeId();
@@ -2288,14 +2289,14 @@ void AccessibilityBridge::AppendAccessibleText(
 	}
 }
 
-void AccessibilityBridge::LogUpdate(
-	const ContextState& context_state, const std::vector<AccessibilityNodeId>& changed_node_ids) const
+void Detail::ContextAccessibilityState::LogUpdate(
+	const std::vector<AccessibilityNodeId>& changed_node_ids) const
 {
 	Log::Message(Log::LT_INFO, "Accessibility tree updated (%zu changed nodes, %zu total):",
-		changed_node_ids.size(), context_state.node_snapshots.size());
+		changed_node_ids.size(), node_snapshots.size());
 	for (const AccessibilityNodeId node_id : changed_node_ids)
 	{
-		const NodeSnapshot* node = context_state.FindNodeSnapshot(node_id);
+		const NodeSnapshot* node = FindNodeSnapshot(node_id);
 		if (!node)
 			continue;
 		String child_ids;
@@ -2361,9 +2362,10 @@ void AccessibilityBridge::LogUpdate(
 	}
 }
 
-Element* AccessibilityBridge::FindElementByNodeId(Element& element, AccessibilityNodeId node_id) const
+Element* Detail::ContextAccessibilityState::FindElementByNodeId(
+	Element& element, AccessibilityNodeId node_id) const
 {
-	if (const ElementAccessibilityState* state = GetElementAccessibilityState(&element); state)
+	if (const ElementAccessibilityState* state = bridge.GetElementAccessibilityState(&element); state)
 	{
 		if (state->GetNodeId() == node_id)
 			return &element;
@@ -2384,45 +2386,44 @@ Element* AccessibilityBridge::FindElementByNodeId(Element& element, Accessibilit
 	return nullptr;
 }
 
-AccessibilityNodeId AccessibilityBridge::GetFocusedNodeId(const ContextState& context_state) const
+AccessibilityNodeId Detail::ContextAccessibilityState::GetFocusedNodeId() const
 {
-	Element* element = context_state.context.GetFocusElement();
+	Element* element = context.GetFocusElement();
 	while (element)
 	{
-		const ElementAccessibilityState* state = GetElementAccessibilityState(element);
-		if (state && IsElementIncludedInAccessibilityTree(*element))
+		const ElementAccessibilityState* state = bridge.GetElementAccessibilityState(element);
+		if (state && bridge.IsElementIncludedInAccessibilityTree(*element))
 			return state->GetNodeId();
 		element = element->GetParentNode();
 	}
 
-	return context_state.window_node_id;
+	return window_node_id;
 }
 
-bool AccessibilityBridge::UpdateFocusedNodeId(ContextState& context_state)
+bool Detail::ContextAccessibilityState::UpdateFocusedNodeId()
 {
-	const AccessibilityNodeId new_focus = GetFocusedNodeId(context_state);
-	const std::lock_guard lock(context_state.snapshot_mutex);
-	if (context_state.focused_node_id == new_focus)
+	const AccessibilityNodeId new_focus = GetFocusedNodeId();
+	const std::lock_guard lock(snapshot_mutex);
+	if (focused_node_id == new_focus)
 		return false;
-	context_state.focused_node_id = new_focus;
+	focused_node_id = new_focus;
 	return true;
 }
 
-std::vector<AccessibilityNodeId> AccessibilityBridge::CollectVisibleDocumentNodeIds(
-	const ContextState& context_state) const
+std::vector<AccessibilityNodeId> Detail::ContextAccessibilityState::CollectVisibleDocumentNodeIds() const
 {
 	std::vector<AccessibilityNodeId> result;
-	result.reserve(context_state.documents.size());
-	for (int index = 0; index < context_state.context.GetNumDocuments(); ++index)
+	result.reserve(documents.size());
+	for (int index = 0; index < context.GetNumDocuments(); ++index)
 	{
-		ElementDocument* current_document = context_state.context.GetDocument(index);
-		const auto tracked = std::find_if(context_state.documents.begin(), context_state.documents.end(),
+		ElementDocument* current_document = context.GetDocument(index);
+		const auto tracked = std::find_if(documents.begin(), documents.end(),
 			[current_document](const ObserverPtr<Element>& candidate) { return candidate == current_document; });
-		if (tracked == context_state.documents.end() || !current_document || !current_document->IsVisible(true))
+		if (tracked == documents.end() || !current_document || !current_document->IsVisible(true))
 			continue;
 
-		const ElementAccessibilityState* state = GetElementAccessibilityState(current_document);
-		if (state && state->GetNodeId() != 0 && context_state.FindNodeSnapshot(state->GetNodeId()))
+		const ElementAccessibilityState* state = bridge.GetElementAccessibilityState(current_document);
+		if (state && state->GetNodeId() != 0 && FindNodeSnapshot(state->GetNodeId()))
 			result.push_back(state->GetNodeId());
 	}
 	return result;
