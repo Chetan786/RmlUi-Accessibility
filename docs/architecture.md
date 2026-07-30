@@ -6,8 +6,8 @@ AccessKit trees without changing RmlUi's rendering or ordinary input semantics.
 
 ## Ownership boundaries
 
-`AccessibilityBridge` is both an RmlUi plugin and the AccessKit boundary. Its
-truly application-wide state is deliberately small:
+`AccessibilityBridge` is the RmlUi plugin-level coordinator. Its
+application-wide state is deliberately small:
 
 - monotonically allocated node IDs;
 - the map from `Context*` to context accessibility state;
@@ -15,25 +15,40 @@ truly application-wide state is deliberately small:
 - the host wake callback.
 
 Each `ContextAccessibilityState` owns one AccessKit adapter/window root and all
-state needed to publish that context independently: its documents, retained
-snapshots, pending updates and removals, intrusive dirty-list head, focus,
-announcements, and mutex-protected action queue. Its embedded
-`AccessibilityContext` is the stable application-facing facade. Storing the
-state directly in the bridge map avoids an additional allocation; standard
-unordered-map rehashing does not invalidate references or pointers to elements.
+state needed to publish that context independently: its documents, node index,
+retained snapshots, pending updates and removals, intrusive dirty-list head,
+focus, announcements, and mutex-protected action queue. Its embedded
+`AccessibilityContext` is the stable application-facing facade. The facade
+delegates directly to its state; context operations do not route back through
+the bridge.
 
-Each accessible element owns one `ElementAccessibilityState` in the same
-allocation as the RmlUi element. It contains its node identity, dirty flags,
-intrusive queue link, relation link, text-run IDs, and canonical text-selection
-state. `AccessibleElementSupport` supplies shared behavior to the otherwise
-unrelated RmlUi element subclasses. It retrieves state through virtual accessors
-instead of storing redundant pointers.
+Accessible RmlUi elements derive from a public `AccessibleElement<RmlElement>`
+adapter. The adapter derives from the selected RmlUi element class, intercepts
+the common mutation hooks, exposes typed application conveniences over
+`aria-*` and `data-a11y-*` attributes, and privately implements
+`ElementAccessibilityState`. The state is the type-erased internal interface
+used by document and context machinery. It owns node identity, dirty flags,
+intrusive queue linkage, relation target linkage, generated text-run IDs, and
+canonical text-selection state. It reaches the complete RmlUi element through
+a virtual accessor implemented by the adapter, rather than retaining a
+self-pointer.
 
-Each `AccessibleElementDocument` owns `DocumentAccessibilityState`. This groups
-objects that are naturally destroyed together: bound element pointers, tracked
-text values, relation storage and source lookup, radio-group invalidation, and
-the observed document title. This makes document teardown direct without
-fragmenting global publication state.
+Each `AccessibleElementDocument` owns a `DocumentAccessibilityState`, which is
+also the element state for the document root. The document state indexes bound
+states by their `Element*` and owns tracked text values, relation storage and
+source lookup, radio-group invalidation, and the observed title. An adapter
+binds itself to this registry after it acquires an owner document; no language
+RTTI or concrete accessible-element type switch is required. The one supported
+document-root cast follows RmlUi's own RTTI hierarchy. Custom accessible
+documents must derive from `AccessibleElementDocument`.
+
+Explicit application semantics use RmlUi attributes as their canonical
+representation. Typed C++ accessors set or remove those attributes so markup,
+data binding, application code, and diagnostics observe the same values.
+Native RmlUi controls contribute implicit roles, runtime values, and actions
+through compile-time adapter traits. Protocol identities, binding links,
+geometry, selection overrides, and generated nodes remain private state rather
+than synthetic attributes.
 
 ## Incremental reconciliation
 
@@ -43,7 +58,8 @@ constant-time removal, including removal of the head, and also indicates
 whether an element is already queued. Repeated mutations before the next update
 therefore coalesce without queue allocations.
 
-`AccessibilityContext::Update()` consumes dirty elements, finds the smallest
+`AccessibilityContext::Update()` asks its context state to consume dirty
+elements, find the smallest
 affected accessible ancestors, reconciles required subtrees, refreshes retained
 snapshots, and publishes only changed or removed nodes. Snapshots are retained
 C++ value objects because AccessKit C nodes are opaque, short-lived builders
@@ -115,8 +131,8 @@ two-phase ordering is required for multiline caret and selection correctness.
 
 ## Platform boundary
 
-AccessKit-specific translation stays inside the bridge. SDL is used only by the
-example to provide a window, renderer, native event conversion, and wake event.
+AccessKit-specific translation stays in a context-owned adapter. SDL is used
+only by the example to provide a window, renderer, native event conversion, and wake event.
 Portable code must not assume SDL's event queue or main-thread facilities.
 Platform consumers can differ in their role mappings, text models, and event
 behavior; observable platform regressions belong in end-to-end tests, while
