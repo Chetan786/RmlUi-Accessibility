@@ -22,7 +22,7 @@ ElementAccessibilityState::ElementAccessibilityState(Element& element) : owner_e
 
 ElementAccessibilityState::~ElementAccessibilityState()
 {
-	if (bridge)
+	if (node_id != 0)
 		Unbind();
 	if (registered_document)
 		registered_document->UnregisterElementState(*this);
@@ -39,7 +39,7 @@ void ElementAccessibilityState::SetDefaultRole(String role)
 
 void ElementAccessibilityState::MarkDirty(AccessibilityDirtyFlag flags)
 {
-	if (!bridge)
+	if (node_id == 0)
 		return;
 	if (HasAnyAccessibilityDirtyFlag(flags, AccessibilityDirtyFlag::Subtree) && registered_document)
 	{
@@ -66,11 +66,11 @@ void ElementAccessibilityState::OnChildAdd(Element* child)
 		RegisterWithOwnerDocument();
 		return;
 	}
-	if (!bridge || !child || !owner_element.Contains(child))
+	if (node_id == 0 || !child || !owner_element.Contains(child))
 		return;
 
 	if (registered_document)
-		registered_document->BindSubtree(*bridge, *child);
+		registered_document->BindSubtree(*child);
 	MarkDirty(AccessibilityDirtyFlag::Children | AccessibilityDirtyFlag::Semantics);
 }
 
@@ -87,21 +87,14 @@ void ElementAccessibilityState::RegisterWithOwnerDocument()
 		document_state->RegisterElementState(*this);
 }
 
-void ElementAccessibilityState::Bind(AccessibilityBridge& owner_bridge)
+void ElementAccessibilityState::Bind()
 {
-	if (bridge == &owner_bridge)
+	if (node_id != 0)
 		return;
-	if (bridge)
-		Unbind();
+	if (!registered_document || !registered_document->context_state)
+		return;
 
-	bridge = &owner_bridge;
-	node_id = owner_bridge.next_node_id++;
-	if (!registered_document)
-	{
-		bridge = nullptr;
-		node_id = 0;
-		return;
-	}
+	node_id = registered_document->context_state->bridge.next_node_id++;
 	registered_document->bound_elements.push_back(this);
 	MarkDirty(AccessibilityDirtyFlag::Semantics | AccessibilityDirtyFlag::Geometry |
 		AccessibilityDirtyFlag::Children);
@@ -109,7 +102,7 @@ void ElementAccessibilityState::Bind(AccessibilityBridge& owner_bridge)
 
 void ElementAccessibilityState::Unbind()
 {
-	if (!bridge)
+	if (node_id == 0)
 		return;
 	if (registered_document)
 	{
@@ -131,7 +124,6 @@ void ElementAccessibilityState::Unbind()
 	node_id = 0;
 	text_run_node_ids.clear();
 	document_text_run_node_id = 0;
-	bridge = nullptr;
 }
 
 void ElementAccessibilityState::RemoveFromDirtyQueue()
@@ -163,11 +155,11 @@ void ElementAccessibilityState::ProcessEvent(Event& event)
 
 void ElementAccessibilityState::OnChildRemove(Element* child)
 {
-	if (!bridge || !child || child == &owner_element || !owner_element.Contains(child))
+	if (node_id == 0 || !child || child == &owner_element || !owner_element.Contains(child))
 		return;
 
 	if (registered_document)
-		registered_document->UnbindSubtree(*bridge, *child);
+		registered_document->UnbindSubtree(*child);
 	MarkDirty(AccessibilityDirtyFlag::Children | AccessibilityDirtyFlag::Semantics);
 }
 

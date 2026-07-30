@@ -65,7 +65,6 @@ public:
 	AccessibilityNodeId GetNodeId() const { return node_id; }
 	const std::vector<AccessibilityNodeId>& GetTextRunNodeIds() const { return text_run_node_ids; }
 	AccessibilityNodeId GetDocumentTextRunNodeId() const { return document_text_run_node_id; }
-	AccessibilityBridge* GetBridge() const { return bridge; }
 	const String& GetDefaultRole() const { return default_role; }
 	void SetDefaultRole(String role);
 	String GetRole() const;
@@ -119,7 +118,7 @@ private:
 	friend class Detail::ContextAccessibilityState;
 
 	void RegisterWithOwnerDocument();
-	void Bind(AccessibilityBridge& owner_bridge);
+	void Bind();
 	void Unbind();
 	void RemoveFromDirtyQueue();
 	bool IsInVisibleDocument() const;
@@ -161,7 +160,6 @@ private:
 
 	Element& owner_element;
 	DocumentAccessibilityState* registered_document = nullptr;
-	AccessibilityBridge* bridge = nullptr;
 	AccessibilityNodeId node_id = 0;
 	String default_role;
 	std::vector<AccessibilityNodeId> text_run_node_ids;

@@ -55,10 +55,9 @@ void AccessibleElementDocument::OnAttributeChange(const ElementAttributes& chang
 
 void AccessibleElementDocument::RebuildAccessibilityRelations()
 {
-	AccessibilityBridge* bridge = accessibility_state.GetBridge();
-	if (!bridge)
-		return;
 	DocumentAccessibilityState& document_state = GetDocumentAccessibilityState();
+	if (!document_state.context_state)
+		return;
 
 	for (AccessibilityRelationSlot& slot : document_state.relation_slots)
 	{
@@ -75,10 +74,9 @@ void AccessibleElementDocument::RebuildAccessibilityRelations()
 
 void AccessibleElementDocument::ClearAccessibilityRelations()
 {
-	AccessibilityBridge* bridge = accessibility_state.GetBridge();
-	if (!bridge)
-		return;
 	DocumentAccessibilityState& document_state = GetDocumentAccessibilityState();
+	if (!document_state.context_state)
+		return;
 	for (AccessibilityRelationSlot& slot : document_state.relation_slots)
 	{
 		if (auto* relation = std::get_if<AccessibilityRelation>(&slot))
@@ -91,10 +89,9 @@ void AccessibleElementDocument::ClearAccessibilityRelations()
 
 void AccessibleElementDocument::CollectChangedTextElements(std::vector<Element*>& affected_elements)
 {
-	AccessibilityBridge* bridge = accessibility_state.GetBridge();
-	if (!bridge)
-		return;
 	DocumentAccessibilityState& document_state = GetDocumentAccessibilityState();
+	if (!document_state.context_state)
+		return;
 	auto& tracked_text_elements = document_state.tracked_text_elements;
 	for (auto iterator = tracked_text_elements.begin(); iterator != tracked_text_elements.end();)
 	{
@@ -121,9 +118,6 @@ void AccessibleElementDocument::CollectChangedTextElements(std::vector<Element*>
 
 bool AccessibleElementDocument::CollectChangedGeometry(std::vector<AccessibilityNodeId>& changed_node_ids)
 {
-	AccessibilityBridge* bridge = accessibility_state.GetBridge();
-	if (!bridge)
-		return false;
 	Detail::ContextAccessibilityState* context_state = GetDocumentAccessibilityState().context_state;
 	if (!context_state)
 		return false;

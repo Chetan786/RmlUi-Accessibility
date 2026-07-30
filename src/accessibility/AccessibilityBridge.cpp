@@ -603,7 +603,7 @@ void Detail::ContextAccessibilityState::AddDocument(ElementDocument& new_documen
 	DocumentAccessibilityState& document_state = accessible_document->GetDocumentAccessibilityState();
 	document_state.context_state = this;
 	document_state.observed_title = new_document.GetTitle();
-	document_state.BindSubtree(bridge, new_document);
+	document_state.BindSubtree(new_document);
 	document_state.accessibility_relations_dirty = true;
 	document_state.radio_groups_dirty = true;
 }
@@ -1052,7 +1052,7 @@ void Detail::ContextAccessibilityState::Update()
 	}
 }
 
-void DocumentAccessibilityState::BindSubtree(AccessibilityBridge& bridge, Element& element)
+void DocumentAccessibilityState::BindSubtree(Element& element)
 {
 	accessibility_relations_dirty = true;
 	radio_groups_dirty = true;
@@ -1061,14 +1061,14 @@ void DocumentAccessibilityState::BindSubtree(AccessibilityBridge& bridge, Elemen
 		TrackTextElement(*text_element);
 
 	if (ElementAccessibilityState* state = FindElementState(element))
-		state->Bind(bridge);
+		state->Bind();
 
 	const int num_children = GetNumAccessibilityChildren(element);
 	for (int i = 0; i < num_children; ++i)
-		BindSubtree(bridge, *element.GetChild(i));
+		BindSubtree(*element.GetChild(i));
 }
 
-void DocumentAccessibilityState::UnbindSubtree(AccessibilityBridge& bridge, Element& element)
+void DocumentAccessibilityState::UnbindSubtree(Element& element)
 {
 	accessibility_relations_dirty = true;
 	radio_groups_dirty = true;
@@ -1076,7 +1076,7 @@ void DocumentAccessibilityState::UnbindSubtree(AccessibilityBridge& bridge, Elem
 
 	const int num_children = GetNumAccessibilityChildren(element);
 	for (int i = 0; i < num_children; ++i)
-		UnbindSubtree(bridge, *element.GetChild(i));
+		UnbindSubtree(*element.GetChild(i));
 
 	if (auto* text_element = rmlui_dynamic_cast<ElementText*>(&element))
 		UntrackTextElement(*text_element);
@@ -1094,7 +1094,7 @@ void Detail::ContextAccessibilityState::DetachDocument(AccessibleElementDocument
 
 	accessible_document.ClearAccessibilityRelations();
 
-	document_state.UnbindSubtree(bridge, accessible_document);
+	document_state.UnbindSubtree(accessible_document);
 	document_state.accessibility_relations_dirty = false;
 	document_state.radio_groups_dirty = false;
 	document_state.observed_title.clear();
@@ -1277,7 +1277,7 @@ void DocumentAccessibilityState::RemoveRelationSource(
 	while (source.dependents_head)
 	{
 		AccessibilityRelation& relation = *source.dependents_head;
-		if (invalidate_dependents && relation.target->bridge)
+		if (invalidate_dependents)
 			relation.target->MarkDirty(AccessibilityDirtyFlag::Semantics);
 		DestroyRelation(relation);
 	}
@@ -1313,8 +1313,7 @@ void DocumentAccessibilityState::InvalidateRelationSource(AccessibilityRelationS
 
 	for (AccessibilityRelation* relation = source.dependents_head; relation; relation = relation->source_link.next)
 	{
-		if (relation->target->bridge)
-			relation->target->MarkDirty(AccessibilityDirtyFlag::Semantics);
+		relation->target->MarkDirty(AccessibilityDirtyFlag::Semantics);
 	}
 }
 
@@ -1455,8 +1454,8 @@ bool ElementAccessibilityState::UpdateSnapshots(std::vector<AccessibilityNodeId>
 
 Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 {
-	RMLUI_ASSERT(bridge);
-	AccessibilityBridge& accessibility_bridge = *bridge;
+	RMLUI_ASSERT(registered_document && registered_document->context_state);
+	AccessibilityBridge& accessibility_bridge = registered_document->context_state->bridge;
 	ElementAccessibilityState* state = this;
 	Element& element = owner_element;
 	auto FindElementByNodeId = [this](Element& target, AccessibilityNodeId target_node_id) {
@@ -1839,7 +1838,6 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 void ElementAccessibilityState::AddRadioGroupMetadata(
 	ElementFormControlInput& input, Detail::NodeSnapshot& node) const
 {
-	RMLUI_ASSERT(bridge);
 	Element* const scope = GetRadioGroupScope(input);
 	if (!scope)
 		return;
@@ -1991,7 +1989,11 @@ void ElementAccessibilityState::AppendDocumentTextRunChildren(
 			if (ElementAccessibilityState* state = Find(*child))
 			{
 				if (state->document_text_run_node_id == 0)
-					state->document_text_run_node_id = bridge->next_node_id++;
+				{
+					RMLUI_ASSERT(registered_document && registered_document->context_state);
+					state->document_text_run_node_id =
+						registered_document->context_state->bridge.next_node_id++;
+				}
 				children.push_back(state->document_text_run_node_id);
 			}
 		}

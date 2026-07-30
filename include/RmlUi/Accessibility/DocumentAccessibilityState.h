@@ -101,8 +101,8 @@ private:
 	void InvalidateRelationSource(AccessibilityRelationSource& source);
 	void ResolveRelations(ElementAccessibilityState& target);
 	void ResolveNativeLabelRelations(Element& element);
-	void BindSubtree(AccessibilityBridge& bridge, Element& element);
-	void UnbindSubtree(AccessibilityBridge& bridge, Element& element);
+	void BindSubtree(Element& element);
+	void UnbindSubtree(Element& element);
 	void ReconcileAccessibleSubtree(Element& element,
 		std::vector<Element*>& affected_elements, std::vector<AccessibilityNodeId>& inaccessible_node_ids);
 
