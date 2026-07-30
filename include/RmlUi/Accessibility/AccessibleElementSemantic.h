@@ -7,7 +7,7 @@
 
 namespace Rml {
 
-/// Accessible semantic subclasses registered by
+/// Accessible semantic element types registered by
 /// AccessibilityBridge::RegisterStandardElementSemantics().
 ///
 /// RmlUi treats most of these tags as generic elements. Applications can

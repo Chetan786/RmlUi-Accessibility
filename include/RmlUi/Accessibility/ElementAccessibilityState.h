@@ -62,8 +62,6 @@ public:
 	ElementAccessibilityState(const ElementAccessibilityState&) = delete;
 	ElementAccessibilityState& operator=(const ElementAccessibilityState&) = delete;
 
-	AccessibilityNodeId GetNodeId() const { return node_id; }
-	const std::vector<AccessibilityNodeId>& GetTextRunNodeIds() const { return text_run_node_ids; }
 	void SetDefaultRole(String role);
 	String GetRole() const;
 	String GetName() const;

@@ -178,7 +178,8 @@ bool SetTextSelection(TextControl& control, std::size_t anchor, std::size_t focu
 }
 
 bool ConvertTextRunOffsetToTextAreaOffset(
-	ElementFormControlTextArea& text_area, const ElementAccessibilityState& state,
+	ElementFormControlTextArea& text_area, AccessibilityNodeId container_node_id,
+	const std::vector<AccessibilityNodeId>& text_run_node_ids,
 	AccessibilityNodeId node_id, std::size_t run_offset, std::size_t& result)
 {
 	const String& value = text_area.GetValue();
@@ -186,12 +187,11 @@ bool ConvertTextRunOffsetToTextAreaOffset(
 	// Some AT-SPI implementations address the text container itself rather than
 	// the text run containing the position. In that case the offset is already
 	// relative to the complete textarea value.
-	if (node_id == state.GetNodeId() || node_id == 0)
+	if (node_id == container_node_id || node_id == 0)
 	{
 		result = std::min(run_offset, character_count);
 		return true;
 	}
-	const auto& text_run_node_ids = state.GetTextRunNodeIds();
 	const auto iterator = std::find(text_run_node_ids.begin(), text_run_node_ids.end(), node_id);
 	if (iterator == text_run_node_ids.end())
 		return false;
@@ -889,9 +889,11 @@ bool Detail::ContextAccessibilityState::ProcessPendingActions()
 				std::size_t focus = 0;
 				ElementAccessibilityState* text_state = ElementAccessibilityState::Find(*text_area);
 				const bool anchor_valid = text_state && ConvertTextRunOffsetToTextAreaOffset(
-					*text_area, *text_state, action.selection_anchor_node, action.selection_anchor, anchor);
+					*text_area, text_state->node_id, text_state->text_run_node_ids,
+					action.selection_anchor_node, action.selection_anchor, anchor);
 				const bool focus_valid = text_state && ConvertTextRunOffsetToTextAreaOffset(
-					*text_area, *text_state, action.selection_focus_node, action.selection_focus, focus);
+					*text_area, text_state->node_id, text_state->text_run_node_ids,
+					action.selection_focus_node, action.selection_focus, focus);
 				if (anchor_valid && focus_valid)
 					handled_action = SetTextSelection(*text_area, anchor, focus);
 				if (handled_action)
@@ -1201,7 +1203,7 @@ void DocumentAccessibilityState::ResolveNativeLabelRelations(Element& element)
 		if (target_element)
 		{
 			if (ElementAccessibilityState* target = FindElementState(*target_element);
-				target && target->GetNodeId() != 0)
+				target && target->node_id != 0)
 				CreateRelation(AccessibilityRelationType::Label, element, *target);
 		}
 	}
@@ -1351,7 +1353,7 @@ Element* ElementAccessibilityState::FindAccessibleAncestor(Element* element)
 	while (element)
 	{
 		const ElementAccessibilityState* state = Find(*element);
-		if (state && state->GetNodeId() != 0 && IsIncludedInAccessibilityTree(*element))
+		if (state && state->node_id != 0 && IsIncludedInAccessibilityTree(*element))
 			return element;
 		element = element->GetParentNode();
 	}
@@ -1386,7 +1388,7 @@ bool ElementAccessibilityState::IsIncludedInAccessibilityTree() const
 bool ElementAccessibilityState::IsIncludedInAccessibilityTree(const Element& element)
 {
 	const ElementAccessibilityState* state = Find(element);
-	return state && state->GetNodeId() != 0 && IsInVisibleDocument(element) && !IsAccessibilityHidden(element) &&
+	return state && state->node_id != 0 && IsInVisibleDocument(element) && !IsAccessibilityHidden(element) &&
 		!GetRole(element).empty();
 }
 
@@ -1394,7 +1396,7 @@ void DocumentAccessibilityState::ReconcileAccessibleSubtree(Element& element,
 	std::vector<Element*>& affected_elements,
 	std::vector<AccessibilityNodeId>& inaccessible_node_ids)
 {
-	if (ElementAccessibilityState* state = FindElementState(element); state && state->GetNodeId() != 0)
+	if (ElementAccessibilityState* state = FindElementState(element); state && state->node_id != 0)
 	{
 		if (state->IsIncludedInAccessibilityTree())
 			affected_elements.push_back(&element);
@@ -1483,7 +1485,7 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 			registered_document->context_state->FindElementByNodeId(target, target_node_id) : nullptr;
 	};
 	Detail::NodeSnapshot node;
-	node.id = GetNodeId();
+	node.id = node_id;
 	node.role = GetRole(element);
 	const bool has_document_text_run = IsDocumentTextRole(node.role) &&
 		GetPresentationMode(element) == AccessibilityPresentationMode::Document;
@@ -1501,18 +1503,18 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 	{
 		Element* source_element = relation->source ? relation->source->element.get() : nullptr;
 		const ElementAccessibilityState* source_state = source_element ? Find(*source_element) : nullptr;
-		if (!source_state || source_state->GetNodeId() == 0)
+		if (!source_state || source_state->node_id == 0)
 		{
 			continue;
 		}
 		if (relation->type == AccessibilityRelationType::LabelledBy || relation->type == AccessibilityRelationType::Label)
-			node.relations.labelled_by.push_back(source_state->GetNodeId());
+			node.relations.labelled_by.push_back(source_state->node_id);
 		else if (relation->type == AccessibilityRelationType::DescribedBy)
-			node.relations.described_by.push_back(source_state->GetNodeId());
+			node.relations.described_by.push_back(source_state->node_id);
 		else if (relation->type == AccessibilityRelationType::Controls)
-			node.relations.controls.push_back(source_state->GetNodeId());
+			node.relations.controls.push_back(source_state->node_id);
 		else if (relation->type == AccessibilityRelationType::Owns)
-			node.relations.owns.push_back(source_state->GetNodeId());
+			node.relations.owns.push_back(source_state->node_id);
 	}
 	node.is_disabled = GetAccessibilityBoolAttribute(element, "data-a11y-disabled", "aria-disabled", false);
 	if (element.HasAttribute("data-a11y-required") || element.HasAttribute("aria-required"))
@@ -1718,7 +1720,7 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 					if (node.is_expanded)
 					{
 						if (const ElementAccessibilityState* option_state = Find(*option))
-							node.active_descendant = option_state->GetNodeId();
+							node.active_descendant = option_state->node_id;
 					}
 				}
 			}
@@ -1866,11 +1868,11 @@ void ElementAccessibilityState::AddRadioGroupMetadata(
 		}
 
 		const ElementAccessibilityState* state = Find(*candidate);
-		if (!state || state->GetNodeId() == 0)
+		if (!state || state->node_id == 0)
 			continue;
 		if (candidate == &input)
 			node.position_in_set = node.radio_group.size();
-		node.radio_group.push_back(state->GetNodeId());
+		node.radio_group.push_back(state->node_id);
 	}
 	node.size_of_set = node.radio_group.size();
 }
@@ -1938,8 +1940,8 @@ void ElementAccessibilityState::AppendSnapshotChildren(
 
 		if (IsIncludedInAccessibilityTree(*child))
 		{
-			if (const ElementAccessibilityState* state = Find(*child); state && state->GetNodeId() != 0)
-				children.push_back(state->GetNodeId());
+			if (const ElementAccessibilityState* state = Find(*child); state && state->node_id != 0)
+				children.push_back(state->node_id);
 		}
 		else
 		{
@@ -2334,12 +2336,12 @@ Element* Detail::ContextAccessibilityState::FindElementByNodeId(
 {
 	if (const ElementAccessibilityState* state = ElementAccessibilityState::Find(element); state)
 	{
-		if (state->GetNodeId() == node_id)
+		if (state->node_id == node_id)
 			return &element;
 		// Text runs are represented by AccessKit child nodes, but are not RmlUi
 		// elements. Resolve actions targeting one of those runs to its textarea.
-		if (std::find(state->GetTextRunNodeIds().begin(), state->GetTextRunNodeIds().end(), node_id) !=
-			state->GetTextRunNodeIds().end())
+		if (std::find(state->text_run_node_ids.begin(), state->text_run_node_ids.end(), node_id) !=
+			state->text_run_node_ids.end())
 			return &element;
 	}
 
@@ -2360,7 +2362,7 @@ AccessibilityNodeId Detail::ContextAccessibilityState::GetFocusedNodeId() const
 	{
 		const ElementAccessibilityState* state = ElementAccessibilityState::Find(*element);
 		if (state && state->IsIncludedInAccessibilityTree())
-			return state->GetNodeId();
+			return state->node_id;
 		element = element->GetParentNode();
 	}
 
@@ -2390,8 +2392,8 @@ std::vector<AccessibilityNodeId> Detail::ContextAccessibilityState::CollectVisib
 			continue;
 
 		const ElementAccessibilityState* state = ElementAccessibilityState::Find(*current_document);
-		if (state && state->GetNodeId() != 0 && FindNodeSnapshot(state->GetNodeId()))
-			result.push_back(state->GetNodeId());
+		if (state && state->node_id != 0 && FindNodeSnapshot(state->node_id))
+			result.push_back(state->node_id);
 	}
 	return result;
 }

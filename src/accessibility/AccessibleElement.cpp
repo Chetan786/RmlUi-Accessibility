@@ -123,7 +123,7 @@ bool AccessibleElementDocument::CollectChangedGeometry(std::vector<Accessibility
 		if (!state || !state->IsIncludedInAccessibilityTree())
 			continue;
 
-		Detail::NodeSnapshot* snapshot = context_state->FindNodeSnapshot(state->GetNodeId());
+		Detail::NodeSnapshot* snapshot = context_state->FindNodeSnapshot(state->node_id);
 		if (!snapshot)
 			continue;
 
@@ -136,8 +136,8 @@ bool AccessibleElementDocument::CollectChangedGeometry(std::vector<Accessibility
 		if (has_bounds)
 			snapshot->bounds = bounds;
 
-		if (std::find(changed_node_ids.begin(), changed_node_ids.end(), state->GetNodeId()) == changed_node_ids.end())
-			changed_node_ids.push_back(state->GetNodeId());
+		if (std::find(changed_node_ids.begin(), changed_node_ids.end(), state->node_id) == changed_node_ids.end())
+			changed_node_ids.push_back(state->node_id);
 
 		if (state->document_text_run_node_id != 0)
 		{
