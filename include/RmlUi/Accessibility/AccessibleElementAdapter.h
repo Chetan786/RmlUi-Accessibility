@@ -1,6 +1,6 @@
 #pragma once
 
-#include "AccessibleElementSupport.h"
+#include "ElementAccessibilityState.h"
 
 #if defined(__clang__) || defined(__GNUC__)
 	#pragma GCC diagnostic push
@@ -22,69 +22,151 @@ namespace Rml {
 /// plugin without introducing an Element diamond or requiring language RTTI.
 ///
 /// Applications may derive from a specialization of this class when they need
-/// the native behavior of a custom RmlUi element base. The adapter owns the
-/// element's accessibility state and forwards the common RmlUi mutation hooks
-/// into it.
+/// the native behavior of a custom RmlUi element base. The adapter is the
+/// element-facing accessibility API: typed setters update ordinary RmlUi
+/// attributes, while the embedded private state consumes mutation hooks and
+/// maintains the platform representation.
 template <typename ElementType>
-class AccessibleElementAdapter : public ElementType, public AccessibleElementSupport {
+class AccessibleElementAdapter : public ElementType {
 	static_assert(std::is_base_of_v<Element, ElementType>);
 
 public:
 	RMLUI_RTTI_DefineWithParent(AccessibleElementAdapter<ElementType>, ElementType)
 
-	explicit AccessibleElementAdapter(const String& element_tag) : ElementType(element_tag) {}
+	explicit AccessibleElementAdapter(const String& element_tag) :
+		ElementType(element_tag), accessibility_state(*this)
+	{}
 	~AccessibleElementAdapter() override = default;
 
+	/// Set the author-facing `role` attribute.
+	void SetAccessibilityRole(String role) { this->SetAttribute("role", std::move(role)); }
+	/// Return the effective role after native defaults and attribute overrides.
+	String GetAccessibilityRole() const { return accessibility_state.GetRole(); }
+
+	/// Set author-facing ARIA attributes. These convenience methods are
+	/// equivalent to calling Element::SetAttribute and remain visible through
+	/// the ordinary RmlUi attribute API.
+	void SetAccessibleLabel(String label) { this->SetAttribute("aria-label", std::move(label)); }
+	String GetAccessibleLabel() const { return this->template GetAttribute<String>("aria-label", ""); }
+	/// Return the computed accessible name, including relations and native text.
+	String GetAccessibleName() const { return accessibility_state.GetName(); }
+	void SetAccessibleDescription(String description)
+	{
+		this->SetAttribute("aria-description", std::move(description));
+	}
+	/// Return the computed accessible description, including relations.
+	String GetAccessibleDescription() const { return accessibility_state.GetDescription(); }
+	/// Return normalized descendant text used by accessible name computation.
+	String GetAccessibleText(bool include_hidden = false) const
+	{
+		return accessibility_state.GetText(include_hidden);
+	}
+
+	void SetAccessibilityHidden(bool hidden) { this->SetAttribute("aria-hidden", hidden); }
+	bool IsAccessibilityHidden() const { return this->template GetAttribute<bool>("aria-hidden", false); }
+	void SetAccessibilityDisabled(bool disabled) { this->SetAttribute("aria-disabled", disabled); }
+	bool IsAccessibilityDisabled() const { return this->template GetAttribute<bool>("aria-disabled", false); }
+	void SetAccessibilityRequired(bool required) { this->SetAttribute("aria-required", required); }
+	bool IsAccessibilityRequired() const { return this->template GetAttribute<bool>("aria-required", false); }
+	void SetAccessibilityReadOnly(bool read_only) { this->SetAttribute("aria-readonly", read_only); }
+	bool IsAccessibilityReadOnly() const { return this->template GetAttribute<bool>("aria-readonly", false); }
+	void SetAccessibilitySelected(bool selected) { this->SetAttribute("aria-selected", selected); }
+	bool IsAccessibilitySelected() const { return this->template GetAttribute<bool>("aria-selected", false); }
+	void SetAccessibilityExpanded(bool expanded) { this->SetAttribute("aria-expanded", expanded); }
+	bool IsAccessibilityExpanded() const { return this->template GetAttribute<bool>("aria-expanded", false); }
+	void SetAccessibilityChecked(bool checked) { this->SetAttribute("aria-checked", checked); }
+	bool IsAccessibilityChecked() const { return this->template GetAttribute<bool>("aria-checked", false); }
+
+	void SetAccessibilityLabelledBy(String element_ids)
+	{
+		this->SetAttribute("aria-labelledby", std::move(element_ids));
+	}
+	String GetAccessibilityLabelledBy() const
+	{
+		return this->template GetAttribute<String>("aria-labelledby", "");
+	}
+	void SetAccessibilityDescribedBy(String element_ids)
+	{
+		this->SetAttribute("aria-describedby", std::move(element_ids));
+	}
+	String GetAccessibilityDescribedBy() const
+	{
+		return this->template GetAttribute<String>("aria-describedby", "");
+	}
+	void SetAccessibilityControls(String element_ids)
+	{
+		this->SetAttribute("aria-controls", std::move(element_ids));
+	}
+	String GetAccessibilityControls() const
+	{
+		return this->template GetAttribute<String>("aria-controls", "");
+	}
+
+	void SetAccessibilityValue(double value) { this->SetAttribute("aria-valuenow", value); }
+	void SetAccessibilityValueRange(double minimum, double maximum)
+	{
+		this->SetAttribute("aria-valuemin", minimum);
+		this->SetAttribute("aria-valuemax", maximum);
+	}
+	void SetAccessibilityValueText(String text)
+	{
+		this->SetAttribute("aria-valuetext", std::move(text));
+	}
+
 protected:
+	/// Set the native role used when no author-facing role attribute overrides it.
+	void SetDefaultRole(String role) { accessibility_state.SetDefaultRole(std::move(role)); }
+
 	void OnResize() override
 	{
 		ElementType::OnResize();
-		AccessibleElementSupport::OnResize();
+		accessibility_state.MarkDirty(AccessibilityDirtyFlag::Geometry);
 	}
 
 	void OnLayout() override
 	{
 		ElementType::OnLayout();
-		AccessibleElementSupport::OnLayout();
+		accessibility_state.MarkDirty(AccessibilityDirtyFlag::Geometry);
 	}
 
 	void OnAttributeChange(const ElementAttributes& changed_attributes) override
 	{
 		ElementType::OnAttributeChange(changed_attributes);
-		AccessibleElementSupport::OnAttributeChange();
+		accessibility_state.MarkDirty(AccessibilityDirtyFlag::Semantics | AccessibilityDirtyFlag::Subtree);
 	}
 
 	void OnPropertyChange(const PropertyIdSet& changed_properties) override
 	{
 		ElementType::OnPropertyChange(changed_properties);
-		AccessibleElementSupport::OnPropertyChange(changed_properties);
+		AccessibilityDirtyFlag flags = AccessibilityDirtyFlag::Geometry | AccessibilityDirtyFlag::Semantics;
+		if (changed_properties.Contains(PropertyId::Display) || changed_properties.Contains(PropertyId::Visibility))
+			flags |= AccessibilityDirtyFlag::Children | AccessibilityDirtyFlag::Subtree;
+		accessibility_state.MarkDirty(flags);
 	}
 
 	void OnPseudoClassChange(const String& pseudo_class, bool activate) override
 	{
 		ElementType::OnPseudoClassChange(pseudo_class, activate);
-		AccessibleElementSupport::OnPseudoClassChange(pseudo_class);
+		if (pseudo_class == "focus" || pseudo_class == "checked" || pseudo_class == "selected" ||
+			pseudo_class == "disabled")
+		{
+			accessibility_state.MarkDirty(AccessibilityDirtyFlag::Semantics);
+		}
 	}
 
 	void OnChildAdd(Element* child) override
 	{
 		ElementType::OnChildAdd(child);
-		AccessibleElementSupport::OnChildAdd(child);
+		accessibility_state.OnChildAdd(child);
 	}
 
 	void OnChildRemove(Element* child) override
 	{
 		ElementType::OnChildRemove(child);
-		AccessibleElementSupport::OnChildRemove(child);
+		accessibility_state.OnChildRemove(child);
 	}
 
 	ElementAccessibilityState accessibility_state{*this};
-
-private:
-	Element& GetOwnerElement() override { return *this; }
-	const Element& GetOwnerElement() const override { return *this; }
-	ElementAccessibilityState& GetAccessibilityState() override { return accessibility_state; }
-	const ElementAccessibilityState& GetAccessibilityState() const override { return accessibility_state; }
 };
 
 } // namespace Rml

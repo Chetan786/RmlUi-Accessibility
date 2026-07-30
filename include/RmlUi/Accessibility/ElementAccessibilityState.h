@@ -52,7 +52,7 @@ constexpr bool HasAnyAccessibilityDirtyFlag(AccessibilityDirtyFlag value, Access
 
 /// Element-owned accessibility identity, invalidation, and text-selection state.
 ///
-/// This is support machinery for AccessibleElementSupport and the bridge, not
+/// This is support machinery for AccessibleElementAdapter and the bridge, not
 /// an independently owned sidecar. Its lifetime must exactly match its Element.
 class ElementAccessibilityState : private EventListener {
 public:

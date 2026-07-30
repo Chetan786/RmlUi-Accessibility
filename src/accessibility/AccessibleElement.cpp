@@ -50,7 +50,7 @@ void AccessibleElementDocument::OnAttributeChange(const ElementAttributes& chang
 {
 	AccessibleElementAdapter::OnAttributeChange(changed_attributes);
 	if (changed_attributes.count("data-a11y-presentation"))
-		MarkDirty(AccessibilityDirtyFlag::Presentation | AccessibilityDirtyFlag::Subtree);
+		accessibility_state.MarkDirty(AccessibilityDirtyFlag::Presentation | AccessibilityDirtyFlag::Subtree);
 }
 
 void AccessibleElementDocument::RebuildAccessibilityRelations()

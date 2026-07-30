@@ -30,9 +30,9 @@ state owns its documents, intrusive dirty queue, snapshots, pending
 removals/updates, focus, announcements, and worker-thread action queue.
 
 Concrete accessible elements derive from the matching RmlUi class and
-`AccessibleElementSupport`. Every accessible element owns its embedded
-`ElementAccessibilityState`; the support mixin never stores a duplicate state
-pointer. `AccessibleElementDocument` additionally owns
+`AccessibleElementAdapter<T>`, which owns its embedded
+`ElementAccessibilityState` and exposes the typed public API without a
+separate support mixin. `AccessibleElementDocument` additionally owns
 `DocumentAccessibilityState`, which contains bound elements, tracked text,
 relations, radio invalidation, and observed title state.
 

@@ -47,7 +47,7 @@ one allocation and does not require language RTTI.
 ## Attributes
 
 Where both forms are accepted, `data-a11y-*` takes precedence over `aria-*`.
-The typed setters on `AccessibleElementSupport` write the standard `role` and
+The typed setters on `AccessibleElementAdapter` write the standard `role` and
 `aria-*` forms through `Element::SetAttribute`; values therefore use the same
 invalidation path as markup and remain visible to ordinary RmlUi attribute
 queries.
