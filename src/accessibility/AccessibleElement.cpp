@@ -129,7 +129,7 @@ bool AccessibleElementDocument::CollectChangedGeometry(std::vector<Accessibility
 	bool geometry_changed = false;
 	for (ElementAccessibilityState* state : GetDocumentAccessibilityState().bound_elements)
 	{
-		if (!state || !bridge->IsElementIncludedInAccessibilityTree(state->element))
+		if (!state || !bridge->IsElementIncludedInAccessibilityTree(state->owner_element))
 			continue;
 
 		Detail::NodeSnapshot* snapshot = context_state->FindNodeSnapshot(state->GetNodeId());
@@ -137,7 +137,7 @@ bool AccessibleElementDocument::CollectChangedGeometry(std::vector<Accessibility
 			continue;
 
 		Rectanglef bounds;
-		const bool has_bounds = bridge->GetElementBounds(state->element, bounds);
+		const bool has_bounds = bridge->GetElementBounds(state->owner_element, bounds);
 		if (snapshot->has_bounds == has_bounds && (!has_bounds || snapshot->bounds == bounds))
 			continue;
 

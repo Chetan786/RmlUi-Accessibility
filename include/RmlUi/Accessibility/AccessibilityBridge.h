@@ -115,8 +115,6 @@ private:
 		std::vector<AccessibilityNodeId>& inaccessible_node_ids) const;
 	bool GetElementBounds(Element& element, Rectanglef& bounds) const;
 	bool UpdateElementSnapshots(Element& element, std::vector<AccessibilityNodeId>& changed_node_ids);
-	NodeSnapshot BuildNodeSnapshot(Element& element);
-	void AddRadioGroupMetadata(ElementFormControlInput& input, NodeSnapshot& node) const;
 	NodeSnapshot BuildDocumentTextRunSnapshot(Element& element, AccessibilityNodeId node_id) const;
 	NodeSnapshot BuildTextRunSnapshot(ElementFormControlInput& input, AccessibilityNodeId node_id) const;
 	std::vector<NodeSnapshot> BuildTextRunSnapshots(

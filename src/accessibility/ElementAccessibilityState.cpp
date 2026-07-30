@@ -15,9 +15,9 @@ const String state_query_result = "result";
 
 } // namespace
 
-ElementAccessibilityState::ElementAccessibilityState(Element& owner_element) : element(owner_element)
+ElementAccessibilityState::ElementAccessibilityState(Element& element) : owner_element(element)
 {
-	element.AddEventListener(state_query_event, this);
+	owner_element.AddEventListener(state_query_event, this);
 }
 
 ElementAccessibilityState::~ElementAccessibilityState()
@@ -26,7 +26,7 @@ ElementAccessibilityState::~ElementAccessibilityState()
 		Unbind();
 	if (registered_document)
 		registered_document->UnregisterElementState(*this);
-	element.RemoveEventListener(state_query_event, this);
+	owner_element.RemoveEventListener(state_query_event, this);
 }
 
 void ElementAccessibilityState::MarkDirty(AccessibilityDirtyFlag flags)
@@ -53,12 +53,12 @@ void ElementAccessibilityState::InvalidateRadioGroupMembership()
 
 void ElementAccessibilityState::OnChildAdd(Element* child)
 {
-	if (child == &element)
+	if (child == &owner_element)
 	{
 		RegisterWithOwnerDocument();
 		return;
 	}
-	if (!bridge || !child || !element.Contains(child))
+	if (!bridge || !child || !owner_element.Contains(child))
 		return;
 
 	if (registered_document)
@@ -68,7 +68,7 @@ void ElementAccessibilityState::OnChildAdd(Element* child)
 
 void ElementAccessibilityState::RegisterWithOwnerDocument()
 {
-	auto* accessible_document = rmlui_dynamic_cast<AccessibleElementDocument*>(element.GetOwnerDocument());
+	auto* accessible_document = rmlui_dynamic_cast<AccessibleElementDocument*>(owner_element.GetOwnerDocument());
 	DocumentAccessibilityState* document_state =
 		accessible_document ? &accessible_document->GetDocumentAccessibilityState() : nullptr;
 	if (document_state == registered_document)
@@ -105,7 +105,7 @@ void ElementAccessibilityState::Unbind()
 		return;
 	if (registered_document)
 	{
-		registered_document->RemoveRelationSource(&element, true);
+		registered_document->RemoveRelationSource(&owner_element, true);
 		registered_document->DestroyRelations(*this);
 		std::erase(registered_document->bound_elements, this);
 	}
@@ -145,7 +145,7 @@ ElementAccessibilityState* ElementAccessibilityState::Discover(Element& element)
 
 void ElementAccessibilityState::ProcessEvent(Event& event)
 {
-	if (event.GetCurrentElement() != &element)
+	if (event.GetCurrentElement() != &owner_element)
 		return;
 	auto** result = static_cast<ElementAccessibilityState**>(
 		event.GetParameter<void*>(state_query_result, nullptr));
@@ -155,7 +155,7 @@ void ElementAccessibilityState::ProcessEvent(Event& event)
 
 void ElementAccessibilityState::OnChildRemove(Element* child)
 {
-	if (!bridge || !child || child == &element || !element.Contains(child))
+	if (!bridge || !child || child == &owner_element || !owner_element.Contains(child))
 		return;
 
 	if (registered_document)

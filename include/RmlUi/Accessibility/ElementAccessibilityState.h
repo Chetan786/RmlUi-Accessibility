@@ -12,9 +12,11 @@ namespace Rml {
 class AccessibilityBridge;
 class DocumentAccessibilityState;
 class Element;
+class ElementFormControlInput;
 struct AccessibilityRelation;
 namespace Detail {
 class ContextAccessibilityState;
+struct NodeSnapshot;
 }
 
 using AccessibilityNodeId = std::uint64_t;
@@ -113,6 +115,8 @@ private:
 	void Bind(AccessibilityBridge& owner_bridge);
 	void Unbind();
 	void RemoveFromDirtyQueue();
+	Detail::NodeSnapshot BuildNodeSnapshot();
+	void AddRadioGroupMetadata(ElementFormControlInput& input, Detail::NodeSnapshot& node) const;
 	static ElementAccessibilityState* Discover(Element& element);
 	void ProcessEvent(Event& event) override;
 
@@ -124,7 +128,7 @@ private:
 		ElementAccessibilityState* next = nullptr;
 	};
 
-	Element& element;
+	Element& owner_element;
 	DocumentAccessibilityState* registered_document = nullptr;
 	AccessibilityBridge* bridge = nullptr;
 	AccessibilityNodeId node_id = 0;
