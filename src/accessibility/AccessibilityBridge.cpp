@@ -511,7 +511,6 @@ void AccessibilityBridge::RegisterStandardElementSemantics()
 	RegisterElement<AccessibleElementDescriptionList>("dl");
 	RegisterElement<AccessibleElementDescriptionTerm>("dt");
 	RegisterElement<AccessibleElementDescriptionDetails>("dd");
-	RegisterElement<AccessibleElementDisclosure>("summary");
 }
 
 Detail::ContextAccessibilityState* AccessibilityBridge::GetContextState(Context& context)
@@ -800,22 +799,8 @@ bool Detail::ContextAccessibilityState::ProcessPendingActions()
 			handled_action |= target->Focus(true);
 			break;
 		case PendingActionType::Click:
-			if (target_state->GetRole() == "disclosure-triangle")
-			{
-				if (Element* details = target->GetParentNode())
-				{
-					if (details->HasAttribute("open"))
-						details->RemoveAttribute("open");
-					else
-						details->SetAttribute("open", true);
-					handled_action = true;
-				}
-			}
-			else
-			{
-				target->Click();
-				handled_action = true;
-			}
+			target->Click();
+			handled_action = true;
 			break;
 		case PendingActionType::Expand:
 			if (auto* select = rmlui_dynamic_cast<ElementFormControlSelect*>(target); select && !select->IsDisabled())
@@ -823,13 +808,11 @@ bool Detail::ContextAccessibilityState::ProcessPendingActions()
 				select->ShowSelectBox();
 				handled_action = true;
 			}
-			else if (target_state->GetRole() == "disclosure-triangle")
+			else if (target_state->GetRole() == "disclosure-triangle" &&
+				!target->GetAttribute<bool>("aria-expanded", false))
 			{
-				if (Element* details = target->GetParentNode())
-				{
-					details->SetAttribute("open", true);
-					handled_action = true;
-				}
+				target->Click();
+				handled_action = true;
 			}
 			break;
 		case PendingActionType::Collapse:
@@ -838,13 +821,11 @@ bool Detail::ContextAccessibilityState::ProcessPendingActions()
 				select->HideSelectBox();
 				handled_action = true;
 			}
-			else if (target_state->GetRole() == "disclosure-triangle")
+			else if (target_state->GetRole() == "disclosure-triangle" &&
+				target->GetAttribute<bool>("aria-expanded", false))
 			{
-				if (Element* details = target->GetParentNode())
-				{
-					details->RemoveAttribute("open");
-					handled_action = true;
-				}
+				target->Click();
+				handled_action = true;
 			}
 			break;
 		case PendingActionType::Decrement:
@@ -1770,11 +1751,6 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 	{
 		node.has_expanded = true;
 		node.is_expanded = element.GetAttribute<bool>("aria-expanded", false);
-	}
-	else if (node.role == "disclosure-triangle" && element.GetParentNode())
-	{
-		node.has_expanded = true;
-		node.is_expanded = element.GetParentNode()->HasAttribute("open");
 	}
 	if (element.HasAttribute("aria-valuenow"))
 	{

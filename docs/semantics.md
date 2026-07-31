@@ -34,7 +34,6 @@ Calling `RegisterStandardElementSemantics()` additionally registers:
 | `figure`, `figcaption` | figure and caption-derived name |
 | `menu`, `menuitem` | menus and positioned menu items |
 | `dl`, `dt`, `dd` | description-list structure |
-| `summary` | focusable disclosure control for a parent carrying `open` |
 
 These are opt-in defaults because RmlUi permits applications to assign different
 behavior to any tag. `RegisterElement<ElementType>(tag)` can associate the same

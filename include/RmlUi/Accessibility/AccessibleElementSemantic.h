@@ -2,7 +2,6 @@
 
 #include "AccessibleElement.h"
 
-#include <RmlUi/Core/EventListener.h>
 #include <RmlUi/Core/Elements/ElementForm.h>
 
 namespace Rml {
@@ -124,13 +123,5 @@ using AccessibleElementDescriptionList = Detail::AccessibleSemanticElement<Detai
 using AccessibleElementDescriptionTerm = Detail::AccessibleSemanticElement<Detail::SemanticElementKind::DescriptionTerm>;
 using AccessibleElementDescriptionDetails =
 	Detail::AccessibleSemanticElement<Detail::SemanticElementKind::DescriptionDetails>;
-
-class AccessibleElementDisclosure : public AccessibleElement, public EventListener {
-public:
-	RMLUI_RTTI_DefineWithParent(AccessibleElementDisclosure, AccessibleElement)
-	explicit AccessibleElementDisclosure(const String& element_tag);
-	~AccessibleElementDisclosure() override;
-	void ProcessEvent(Event& event) override;
-};
 
 } // namespace Rml

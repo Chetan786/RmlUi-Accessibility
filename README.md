@@ -12,7 +12,7 @@ The plugin currently provides:
 - application and browsable-document presentation modes;
 - incremental live-region and direct announcements;
 - semantic elements including images, links, lists, tables, landmarks,
-  disclosures, form controls, progress indicators, and tab sets; and
+  application-defined disclosures, form controls, progress indicators, and tab sets; and
 - multiple documents and multiple RmlUi contexts/windows.
 
 The Linux implementation is exercised end to end through AccessKit's AT-SPI

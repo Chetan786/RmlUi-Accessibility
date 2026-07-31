@@ -4,6 +4,7 @@
 #include <RmlUi/Accessibility/AccessibleElementSemantic.h>
 
 #include <RmlUi/Core/ElementText.h>
+#include <RmlUi/Core/Input.h>
 
 #include <string>
 
@@ -32,6 +33,55 @@ public:
     RMLUI_RTTI_DefineWithParent(AccessibleSearchInput, Rml::AccessibleElementFormControlInput)
 
     explicit AccessibleSearchInput(const Rml::String& element_tag) : AccessibleElementFormControlInput(element_tag) {}
+};
+
+class DisclosureElement : public Rml::Element, public Rml::EventListener {
+public:
+    RMLUI_RTTI_DefineWithParent(DisclosureElement, Rml::Element)
+
+    explicit DisclosureElement(const Rml::String& element_tag) : Element(element_tag) {
+        SetProperty(Rml::PropertyId::TabIndex, Rml::Property(Rml::Style::TabIndex::Auto));
+        SetAttribute("aria-expanded", false);
+        AddEventListener(Rml::EventId::Click, this, false);
+        AddEventListener(Rml::EventId::Keydown, this, false);
+    }
+
+    ~DisclosureElement() override {
+        RemoveEventListener(Rml::EventId::Click, this, false);
+        RemoveEventListener(Rml::EventId::Keydown, this, false);
+    }
+
+    void ProcessEvent(Rml::Event& event) override {
+        if (event.GetPhase() != Rml::EventPhase::Target)
+            return;
+
+        const bool activate = event == Rml::EventId::Click ||
+            (event == Rml::EventId::Keydown &&
+                (event.GetParameter<int>("key_identifier", 0) == Rml::Input::KI_RETURN ||
+                    event.GetParameter<int>("key_identifier", 0) == Rml::Input::KI_SPACE));
+        if (!activate)
+            return;
+
+        const bool expanded = !GetAttribute<bool>("aria-expanded", false);
+        SetAttribute("aria-expanded", expanded);
+        if (Rml::Element* details = GetParentNode()) {
+            if (expanded)
+                details->SetAttribute("open", true);
+            else
+                details->RemoveAttribute("open");
+        }
+        event.StopPropagation();
+    }
+};
+
+class AccessibleDisclosureElement : public Rml::AccessibleElementAdapter<DisclosureElement> {
+public:
+    RMLUI_RTTI_DefineWithParent(
+        AccessibleDisclosureElement, Rml::AccessibleElementAdapter<DisclosureElement>)
+
+    explicit AccessibleDisclosureElement(const Rml::String& element_tag) : AccessibleElementAdapter(element_tag) {
+        SetAccessibilityRole("disclosure-triangle");
+    }
 };
 
 constexpr auto hello_world_document = R"RML(
@@ -1093,6 +1143,7 @@ bool Application::InitialiseRmlUi() {
     accessibility_bridge_->RegisterStandardElementSemantics();
     accessibility_bridge_->RegisterElement<AccessibleMediaControl>("media-control");
     accessibility_bridge_->RegisterElement<AccessibleSearchInput>("search-input");
+    accessibility_bridge_->RegisterElement<AccessibleDisclosureElement>("summary");
 
     int width = 0;
     int height = 0;
