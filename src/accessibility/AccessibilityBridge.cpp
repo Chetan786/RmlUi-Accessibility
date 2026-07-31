@@ -777,7 +777,7 @@ bool Detail::ContextAccessibilityState::Announce(
 
 	const int log_message_length = static_cast<int>(
 		std::min(message.size(), static_cast<std::size_t>(std::numeric_limits<int>::max())));
-	Log::Message(Log::LT_INFO, "Accessibility direct announcement (%s, submitted=%s): \"%.*s\"",
+	Log::Message(Log::LT_DEBUG, "Accessibility direct announcement (%s, submitted=%s): \"%.*s\"",
 		priority == AccessibilityAnnouncementPriority::Assertive ? "assertive" : "polite", submitted ? "true" : "false",
 		log_message_length, message.begin());
 	return submitted;
@@ -1085,8 +1085,10 @@ void Detail::ContextAccessibilityState::Update()
 		document_node_ids = CollectVisibleDocumentNodeIds();
 		tree_changed |= document_node_ids != published_document_node_ids;
 
+#if defined(RMLUI_ACCESSIBILITY_DEBUG_LOG_UPDATES)
 		if (tree_changed)
 			LogUpdate(pending_node_update_ids);
+#endif
 	}
 
 	const bool focus_changed = UpdateFocusedNodeId();
@@ -2249,7 +2251,7 @@ void ElementAccessibilityState::AppendText(
 void Detail::ContextAccessibilityState::LogUpdate(
 	const std::vector<AccessibilityNodeId>& changed_node_ids) const
 {
-	Log::Message(Log::LT_INFO, "Accessibility tree updated (%zu changed nodes, %zu total):",
+	Log::Message(Log::LT_DEBUG, "Accessibility tree updated (%zu changed nodes, %zu total):",
 		changed_node_ids.size(), node_snapshots.size());
 	for (const AccessibilityNodeId node_id : changed_node_ids)
 	{
@@ -2313,7 +2315,7 @@ void Detail::ContextAccessibilityState::LogUpdate(
 				node->live == LivePoliteness::Assertive ? "assertive" : "off";
 			state += CreateString(" live=%s atomic=%s", live, node->is_live_atomic ? "true" : "false");
 		}
-		Log::Message(Log::LT_INFO, "  node=%llu role=%s name=\"%s\" description=\"%s\"%s bounds=%s children=[%s]",
+		Log::Message(Log::LT_DEBUG, "  node=%llu role=%s name=\"%s\" description=\"%s\"%s bounds=%s children=[%s]",
 			static_cast<unsigned long long>(node->id), node->role.c_str(), node->name.c_str(), node->description.c_str(),
 			state.c_str(), bounds.c_str(), child_ids.c_str());
 	}

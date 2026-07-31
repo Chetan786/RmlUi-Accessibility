@@ -6,6 +6,11 @@ project(rmlui-accessibility
     LANGUAGES CXX
 )
 
+option(RMLUI_ACCESSIBILITY_DEBUG_LOG_UPDATES
+    "Log complete incremental accessibility tree updates at debug level"
+    OFF
+)
+
 include(CTest)
 include(GNUInstallDirs)
 
@@ -162,6 +167,10 @@ target_include_directories(rmlui_accessibility
 
 target_compile_features(rmlui_accessibility PUBLIC cxx_std_20)
 set_target_properties(rmlui_accessibility PROPERTIES CXX_EXTENSIONS OFF)
+target_compile_definitions(rmlui_accessibility
+    PRIVATE
+        $<$<BOOL:${RMLUI_ACCESSIBILITY_DEBUG_LOG_UPDATES}>:RMLUI_ACCESSIBILITY_DEBUG_LOG_UPDATES>
+)
 target_link_libraries(rmlui_accessibility PUBLIC RmlUi::RmlUi accesskit)
 
 add_executable(rmlui_accessibility_example)
