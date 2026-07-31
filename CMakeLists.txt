@@ -156,6 +156,7 @@ target_sources(rmlui_accessibility
         src/accessibility/AccessibleElementImage.cpp
         src/accessibility/AccessibleElementTabSet.cpp
         src/accessibility/ElementAccessibilityState.cpp
+        src/accessibility/DocumentAccessibilityState.cpp
 )
 
 target_include_directories(rmlui_accessibility
