@@ -115,15 +115,7 @@ String GetAccessibleTextValue(const ElementFormControlInput& input)
 	// Password input uses AccessKit's password role, but some AT-SPI clients
 	// still expose the text-run value. Preserve its character count and UTF-8
 	// boundaries while ensuring that the underlying password is never exported.
-	String obscured_value;
-	const char* character = value.data();
-	const char* const end = character + value.size();
-	while (character != end)
-	{
-		obscured_value.push_back('*');
-		character = StringUtilities::SeekForwardUTF8(character + 1, end);
-	}
-	return obscured_value;
+	return String(StringUtilities::LengthUTF8(value), '*');
 }
 
 template <typename TextControl>
