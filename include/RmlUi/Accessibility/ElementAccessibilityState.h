@@ -138,6 +138,7 @@ private:
 	static String GetText(const Element& element, bool include_hidden = false);
 	static void AppendText(
 		const Element& element, const Element* name_root, String& text, bool include_hidden);
+	static bool IsAccessibilityHidden(const Element& element);
 	static bool IsInVisibleDocument(const Element& element);
 	static bool IsIncludedInAccessibilityTree(const Element& element);
 	static Element* FindAccessibleAncestor(Element* element);

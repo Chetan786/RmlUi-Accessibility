@@ -44,11 +44,6 @@ namespace Rml {
 
 namespace {
 
-bool IsAccessibilityHidden(const Element& element)
-{
-	return element.GetAttribute<bool>("aria-hidden", false);
-}
-
 constexpr std::size_t invalid_relation_slot = std::numeric_limits<std::size_t>::max();
 
 int GetNumAccessibilityChildren(const Element& element)
@@ -1308,6 +1303,11 @@ Element* ElementAccessibilityState::FindAccessibleAncestor(Element* element)
 bool ElementAccessibilityState::IsInVisibleDocument() const
 {
 	return IsInVisibleDocument(owner_element);
+}
+
+bool ElementAccessibilityState::IsAccessibilityHidden(const Element& element)
+{
+	return element.GetAttribute<bool>("aria-hidden", false);
 }
 
 bool ElementAccessibilityState::IsInVisibleDocument(const Element& element)
