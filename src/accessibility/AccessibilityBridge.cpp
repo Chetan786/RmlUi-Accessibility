@@ -643,7 +643,39 @@ void Detail::ContextAccessibilityState::RemoveDocument(ElementDocument& removed_
 		return;
 
 	documents.erase(item);
-	DetachDocument(*accessible_document);
+	accessible_document->ClearAccessibilityRelations();
+
+	document_state.UnbindSubtree(*accessible_document);
+	document_state.accessibility_relations_dirty = false;
+	document_state.radio_groups_dirty = false;
+	document_state.observed_title.clear();
+	RMLUI_ASSERT(document_state.bound_elements.empty());
+	RMLUI_ASSERT(document_state.tracked_text_elements.empty());
+	RMLUI_ASSERT(document_state.relation_sources.empty());
+
+	bool tree_changed = false;
+	{
+		const std::lock_guard lock(snapshot_mutex);
+		for (const AccessibilityNodeId node_id : removed_node_ids)
+			tree_changed |= RemoveNodeSnapshot(node_id);
+		removed_node_ids.clear();
+		document_node_ids = CollectVisibleDocumentNodeIds();
+		tree_changed |= document_node_ids != published_document_node_ids;
+	}
+	const bool focus_changed = UpdateFocusedNodeId();
+	if (tree_changed || focus_changed)
+		PublishAccessKitUpdate();
+	{
+		const std::lock_guard lock(snapshot_mutex);
+		pending_node_update_ids.clear();
+	}
+
+	{
+		const std::lock_guard lock(pending_action_mutex);
+		std::erase_if(pending_actions, [this](const PendingAction& action) {
+			return FindNodeSnapshot(action.target) == nullptr;
+		});
+	}
 	document_state.context_state = nullptr;
 }
 
@@ -699,14 +731,11 @@ void AccessibilityBridge::DetachAllContexts()
 		(void)context;
 		while (!context_state.documents.empty())
 		{
-			auto* accessible_document =
-				rmlui_dynamic_cast<AccessibleElementDocument*>(context_state.documents.back().get());
-			context_state.documents.pop_back();
-			if (accessible_document)
-			{
-				context_state.DetachDocument(*accessible_document);
-				accessible_document->GetDocumentAccessibilityState().context_state = nullptr;
-			}
+			auto* document = rmlui_dynamic_cast<ElementDocument*>(context_state.documents.back().get());
+			if (!document)
+				context_state.documents.pop_back();
+			else
+				context_state.RemoveDocument(*document);
 		}
 	}
 	context_states.clear();
@@ -1101,47 +1130,6 @@ void DocumentAccessibilityState::UnbindSubtree(Element& element)
 
 	if (ElementAccessibilityState* state = FindElementState(element))
 		state->Unbind();
-}
-
-void Detail::ContextAccessibilityState::DetachDocument(AccessibleElementDocument& accessible_document)
-{
-	DocumentAccessibilityState& document_state = accessible_document.GetDocumentAccessibilityState();
-	if (document_state.context_state != this)
-		return;
-
-	accessible_document.ClearAccessibilityRelations();
-
-	document_state.UnbindSubtree(accessible_document);
-	document_state.accessibility_relations_dirty = false;
-	document_state.radio_groups_dirty = false;
-	document_state.observed_title.clear();
-	RMLUI_ASSERT(document_state.bound_elements.empty());
-	RMLUI_ASSERT(document_state.tracked_text_elements.empty());
-	RMLUI_ASSERT(document_state.relation_sources.empty());
-
-	bool tree_changed = false;
-	{
-		const std::lock_guard lock(snapshot_mutex);
-		for (const AccessibilityNodeId node_id : removed_node_ids)
-			tree_changed |= RemoveNodeSnapshot(node_id);
-		removed_node_ids.clear();
-		document_node_ids = CollectVisibleDocumentNodeIds();
-		tree_changed |= document_node_ids != published_document_node_ids;
-	}
-	const bool focus_changed = UpdateFocusedNodeId();
-	if (tree_changed || focus_changed)
-		PublishAccessKitUpdate();
-	{
-		const std::lock_guard lock(snapshot_mutex);
-		pending_node_update_ids.clear();
-	}
-
-	{
-		const std::lock_guard lock(pending_action_mutex);
-		std::erase_if(pending_actions, [this](const PendingAction& action) {
-			return FindNodeSnapshot(action.target) == nullptr;
-		});
-	}
 }
 
 ElementAccessibilityState* ElementAccessibilityState::Find(Element& element)

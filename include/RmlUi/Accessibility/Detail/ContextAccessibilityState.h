@@ -186,7 +186,6 @@ public:
 	void PublishAccessKitUpdate();
 	void AddDocument(ElementDocument& document);
 	void RemoveDocument(ElementDocument& document);
-	void DetachDocument(AccessibleElementDocument& document);
 	Element* FindElementByNodeId(Element& element, AccessibilityNodeId node_id) const;
 	AccessibilityNodeId GetFocusedNodeId() const;
 	bool UpdateFocusedNodeId();
