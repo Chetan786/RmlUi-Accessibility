@@ -85,17 +85,17 @@ Element* GetRadioGroupScope(ElementFormControlInput& input)
 	return ancestor ? ancestor : input.GetOwnerDocument();
 }
 
-bool IsSingleLineTextInputRole(const String& role)
+bool IsSingleLineTextInputRole(Detail::AccessibilityRole role)
 {
 	return role == "text-input" || role == "password-input";
 }
 
-bool IsTextInputRole(const String& role)
+bool IsTextInputRole(Detail::AccessibilityRole role)
 {
 	return IsSingleLineTextInputRole(role) || role == "multiline-text-input";
 }
 
-bool IsDocumentTextRole(const String& role)
+bool IsDocumentTextRole(Detail::AccessibilityRole role)
 {
 	return role == "heading" || role == "paragraph" || role == "tab" || role == "tab-panel" ||
 		role == "status" || role == "alert";
@@ -194,109 +194,63 @@ bool ConvertTextRunOffsetToTextAreaOffset(
 	return true;
 }
 
-accesskit_role ToAccessKitRole(const String& role)
+accesskit_role ToAccessKitRole(Detail::AccessibilityRole role)
 {
-	if (role == "document")
-		return ACCESSKIT_ROLE_DOCUMENT;
-	if (role == "application")
-		return ACCESSKIT_ROLE_APPLICATION;
-	if (role == "heading")
-		return ACCESSKIT_ROLE_HEADING;
-	if (role == "image")
-		return ACCESSKIT_ROLE_IMAGE;
-	if (role == "link")
-		return ACCESSKIT_ROLE_LINK;
-	if (role == "list")
-		return ACCESSKIT_ROLE_LIST;
-	if (role == "list-item")
-		return ACCESSKIT_ROLE_LIST_ITEM;
-	if (role == "separator")
-		return ACCESSKIT_ROLE_SPLITTER;
-	if (role == "group")
-		return ACCESSKIT_ROLE_GROUP;
-	if (role == "legend")
-		return ACCESSKIT_ROLE_LEGEND;
-	if (role == "table")
-		return ACCESSKIT_ROLE_TABLE;
-	if (role == "caption")
-		return ACCESSKIT_ROLE_CAPTION;
-	if (role == "row")
-		return ACCESSKIT_ROLE_ROW;
-	if (role == "cell")
-		return ACCESSKIT_ROLE_CELL;
-	if (role == "row-header")
-		return ACCESSKIT_ROLE_ROW_HEADER;
-	if (role == "column-header")
-		return ACCESSKIT_ROLE_COLUMN_HEADER;
-	if (role == "row-group")
-		return ACCESSKIT_ROLE_ROW_GROUP;
-	if (role == "main")
-		return ACCESSKIT_ROLE_MAIN;
-	if (role == "navigation")
-		return ACCESSKIT_ROLE_NAVIGATION;
-	if (role == "section")
-		return ACCESSKIT_ROLE_SECTION;
-	if (role == "article")
-		return ACCESSKIT_ROLE_ARTICLE;
-	if (role == "complementary")
-		return ACCESSKIT_ROLE_COMPLEMENTARY;
-	if (role == "header")
-		return ACCESSKIT_ROLE_HEADER;
-	if (role == "footer")
-		return ACCESSKIT_ROLE_FOOTER;
-	if (role == "figure")
-		return ACCESSKIT_ROLE_FIGURE;
-	if (role == "figure-caption")
-		return ACCESSKIT_ROLE_FIGURE_CAPTION;
-	if (role == "form")
-		return ACCESSKIT_ROLE_FORM;
-	if (role == "menu")
-		return ACCESSKIT_ROLE_MENU;
-	if (role == "menu-item")
-		return ACCESSKIT_ROLE_MENU_ITEM;
-	if (role == "description-list")
-		return ACCESSKIT_ROLE_DESCRIPTION_LIST;
-	if (role == "disclosure-triangle")
-		return ACCESSKIT_ROLE_DISCLOSURE_TRIANGLE;
-	if (role == "paragraph")
-		return ACCESSKIT_ROLE_PARAGRAPH;
-	if (role == "button")
-		return ACCESSKIT_ROLE_BUTTON;
-	if (role == "checkbox")
-		return ACCESSKIT_ROLE_CHECK_BOX;
-	if (role == "radio-button")
-		return ACCESSKIT_ROLE_RADIO_BUTTON;
-	if (role == "radio-group")
-		return ACCESSKIT_ROLE_RADIO_GROUP;
-	if (role == "slider")
-		return ACCESSKIT_ROLE_SLIDER;
-	if (role == "progress-indicator")
-		return ACCESSKIT_ROLE_PROGRESS_INDICATOR;
-	if (role == "text-input")
-		return ACCESSKIT_ROLE_TEXT_INPUT;
-	if (role == "password-input")
-		return ACCESSKIT_ROLE_PASSWORD_INPUT;
-	if (role == "multiline-text-input")
-		return ACCESSKIT_ROLE_MULTILINE_TEXT_INPUT;
-	if (role == "text-run")
-		return ACCESSKIT_ROLE_TEXT_RUN;
-	if (role == "status")
-		return ACCESSKIT_ROLE_STATUS;
-	if (role == "alert")
-		return ACCESSKIT_ROLE_ALERT;
-	if (role == "combo-box")
-		return ACCESSKIT_ROLE_COMBO_BOX;
-	if (role == "menu-list-popup")
-		return ACCESSKIT_ROLE_MENU_LIST_POPUP;
-	if (role == "menu-list-option")
-		return ACCESSKIT_ROLE_MENU_LIST_OPTION;
-	if (role == "tab")
-		return ACCESSKIT_ROLE_TAB;
-	if (role == "tab-list")
-		return ACCESSKIT_ROLE_TAB_LIST;
-	if (role == "tab-panel")
-		return ACCESSKIT_ROLE_TAB_PANEL;
-
+	switch (role)
+	{
+	case Detail::AccessibilityRole::Document: return ACCESSKIT_ROLE_DOCUMENT;
+	case Detail::AccessibilityRole::Application: return ACCESSKIT_ROLE_APPLICATION;
+	case Detail::AccessibilityRole::Heading: return ACCESSKIT_ROLE_HEADING;
+	case Detail::AccessibilityRole::Image: return ACCESSKIT_ROLE_IMAGE;
+	case Detail::AccessibilityRole::Link: return ACCESSKIT_ROLE_LINK;
+	case Detail::AccessibilityRole::List: return ACCESSKIT_ROLE_LIST;
+	case Detail::AccessibilityRole::ListItem: return ACCESSKIT_ROLE_LIST_ITEM;
+	case Detail::AccessibilityRole::Separator: return ACCESSKIT_ROLE_SPLITTER;
+	case Detail::AccessibilityRole::Group: return ACCESSKIT_ROLE_GROUP;
+	case Detail::AccessibilityRole::Legend: return ACCESSKIT_ROLE_LEGEND;
+	case Detail::AccessibilityRole::Table: return ACCESSKIT_ROLE_TABLE;
+	case Detail::AccessibilityRole::Caption: return ACCESSKIT_ROLE_CAPTION;
+	case Detail::AccessibilityRole::Row: return ACCESSKIT_ROLE_ROW;
+	case Detail::AccessibilityRole::Cell: return ACCESSKIT_ROLE_CELL;
+	case Detail::AccessibilityRole::RowHeader: return ACCESSKIT_ROLE_ROW_HEADER;
+	case Detail::AccessibilityRole::ColumnHeader: return ACCESSKIT_ROLE_COLUMN_HEADER;
+	case Detail::AccessibilityRole::RowGroup: return ACCESSKIT_ROLE_ROW_GROUP;
+	case Detail::AccessibilityRole::Main: return ACCESSKIT_ROLE_MAIN;
+	case Detail::AccessibilityRole::Navigation: return ACCESSKIT_ROLE_NAVIGATION;
+	case Detail::AccessibilityRole::Section: return ACCESSKIT_ROLE_SECTION;
+	case Detail::AccessibilityRole::Article: return ACCESSKIT_ROLE_ARTICLE;
+	case Detail::AccessibilityRole::Complementary: return ACCESSKIT_ROLE_COMPLEMENTARY;
+	case Detail::AccessibilityRole::Header: return ACCESSKIT_ROLE_HEADER;
+	case Detail::AccessibilityRole::Footer: return ACCESSKIT_ROLE_FOOTER;
+	case Detail::AccessibilityRole::Figure: return ACCESSKIT_ROLE_FIGURE;
+	case Detail::AccessibilityRole::FigureCaption: return ACCESSKIT_ROLE_FIGURE_CAPTION;
+	case Detail::AccessibilityRole::Form: return ACCESSKIT_ROLE_FORM;
+	case Detail::AccessibilityRole::Menu: return ACCESSKIT_ROLE_MENU;
+	case Detail::AccessibilityRole::MenuItem: return ACCESSKIT_ROLE_MENU_ITEM;
+	case Detail::AccessibilityRole::DescriptionList: return ACCESSKIT_ROLE_DESCRIPTION_LIST;
+	case Detail::AccessibilityRole::DisclosureTriangle: return ACCESSKIT_ROLE_DISCLOSURE_TRIANGLE;
+	case Detail::AccessibilityRole::Paragraph: return ACCESSKIT_ROLE_PARAGRAPH;
+	case Detail::AccessibilityRole::Button: return ACCESSKIT_ROLE_BUTTON;
+	case Detail::AccessibilityRole::Checkbox: return ACCESSKIT_ROLE_CHECK_BOX;
+	case Detail::AccessibilityRole::RadioButton: return ACCESSKIT_ROLE_RADIO_BUTTON;
+	case Detail::AccessibilityRole::RadioGroup: return ACCESSKIT_ROLE_RADIO_GROUP;
+	case Detail::AccessibilityRole::Slider: return ACCESSKIT_ROLE_SLIDER;
+	case Detail::AccessibilityRole::ProgressIndicator: return ACCESSKIT_ROLE_PROGRESS_INDICATOR;
+	case Detail::AccessibilityRole::TextInput: return ACCESSKIT_ROLE_TEXT_INPUT;
+	case Detail::AccessibilityRole::PasswordInput: return ACCESSKIT_ROLE_PASSWORD_INPUT;
+	case Detail::AccessibilityRole::MultilineTextInput: return ACCESSKIT_ROLE_MULTILINE_TEXT_INPUT;
+	case Detail::AccessibilityRole::TextRun: return ACCESSKIT_ROLE_TEXT_RUN;
+	case Detail::AccessibilityRole::Status: return ACCESSKIT_ROLE_STATUS;
+	case Detail::AccessibilityRole::Alert: return ACCESSKIT_ROLE_ALERT;
+	case Detail::AccessibilityRole::ComboBox: return ACCESSKIT_ROLE_COMBO_BOX;
+	case Detail::AccessibilityRole::MenuListPopup: return ACCESSKIT_ROLE_MENU_LIST_POPUP;
+	case Detail::AccessibilityRole::MenuListOption: return ACCESSKIT_ROLE_MENU_LIST_OPTION;
+	case Detail::AccessibilityRole::Tab: return ACCESSKIT_ROLE_TAB;
+	case Detail::AccessibilityRole::TabList: return ACCESSKIT_ROLE_TAB_LIST;
+	case Detail::AccessibilityRole::TabPanel: return ACCESSKIT_ROLE_TAB_PANEL;
+	case Detail::AccessibilityRole::None:
+	case Detail::AccessibilityRole::GenericContainer: return ACCESSKIT_ROLE_GENERIC_CONTAINER;
+	}
 	return ACCESSKIT_ROLE_GENERIC_CONTAINER;
 }
 
@@ -304,7 +258,7 @@ Detail::NodeSnapshot BuildTextRunNode(AccessibilityNodeId node_id, String value)
 {
 	Detail::NodeSnapshot node;
 	node.id = node_id;
-	node.role = "text-run";
+	node.role = Detail::AccessibilityRole::TextRun;
 	node.value = std::move(value);
 
 	const char* character = node.value.data();
@@ -795,7 +749,7 @@ bool Detail::ContextAccessibilityState::ProcessPendingActions()
 				select->ShowSelectBox();
 				handled_action = true;
 			}
-			else if (target_state->GetRole() == "disclosure-triangle" &&
+			else if (target_state->GetRoleValue() == "disclosure-triangle" &&
 				!target->GetAttribute<bool>("aria-expanded", false))
 			{
 				target->Click();
@@ -808,7 +762,7 @@ bool Detail::ContextAccessibilityState::ProcessPendingActions()
 				select->HideSelectBox();
 				handled_action = true;
 			}
-			else if (target_state->GetRole() == "disclosure-triangle" &&
+			else if (target_state->GetRoleValue() == "disclosure-triangle" &&
 				target->GetAttribute<bool>("aria-expanded", false))
 			{
 				target->Click();
@@ -920,7 +874,7 @@ void Detail::ContextAccessibilityState::Update()
 		{
 			for (ElementAccessibilityState* state : document_state.bound_elements)
 			{
-				if (state && IsDocumentTextRole(state->GetRole()) &&
+				if (state && IsDocumentTextRole(state->GetRoleValue()) &&
 					state->document_text_run_node_id == 0)
 				state->document_text_run_node_id = bridge.next_node_id++;
 			}
@@ -943,7 +897,7 @@ void Detail::ContextAccessibilityState::Update()
 		{
 			for (ElementAccessibilityState* state : document_state.bound_elements)
 			{
-				if (state && state->GetRole() == "radio-button")
+				if (state && state->GetRoleValue() == "radio-button")
 					state->MarkDirty(AccessibilityDirtyFlag::Semantics);
 			}
 			document_state.radio_groups_dirty = false;
@@ -1336,7 +1290,7 @@ bool ElementAccessibilityState::IsIncludedInAccessibilityTree(const Element& ele
 {
 	const ElementAccessibilityState* state = Find(element);
 	return state && state->node_id != 0 && IsInVisibleDocument(element) && !IsAccessibilityHidden(element) &&
-		!GetRole(element).empty();
+		GetRoleValue(element) != Detail::AccessibilityRole::None;
 }
 
 void DocumentAccessibilityState::ReconcileAccessibleSubtree(Element& element,
@@ -1347,7 +1301,7 @@ void DocumentAccessibilityState::ReconcileAccessibleSubtree(Element& element,
 	{
 		if (state->IsIncludedInAccessibilityTree())
 			affected_elements.push_back(&element);
-		else if (!state->GetRole().empty())
+		else if (state->GetRoleValue() != Detail::AccessibilityRole::None)
 		{
 			inaccessible_node_ids.push_back(state->node_id);
 			for (const AccessibilityNodeId text_run_node_id : state->text_run_node_ids)
@@ -1433,7 +1387,7 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 	};
 	Detail::NodeSnapshot node;
 	node.id = node_id;
-	node.role = GetRole(element);
+	node.role = GetRoleValue(element);
 	const bool has_document_text_run = IsDocumentTextRole(node.role) &&
 		GetPresentationMode(element) == AccessibilityPresentationMode::Document;
 	if (has_document_text_run && document_text_run_node_id == 0)
@@ -1685,7 +1639,7 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 			for (int i = 0; i < parent->GetNumChildren(); ++i)
 			{
 				Element* sibling = parent->GetChild(i);
-				if (sibling && GetRole(*sibling) == node.role)
+				if (sibling && GetRoleValue(*sibling) == node.role)
 				{
 					if (sibling == &element)
 						position = size;
@@ -1705,7 +1659,7 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 			for (int i = 0; i < parent->GetNumChildren(); ++i)
 			{
 				Element* sibling = parent->GetChild(i);
-				if (sibling && GetRole(*sibling) == "row")
+				if (sibling && GetRoleValue(*sibling) == "row")
 				{
 					if (sibling == &element)
 						index = count;
@@ -1726,7 +1680,8 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 			for (int i = 0; i < row->GetNumChildren(); ++i)
 			{
 				Element* sibling = row->GetChild(i);
-				const String sibling_role = sibling ? GetRole(*sibling) : String{};
+				const Detail::AccessibilityRole sibling_role = sibling ?
+					GetRoleValue(*sibling) : Detail::AccessibilityRole::None;
 				if (sibling && (sibling_role == "cell" || sibling_role == "row-header" || sibling_role == "column-header"))
 				{
 					if (sibling == &element)
@@ -1775,7 +1730,7 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 		for (AccessibilityNodeId child_id : node.children)
 		{
 			Element* child = FindElementByNodeId(element, child_id);
-			if (child && GetRole(*child) == "radio-button")
+			if (child && GetRoleValue(*child) == "radio-button")
 				++node.size_of_set;
 		}
 	}
@@ -1900,7 +1855,7 @@ void ElementAccessibilityState::AppendDocumentTextRunChildren(
 		if (!child || !IsInVisibleDocument(*child))
 			continue;
 
-		const String role = GetRole(*child);
+		const Detail::AccessibilityRole role = GetRoleValue(*child);
 		if (IsDocumentTextRole(role))
 		{
 			if (ElementAccessibilityState* state = Find(*child))
@@ -1985,7 +1940,12 @@ bool Detail::ContextAccessibilityState::RemoveNodeSnapshot(AccessibilityNodeId n
 
 String ElementAccessibilityState::GetRole() const
 {
-	return GetRole(owner_element);
+	return String(Detail::GetAccessibilityRoleName(GetRoleValue()));
+}
+
+Detail::AccessibilityRole ElementAccessibilityState::GetRoleValue() const
+{
+	return GetRoleValue(owner_element);
 }
 
 String ElementAccessibilityState::GetName() const
@@ -2005,61 +1965,67 @@ String ElementAccessibilityState::GetText(bool include_hidden) const
 
 String ElementAccessibilityState::GetRole(const Element& element)
 {
+	return String(Detail::GetAccessibilityRoleName(GetRoleValue(element)));
+}
+
+Detail::AccessibilityRole ElementAccessibilityState::GetRoleValue(const Element& element)
+{
 	const String explicit_role = element.GetAttribute<String>("role", "");
 	if (!explicit_role.empty())
-		return explicit_role;
+		return Detail::ParseAccessibilityRole(explicit_role);
 	if (element.GetTagName() == "th" && element.GetAttribute<String>("scope", "col") == "row")
-		return "row-header";
+		return Detail::AccessibilityRole::RowHeader;
 	if (const ElementAccessibilityState* state = Find(element);
-		state && !state->default_role.empty())
+		state && state->default_role != Detail::AccessibilityRole::None)
 		return state->default_role;
 
 	const String& tag = element.GetTagName();
 	if (tag == "body")
-		return GetPresentationMode(element) == AccessibilityPresentationMode::Document ? "document" : "application";
+		return GetPresentationMode(element) == AccessibilityPresentationMode::Document ?
+			Detail::AccessibilityRole::Document : Detail::AccessibilityRole::Application;
 	if (tag == "button")
-		return "button";
+		return Detail::AccessibilityRole::Button;
 	if (tag == "input" && (element.GetAttribute<String>("type", "text") == "button" ||
 		element.GetAttribute<String>("type", "text") == "submit"))
-		return "button";
+		return Detail::AccessibilityRole::Button;
 	if (tag == "input" && element.GetAttribute<String>("type", "text") == "checkbox")
-		return "checkbox";
+		return Detail::AccessibilityRole::Checkbox;
 	if (tag == "input" && element.GetAttribute<String>("type", "text") == "radio")
-		return "radio-button";
+		return Detail::AccessibilityRole::RadioButton;
 	if (tag == "input" && element.GetAttribute<String>("type", "text") == "range")
-		return "slider";
+		return Detail::AccessibilityRole::Slider;
 	if (tag == "input" && element.GetAttribute<String>("type", "text") == "text")
-		return "text-input";
+		return Detail::AccessibilityRole::TextInput;
 	if (tag == "input" && element.GetAttribute<String>("type", "text") == "password")
-		return "password-input";
+		return Detail::AccessibilityRole::PasswordInput;
 	if (tag == "textarea")
-		return "multiline-text-input";
+		return Detail::AccessibilityRole::MultilineTextInput;
 	if (tag == "img")
 	{
 		const String alt = element.GetAttribute<String>("alt", "");
 		const String label = element.GetAttribute<String>("aria-label", "");
-		return (!alt.empty() || !label.empty()) ? "image" : String{};
+		return (!alt.empty() || !label.empty()) ? Detail::AccessibilityRole::Image : Detail::AccessibilityRole::None;
 	}
 	if (tag == "progress" || tag == "progressbar")
-		return "progress-indicator";
+		return Detail::AccessibilityRole::ProgressIndicator;
 	if (tag == "select")
-		return "combo-box";
+		return Detail::AccessibilityRole::ComboBox;
 	if (tag == "selectbox")
-		return "menu-list-popup";
+		return Detail::AccessibilityRole::MenuListPopup;
 	if (tag == "option")
-		return "menu-list-option";
+		return Detail::AccessibilityRole::MenuListOption;
 	if (tag == "tabs")
-		return "tab-list";
+		return Detail::AccessibilityRole::TabList;
 	if (tag == "tab")
-		return "tab";
+		return Detail::AccessibilityRole::Tab;
 	if (tag == "panel")
-		return "tab-panel";
+		return Detail::AccessibilityRole::TabPanel;
 	if (tag == "p")
-		return "paragraph";
+		return Detail::AccessibilityRole::Paragraph;
 	if (tag.size() == 2 && tag[0] == 'h' && tag[1] >= '1' && tag[1] <= '6')
-		return "heading";
+		return Detail::AccessibilityRole::Heading;
 
-	return {};
+	return Detail::AccessibilityRole::None;
 }
 
 AccessibilityPresentationMode ElementAccessibilityState::GetPresentationMode(const Element& element)
@@ -2083,7 +2049,7 @@ String ElementAccessibilityState::GetName(const Element& element)
 	if (has_relation)
 		return related_name;
 
-	const String role = GetRole(element);
+	const Detail::AccessibilityRole role = GetRoleValue(element);
 	if (role == "document" || role == "application")
 	{
 		if (const ElementDocument* owner_document = element.GetOwnerDocument())
@@ -2099,7 +2065,7 @@ String ElementAccessibilityState::GetName(const Element& element)
 		for (int i = 0; i < element.GetNumChildren(); ++i)
 		{
 			Element* child = element.GetChild(i);
-			if (child && GetRole(*child) == "figure-caption")
+			if (child && GetRoleValue(*child) == "figure-caption")
 				return GetText(*child, true);
 		}
 	}
@@ -2191,7 +2157,7 @@ void ElementAccessibilityState::AppendText(
 			continue;
 		}
 
-		if (child != name_root && !GetRole(*child).empty())
+		if (child != name_root && GetRoleValue(*child) != Detail::AccessibilityRole::None)
 			continue;
 
 		AppendText(*child, name_root, text, include_hidden);
@@ -2266,7 +2232,8 @@ void Detail::ContextAccessibilityState::LogUpdate(
 			state += CreateString(" live=%s atomic=%s", live, node->is_live_atomic ? "true" : "false");
 		}
 		Log::Message(Log::LT_DEBUG, "  node=%llu role=%s name=\"%s\" description=\"%s\"%s bounds=%s children=[%s]",
-			static_cast<unsigned long long>(node->id), node->role.c_str(), node->name.c_str(), node->description.c_str(),
+			static_cast<unsigned long long>(node->id), Detail::GetAccessibilityRoleName(node->role).begin(),
+			node->name.c_str(), node->description.c_str(),
 			state.c_str(), bounds.c_str(), child_ids.c_str());
 	}
 }

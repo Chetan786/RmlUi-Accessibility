@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Detail/AccessibilityRole.h"
+
 #include <cstdint>
 #include <utility>
 
@@ -134,6 +136,8 @@ private:
 	void AppendSnapshotChildren(Element& element, Vector<AccessibilityNodeId>& children) const;
 	void AppendDocumentTextRunChildren(Element& element, Vector<AccessibilityNodeId>& children);
 	static String GetRole(const Element& element);
+	Detail::AccessibilityRole GetRoleValue() const;
+	static Detail::AccessibilityRole GetRoleValue(const Element& element);
 	static AccessibilityPresentationMode GetPresentationMode(const Element& element);
 	static String GetName(const Element& element);
 	static String GetDescription(const Element& element);
@@ -167,7 +171,7 @@ private:
 	Element& owner_element;
 	DocumentAccessibilityState* registered_document = nullptr;
 	AccessibilityNodeId node_id = 0;
-	String default_role;
+	Detail::AccessibilityRole default_role = Detail::AccessibilityRole::None;
 	Vector<AccessibilityNodeId> text_run_node_ids;
 	AccessibilityNodeId document_text_run_node_id = 0;
 	AccessibilityDirtyFlag dirty_flags = AccessibilityDirtyFlag::None;

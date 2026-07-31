@@ -31,9 +31,10 @@ ElementAccessibilityState::~ElementAccessibilityState()
 
 void ElementAccessibilityState::SetDefaultRole(String role)
 {
-	if (default_role == role)
+	const Detail::AccessibilityRole role_value = Detail::ParseAccessibilityRole(role);
+	if (default_role == role_value)
 		return;
-	default_role = std::move(role);
+	default_role = role_value;
 	MarkDirty(AccessibilityDirtyFlag::Semantics | AccessibilityDirtyFlag::Subtree);
 }
 

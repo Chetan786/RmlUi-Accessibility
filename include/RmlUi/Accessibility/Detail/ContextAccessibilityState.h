@@ -87,7 +87,7 @@ struct NodeSnapshot {
 	bool HasTextSelectionData() const { return std::holds_alternative<TextSelectionData>(role_data); }
 
 	AccessibilityNodeId id = 0;
-	String role;
+	AccessibilityRole role = AccessibilityRole::None;
 	String name;
 	String description;
 	String value;
