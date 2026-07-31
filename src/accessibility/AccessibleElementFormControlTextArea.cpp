@@ -113,7 +113,7 @@ bool AccessibleElementFormControlTextArea::HandleVerticalNavigation(int directio
 	}
 	column = caret - line_start;
 
-	std::vector<int> line_starts{0};
+	Vector<int> line_starts{0};
 	for (int index = 0; index < character_count; ++index)
 	{
 		const int byte_index = StringUtilities::ConvertCharacterOffsetToByteOffset(value, index);

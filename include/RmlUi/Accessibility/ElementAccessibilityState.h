@@ -120,16 +120,16 @@ private:
 	bool IsInVisibleDocument() const;
 	bool IsIncludedInAccessibilityTree() const;
 	bool GetBounds(Rectanglef& bounds) const;
-	bool UpdateSnapshots(std::vector<AccessibilityNodeId>& changed_node_ids);
+	bool UpdateSnapshots(Vector<AccessibilityNodeId>& changed_node_ids);
 	Detail::NodeSnapshot BuildNodeSnapshot();
 	Detail::NodeSnapshot BuildDocumentTextRunSnapshot(AccessibilityNodeId text_run_node_id) const;
 	Detail::NodeSnapshot BuildTextRunSnapshot(
 		ElementFormControlInput& input, AccessibilityNodeId text_run_node_id) const;
-	std::vector<Detail::NodeSnapshot> BuildTextRunSnapshots(
-		ElementFormControlTextArea& text_area, const std::vector<AccessibilityNodeId>& node_ids) const;
+	Vector<Detail::NodeSnapshot> BuildTextRunSnapshots(
+		ElementFormControlTextArea& text_area, const Vector<AccessibilityNodeId>& node_ids) const;
 	void AddRadioGroupMetadata(ElementFormControlInput& input, Detail::NodeSnapshot& node) const;
-	void AppendSnapshotChildren(Element& element, std::vector<AccessibilityNodeId>& children) const;
-	void AppendDocumentTextRunChildren(Element& element, std::vector<AccessibilityNodeId>& children);
+	void AppendSnapshotChildren(Element& element, Vector<AccessibilityNodeId>& children) const;
+	void AppendDocumentTextRunChildren(Element& element, Vector<AccessibilityNodeId>& children);
 	static String GetRole(const Element& element);
 	static AccessibilityPresentationMode GetPresentationMode(const Element& element);
 	static String GetName(const Element& element);
@@ -158,7 +158,7 @@ private:
 	DocumentAccessibilityState* registered_document = nullptr;
 	AccessibilityNodeId node_id = 0;
 	String default_role;
-	std::vector<AccessibilityNodeId> text_run_node_ids;
+	Vector<AccessibilityNodeId> text_run_node_ids;
 	AccessibilityNodeId document_text_run_node_id = 0;
 	AccessibilityDirtyFlag dirty_flags = AccessibilityDirtyFlag::None;
 	// Canonical selection exposed to AccessKit. This may briefly differ from

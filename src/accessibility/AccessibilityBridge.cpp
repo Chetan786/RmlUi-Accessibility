@@ -163,7 +163,7 @@ bool SetTextSelection(TextControl& control, std::size_t anchor, std::size_t focu
 
 bool ConvertTextRunOffsetToTextAreaOffset(
 	ElementFormControlTextArea& text_area, AccessibilityNodeId container_node_id,
-	const std::vector<AccessibilityNodeId>& text_run_node_ids,
+	const Vector<AccessibilityNodeId>& text_run_node_ids,
 	AccessibilityNodeId node_id, std::size_t run_offset, std::size_t& result)
 {
 	const String& value = text_area.GetValue();
@@ -910,8 +910,8 @@ bool Detail::ContextAccessibilityState::ProcessPendingActions()
 
 void Detail::ContextAccessibilityState::Update()
 {
-	std::vector<Element*> affected_elements;
-	std::vector<AccessibilityNodeId> inaccessible_node_ids;
+	Vector<Element*> affected_elements;
+	Vector<AccessibilityNodeId> inaccessible_node_ids;
 	if (documents.empty())
 		return;
 
@@ -1346,8 +1346,8 @@ bool ElementAccessibilityState::IsIncludedInAccessibilityTree(const Element& ele
 }
 
 void DocumentAccessibilityState::ReconcileAccessibleSubtree(Element& element,
-	std::vector<Element*>& affected_elements,
-	std::vector<AccessibilityNodeId>& inaccessible_node_ids)
+	Vector<Element*>& affected_elements,
+	Vector<AccessibilityNodeId>& inaccessible_node_ids)
 {
 	if (ElementAccessibilityState* state = FindElementState(element); state && state->node_id != 0)
 	{
@@ -1373,7 +1373,7 @@ bool ElementAccessibilityState::GetBounds(Rectanglef& bounds) const
 	return ElementUtilities::GetBoundingBox(bounds, &owner_element, BoxArea::Border);
 }
 
-bool ElementAccessibilityState::UpdateSnapshots(std::vector<AccessibilityNodeId>& changed_node_ids)
+bool ElementAccessibilityState::UpdateSnapshots(Vector<AccessibilityNodeId>& changed_node_ids)
 {
 	Element& element = owner_element;
 	if (!IsIncludedInAccessibilityTree())
@@ -1383,7 +1383,7 @@ bool ElementAccessibilityState::UpdateSnapshots(std::vector<AccessibilityNodeId>
 	if (!context_state)
 		return false;
 
-	const std::vector<AccessibilityNodeId> old_text_run_node_ids = text_run_node_ids;
+	const Vector<AccessibilityNodeId> old_text_run_node_ids = text_run_node_ids;
 	const AccessibilityNodeId old_document_text_run_node_id = document_text_run_node_id;
 	Detail::NodeSnapshot node = BuildNodeSnapshot();
 	const bool has_text_run = IsTextInputRole(node.role);
@@ -1842,10 +1842,10 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildTextRunSnapshot(
 	return BuildTextRunNode(text_run_node_id, GetAccessibleTextValue(input));
 }
 
-std::vector<Detail::NodeSnapshot> ElementAccessibilityState::BuildTextRunSnapshots(
-	ElementFormControlTextArea& text_area, const std::vector<AccessibilityNodeId>& node_ids) const
+Vector<Detail::NodeSnapshot> ElementAccessibilityState::BuildTextRunSnapshots(
+	ElementFormControlTextArea& text_area, const Vector<AccessibilityNodeId>& node_ids) const
 {
-	std::vector<Detail::NodeSnapshot> result;
+	Vector<Detail::NodeSnapshot> result;
 	const String& value = text_area.GetValue();
 	std::size_t line_start_character = 0;
 	std::size_t line_index = 0;
@@ -1875,7 +1875,7 @@ std::vector<Detail::NodeSnapshot> ElementAccessibilityState::BuildTextRunSnapsho
 }
 
 void ElementAccessibilityState::AppendSnapshotChildren(
-	Element& element, std::vector<AccessibilityNodeId>& children) const
+	Element& element, Vector<AccessibilityNodeId>& children) const
 {
 	const int num_children = GetNumAccessibilityChildren(element);
 	for (int i = 0; i < num_children; ++i)
@@ -1897,7 +1897,7 @@ void ElementAccessibilityState::AppendSnapshotChildren(
 }
 
 void ElementAccessibilityState::AppendDocumentTextRunChildren(
-	Element& element, std::vector<AccessibilityNodeId>& children)
+	Element& element, Vector<AccessibilityNodeId>& children)
 {
 	const int num_children = GetNumAccessibilityChildren(element);
 	for (int i = 0; i < num_children; ++i)
@@ -1966,7 +1966,7 @@ const Detail::NodeSnapshot* Detail::ContextAccessibilityState::FindNodeSnapshot(
 }
 
 bool Detail::ContextAccessibilityState::UpdateNodeSnapshot(
-	NodeSnapshot node, std::vector<AccessibilityNodeId>& changed_node_ids)
+	NodeSnapshot node, Vector<AccessibilityNodeId>& changed_node_ids)
 {
 	auto iterator = std::find_if(node_snapshots.begin(), node_snapshots.end(),
 		[&node](const NodeSnapshot& existing) { return existing.id == node.id; });
@@ -2205,7 +2205,7 @@ void ElementAccessibilityState::AppendText(
 }
 
 void Detail::ContextAccessibilityState::LogUpdate(
-	const std::vector<AccessibilityNodeId>& changed_node_ids) const
+	const Vector<AccessibilityNodeId>& changed_node_ids) const
 {
 	Log::Message(Log::LT_DEBUG, "Accessibility tree updated (%zu changed nodes, %zu total):",
 		changed_node_ids.size(), node_snapshots.size());
@@ -2325,9 +2325,9 @@ bool Detail::ContextAccessibilityState::UpdateFocusedNodeId()
 	return true;
 }
 
-std::vector<AccessibilityNodeId> Detail::ContextAccessibilityState::CollectVisibleDocumentNodeIds() const
+Vector<AccessibilityNodeId> Detail::ContextAccessibilityState::CollectVisibleDocumentNodeIds() const
 {
-	std::vector<AccessibilityNodeId> result;
+	Vector<AccessibilityNodeId> result;
 	result.reserve(documents.size());
 	for (int index = 0; index < context.GetNumDocuments(); ++index)
 	{
@@ -2539,7 +2539,7 @@ accesskit_node* Detail::NodeSnapshot::BuildAccessKitNode() const
 }
 
 static accesskit_node* BuildAccessKitWindowNode(
-	const std::vector<AccessibilityNodeId>& child_document_node_ids, AccessibilityNodeId announcement_node_id)
+	const Vector<AccessibilityNodeId>& child_document_node_ids, AccessibilityNodeId announcement_node_id)
 {
 	accesskit_node* node = accesskit_node_new(ACCESSKIT_ROLE_WINDOW);
 	accesskit_node_set_label(node, "RmlUi");

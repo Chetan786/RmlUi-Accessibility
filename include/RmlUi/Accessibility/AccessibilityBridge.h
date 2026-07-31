@@ -15,11 +15,6 @@
 	#pragma GCC diagnostic pop
 #endif
 
-#include <functional>
-#include <memory>
-#include <unordered_map>
-#include <vector>
-
 namespace Rml {
 
 class AccessibleElementDocument;
@@ -29,7 +24,7 @@ class DocumentAccessibilityState;
 /// Called from an AccessKit worker thread when pending actions need main-thread processing.
 /// The callback must be thread-safe and must only wake the host event loop; it must not call RmlUi
 /// or dereference the accessibility context from the worker thread. It must not throw exceptions.
-using AccessibilityWakeCallback = std::function<void(AccessibilityContext*)>;
+using AccessibilityWakeCallback = Function<void(AccessibilityContext*)>;
 
 class AccessibilityBridge : public Plugin {
 public:
@@ -51,7 +46,7 @@ public:
 	template <typename ElementType>
 	void RegisterElement(const String& tag)
 	{
-		auto instancer = std::make_unique<ElementInstancerGeneric<ElementType>>();
+		auto instancer = MakeUnique<ElementInstancerGeneric<ElementType>>();
 		RegisterElementInstancer(tag, *instancer);
 		owned_element_instancers.push_back(std::move(instancer));
 	}
@@ -86,12 +81,12 @@ private:
 		String tag;
 		ElementInstancer* previous = nullptr;
 	};
-	std::vector<std::unique_ptr<ElementInstancer>> owned_element_instancers;
-	std::vector<RegisteredElementInstancer> element_instancer_registrations;
+	Vector<UniquePtr<ElementInstancer>> owned_element_instancers;
+	Vector<RegisteredElementInstancer> element_instancer_registrations;
 	bool element_instancers_restored = false;
 
 	// RmlUi lifecycle and globally unique identity state.
-	std::unordered_map<Context*, Detail::ContextAccessibilityState> context_states;
+	StableUnorderedMap<Context*, Detail::ContextAccessibilityState> context_states;
 	AccessibilityNodeId next_node_id = 1;
 
 	// Host and platform adapter state.

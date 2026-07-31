@@ -8,9 +8,7 @@
 #include <cstdint>
 #include <deque>
 #include <limits>
-#include <unordered_map>
 #include <variant>
-#include <vector>
 
 namespace Rml {
 
@@ -104,14 +102,14 @@ private:
 	void BindSubtree(Element& element);
 	void UnbindSubtree(Element& element);
 	void ReconcileAccessibleSubtree(Element& element,
-		std::vector<Element*>& affected_elements, std::vector<AccessibilityNodeId>& inaccessible_node_ids);
+		Vector<Element*>& affected_elements, Vector<AccessibilityNodeId>& inaccessible_node_ids);
 
 	Detail::ContextAccessibilityState* context_state = nullptr;
-	std::vector<ElementAccessibilityState*> bound_elements;
-	std::unordered_map<Element*, ElementAccessibilityState*> element_states;
-	std::vector<TrackedAccessibilityTextElement> tracked_text_elements;
+	Vector<ElementAccessibilityState*> bound_elements;
+	UnorderedMap<Element*, ElementAccessibilityState*> element_states;
+	Vector<TrackedAccessibilityTextElement> tracked_text_elements;
 	std::deque<AccessibilityRelationSlot> relation_slots;
-	std::unordered_map<Element*, AccessibilityRelationSource> relation_sources;
+	StableUnorderedMap<Element*, AccessibilityRelationSource> relation_sources;
 	std::size_t first_free_relation_slot = std::numeric_limits<std::size_t>::max();
 	std::uint64_t relation_propagation_generation = 0;
 	bool accessibility_relations_dirty = false;

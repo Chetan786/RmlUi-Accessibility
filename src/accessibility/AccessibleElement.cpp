@@ -83,7 +83,7 @@ void AccessibleElementDocument::ClearAccessibilityRelations()
 	document_state.first_free_relation_slot = std::numeric_limits<std::size_t>::max();
 }
 
-void AccessibleElementDocument::CollectChangedTextElements(std::vector<Element*>& affected_elements)
+void AccessibleElementDocument::CollectChangedTextElements(Vector<Element*>& affected_elements)
 {
 	DocumentAccessibilityState& document_state = GetDocumentAccessibilityState();
 	if (!document_state.context_state)
@@ -112,7 +112,7 @@ void AccessibleElementDocument::CollectChangedTextElements(std::vector<Element*>
 	}
 }
 
-bool AccessibleElementDocument::CollectChangedGeometry(std::vector<AccessibilityNodeId>& changed_node_ids)
+bool AccessibleElementDocument::CollectChangedGeometry(Vector<AccessibilityNodeId>& changed_node_ids)
 {
 	Detail::ContextAccessibilityState* context_state = GetDocumentAccessibilityState().context_state;
 	if (!context_state)

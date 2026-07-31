@@ -51,10 +51,10 @@ struct TextSelectionData {
 };
 
 struct RelationMetadata {
-	std::vector<AccessibilityNodeId> labelled_by;
-	std::vector<AccessibilityNodeId> described_by;
-	std::vector<AccessibilityNodeId> controls;
-	std::vector<AccessibilityNodeId> owns;
+	Vector<AccessibilityNodeId> labelled_by;
+	Vector<AccessibilityNodeId> described_by;
+	Vector<AccessibilityNodeId> controls;
+	Vector<AccessibilityNodeId> owns;
 };
 
 struct TableMetadata {
@@ -120,13 +120,13 @@ struct NodeSnapshot {
 	bool has_live : 1 = false;
 	LivePoliteness live = LivePoliteness::Off;
 	bool is_live_atomic : 1 = false;
-	std::vector<AccessibilityNodeId> text_run_node_ids;
+	Vector<AccessibilityNodeId> text_run_node_ids;
 	std::size_t position_in_set = 0;
 	std::size_t size_of_set = 0;
 	TableMetadata table;
-	std::vector<std::uint8_t> character_lengths;
-	std::vector<AccessibilityNodeId> radio_group;
-	std::vector<AccessibilityNodeId> children;
+	Vector<std::uint8_t> character_lengths;
+	Vector<AccessibilityNodeId> radio_group;
+	Vector<AccessibilityNodeId> children;
 
 	bool IsEquivalentTo(const NodeSnapshot& other) const;
 	accesskit_node* BuildAccessKitNode() const;
@@ -180,7 +180,7 @@ public:
 	void Update();
 	NodeSnapshot* FindNodeSnapshot(AccessibilityNodeId node_id);
 	const NodeSnapshot* FindNodeSnapshot(AccessibilityNodeId node_id) const;
-	bool UpdateNodeSnapshot(NodeSnapshot node, std::vector<AccessibilityNodeId>& changed_node_ids);
+	bool UpdateNodeSnapshot(NodeSnapshot node, Vector<AccessibilityNodeId>& changed_node_ids);
 	bool RemoveNodeSnapshot(AccessibilityNodeId node_id);
 	void InitialiseAccessKit();
 	void PublishAccessKitUpdate();
@@ -189,8 +189,8 @@ public:
 	Element* FindElementByNodeId(Element& element, AccessibilityNodeId node_id) const;
 	AccessibilityNodeId GetFocusedNodeId() const;
 	bool UpdateFocusedNodeId();
-	std::vector<AccessibilityNodeId> CollectVisibleDocumentNodeIds() const;
-	void LogUpdate(const std::vector<AccessibilityNodeId>& changed_node_ids) const;
+	Vector<AccessibilityNodeId> CollectVisibleDocumentNodeIds() const;
+	void LogUpdate(const Vector<AccessibilityNodeId>& changed_node_ids) const;
 	accesskit_tree_update* BuildAccessKitInitialTree();
 	accesskit_tree_update* BuildAccessKitUpdate();
 
@@ -204,23 +204,23 @@ public:
 	AccessibilityContext public_interface;
 	AccessibilityNodeId window_node_id = 0;
 
-	std::vector<ObserverPtr<Element>> documents;
+	Vector<ObserverPtr<Element>> documents;
 	ElementAccessibilityState* dirty_head = nullptr;
 
 	mutable std::mutex snapshot_mutex;
-	std::vector<NodeSnapshot> node_snapshots;
-	std::vector<AccessibilityNodeId> pending_node_update_ids;
-	std::vector<AccessibilityNodeId> removed_node_ids;
-	std::vector<AccessibilityNodeId> document_node_ids;
+	Vector<NodeSnapshot> node_snapshots;
+	Vector<AccessibilityNodeId> pending_node_update_ids;
+	Vector<AccessibilityNodeId> removed_node_ids;
+	Vector<AccessibilityNodeId> document_node_ids;
 	std::optional<DirectAnnouncement> pending_direct_announcement;
-	std::vector<AccessibilityNodeId> published_document_node_ids;
+	Vector<AccessibilityNodeId> published_document_node_ids;
 	AccessibilityNodeId published_direct_announcement_node_id = 0;
 	AccessibilityNodeId focused_node_id = 0;
 	bool direct_announcement_update_built = false;
 
 	std::mutex pending_action_mutex;
-	std::vector<PendingAction> pending_actions;
-	std::vector<PendingAction> processing_actions;
+	Vector<PendingAction> pending_actions;
+	Vector<PendingAction> processing_actions;
 
 	accesskit_unix_adapter* accesskit_adapter = nullptr;
 	std::atomic_bool accesskit_active = false;
