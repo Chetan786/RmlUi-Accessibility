@@ -147,6 +147,7 @@ add_library(RmlUi::Accessibility ALIAS rmlui_accessibility)
 target_sources(rmlui_accessibility
     PRIVATE
         src/accessibility/AccessibilityBridge.cpp
+        src/accessibility/AccessibilityContext.cpp
         src/accessibility/AccessibleElement.cpp
         src/accessibility/AccessibleElementSemantic.cpp
         src/accessibility/AccessibleElementFormControlInput.cpp

@@ -349,36 +349,6 @@ void Detail::ContextAccessibilityState::RemoveDirtyElement(ElementAccessibilityS
 	state.dirty_link.next = nullptr;
 }
 
-Context& AccessibilityContext::GetContext() const
-{
-	return state->context;
-}
-
-void AccessibilityContext::SetWindowFocus(bool focused)
-{
-	state->SetWindowFocus(focused);
-}
-
-bool AccessibilityContext::IsActive() const
-{
-	return state->accesskit_active.load();
-}
-
-bool AccessibilityContext::Announce(StringView message, AccessibilityAnnouncementPriority priority)
-{
-	return state->Announce(message, priority);
-}
-
-bool AccessibilityContext::ProcessPendingActions()
-{
-	return state->ProcessPendingActions();
-}
-
-void AccessibilityContext::Update()
-{
-	state->Update();
-}
-
 AccessibilityBridge::AccessibilityBridge(AccessibilityWakeCallback new_wake_callback) :
 	wake_callback(std::move(new_wake_callback))
 {
