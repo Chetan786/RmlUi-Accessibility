@@ -85,22 +85,6 @@ Element* GetRadioGroupScope(ElementFormControlInput& input)
 	return ancestor ? ancestor : input.GetOwnerDocument();
 }
 
-bool IsSingleLineTextInputRole(Detail::AccessibilityRole role)
-{
-	return role == "text-input" || role == "password-input";
-}
-
-bool IsTextInputRole(Detail::AccessibilityRole role)
-{
-	return IsSingleLineTextInputRole(role) || role == "multiline-text-input";
-}
-
-bool IsDocumentTextRole(Detail::AccessibilityRole role)
-{
-	return role == "heading" || role == "paragraph" || role == "tab" || role == "tab-panel" ||
-		role == "status" || role == "alert";
-}
-
 String GetAccessibleTextValue(const ElementFormControlInput& input)
 {
 	const String& value = input.GetValue();
@@ -1434,17 +1418,17 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 	if (live == "off")
 	{
 		node.has_live = true;
-		node.live = Detail::LivePoliteness::Off;
+		node.live = Detail::LiveRegionPoliteness::Off;
 	}
 	else if (live == "polite" || (live.empty() && node.role == "status"))
 	{
 		node.has_live = true;
-		node.live = Detail::LivePoliteness::Polite;
+		node.live = Detail::LiveRegionPoliteness::Polite;
 	}
 	else if (live == "assertive" || (live.empty() && node.role == "alert"))
 	{
 		node.has_live = true;
-		node.live = Detail::LivePoliteness::Assertive;
+		node.live = Detail::LiveRegionPoliteness::Assertive;
 	}
 	const bool default_live_atomic = node.role == "status" || node.role == "alert";
 	node.is_live_atomic = element.GetAttribute<bool>("aria-atomic", default_live_atomic);
@@ -2197,12 +2181,12 @@ void Detail::ContextAccessibilityState::LogUpdate(
 
 		if (node->has_live)
 		{
-			const char* live = node->live == LivePoliteness::Polite ? "polite" :
-				node->live == LivePoliteness::Assertive ? "assertive" : "off";
+			const char* live = node->live == LiveRegionPoliteness::Polite ? "polite" :
+				node->live == LiveRegionPoliteness::Assertive ? "assertive" : "off";
 			state += CreateString(" live=%s atomic=%s", live, node->is_live_atomic ? "true" : "false");
 		}
 		Log::Message(Log::LT_DEBUG, "  node=%llu role=%s name=\"%s\" description=\"%s\"%s bounds=%s children=[%s]",
-			static_cast<unsigned long long>(node->id), Detail::GetAccessibilityRoleName(node->role).begin(),
+			static_cast<unsigned long long>(node->id), Detail::GetAccessibilityRoleName(node->role),
 			node->name.c_str(), node->description.c_str(),
 			state.c_str(), bounds.c_str(), child_ids.c_str());
 	}
@@ -2399,8 +2383,8 @@ accesskit_node* Detail::NodeSnapshot::BuildAccessKitNode() const
 	}
 	if (has_live)
 	{
-		const accesskit_live accesskit_live_value = live == LivePoliteness::Polite ? ACCESSKIT_LIVE_POLITE :
-			live == LivePoliteness::Assertive ? ACCESSKIT_LIVE_ASSERTIVE : ACCESSKIT_LIVE_OFF;
+		const accesskit_live accesskit_live_value = live == LiveRegionPoliteness::Polite ? ACCESSKIT_LIVE_POLITE :
+			live == LiveRegionPoliteness::Assertive ? ACCESSKIT_LIVE_ASSERTIVE : ACCESSKIT_LIVE_OFF;
 		accesskit_node_set_live(node, accesskit_live_value);
 	}
 	if (is_live_atomic)

@@ -32,7 +32,7 @@ namespace Detail {
 enum class InvalidState : std::uint8_t { True, Grammar, Spelling };
 enum class AriaCurrent : std::uint8_t { True, Page, Step, Location, Date, Time };
 enum class PopupType : std::uint8_t { Menu, Listbox, Tree, Grid, Dialog };
-enum class LivePoliteness : std::uint8_t { Off, Polite, Assertive };
+enum class LiveRegionPoliteness : std::uint8_t { Off, Polite, Assertive };
 
 struct NumericValueData {
 	double value = 0;
@@ -118,7 +118,7 @@ struct NodeSnapshot {
 	AccessibilityNodeId active_descendant = 0;
 	RelationMetadata relations;
 	bool has_live : 1 = false;
-	LivePoliteness live = LivePoliteness::Off;
+	LiveRegionPoliteness live = LiveRegionPoliteness::Off;
 	bool is_live_atomic : 1 = false;
 	Vector<AccessibilityNodeId> text_run_node_ids;
 	std::size_t position_in_set = 0;

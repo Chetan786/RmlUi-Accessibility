@@ -63,11 +63,11 @@ enum class AccessibilityRole : std::uint8_t {
 	TabPanel,
 };
 
-constexpr StringView GetAccessibilityRoleName(AccessibilityRole role)
+constexpr const char* GetAccessibilityRoleName(AccessibilityRole role)
 {
 	switch (role)
 	{
-	case AccessibilityRole::None: return {};
+	case AccessibilityRole::None: return "";
 	case AccessibilityRole::GenericContainer: return "generic-container";
 	case AccessibilityRole::Document: return "document";
 	case AccessibilityRole::Application: return "application";
@@ -120,10 +120,10 @@ constexpr StringView GetAccessibilityRoleName(AccessibilityRole role)
 	case AccessibilityRole::TabList: return "tab-list";
 	case AccessibilityRole::TabPanel: return "tab-panel";
 	}
-	return {};
+	return "";
 }
 
-constexpr AccessibilityRole ParseAccessibilityRole(StringView name)
+inline AccessibilityRole ParseAccessibilityRole(StringView name)
 {
 	if (name.empty()) return AccessibilityRole::None;
 #define RMLUI_ACCESSIBILITY_ROLE(name_value, role_value) \
@@ -182,9 +182,26 @@ constexpr AccessibilityRole ParseAccessibilityRole(StringView name)
 	return AccessibilityRole::GenericContainer;
 }
 
-constexpr bool operator==(AccessibilityRole role, StringView name)
+inline bool operator==(AccessibilityRole role, StringView name)
 {
-	return GetAccessibilityRoleName(role) == name;
+	return StringView(GetAccessibilityRoleName(role)) == name;
+}
+
+constexpr bool IsSingleLineTextInputRole(AccessibilityRole role)
+{
+	return role == AccessibilityRole::TextInput || role == AccessibilityRole::PasswordInput;
+}
+
+constexpr bool IsTextInputRole(AccessibilityRole role)
+{
+	return IsSingleLineTextInputRole(role) || role == AccessibilityRole::MultilineTextInput;
+}
+
+constexpr bool IsDocumentTextRole(AccessibilityRole role)
+{
+	return role == AccessibilityRole::Heading || role == AccessibilityRole::Paragraph ||
+		role == AccessibilityRole::Tab || role == AccessibilityRole::TabPanel ||
+		role == AccessibilityRole::Status || role == AccessibilityRole::Alert;
 }
 
 } // namespace Rml::Detail
