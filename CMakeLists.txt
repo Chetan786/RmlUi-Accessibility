@@ -10,6 +10,10 @@ option(RMLUI_ACCESSIBILITY_DEBUG_LOG_UPDATES
     "Log complete incremental accessibility tree updates at debug level"
     OFF
 )
+option(RMLUI_ACCESSIBILITY_BUILD_EXAMPLE
+    "Build the SDL3/SDL_gpu example and integration backend"
+    ${PROJECT_IS_TOP_LEVEL}
+)
 
 include(CTest)
 include(GNUInstallDirs)
@@ -19,55 +23,57 @@ include(GNUInstallDirs)
 set(CPM_USE_LOCAL_PACKAGES ON CACHE BOOL "Prefer locally installed CMake packages")
 include(cmake/CPM.cmake)
 
-CPMAddPackage(
-    NAME SDL3
-    VERSION 3.4.12
-    GITHUB_REPOSITORY libsdl-org/SDL
-    GIT_TAG release-3.4.12
-    GIT_SHALLOW TRUE
-    FIND_PACKAGE_ARGUMENTS CONFIG
-)
+if(RMLUI_ACCESSIBILITY_BUILD_EXAMPLE)
+    CPMAddPackage(
+        NAME SDL3
+        VERSION 3.4.12
+        GITHUB_REPOSITORY libsdl-org/SDL
+        GIT_TAG release-3.4.12
+        GIT_SHALLOW TRUE
+        FIND_PACKAGE_ARGUMENTS CONFIG
+    )
 
-if(NOT TARGET SDL3::SDL3)
-    message(FATAL_ERROR "SDL3 did not provide the expected SDL3::SDL3 target")
-endif()
+    if(NOT TARGET SDL3::SDL3)
+        message(FATAL_ERROR "SDL3 did not provide the expected SDL3::SDL3 target")
+    endif()
 
-# RmlUi's SDL_gpu renderer uses SDL_image to load textures referenced by RML.
-CPMAddPackage(
-    NAME SDL3_image
-    VERSION 3.4.4
-    GITHUB_REPOSITORY libsdl-org/SDL_image
-    GIT_TAG release-3.4.4
-    GIT_SHALLOW TRUE
-    FIND_PACKAGE_ARGUMENTS CONFIG
-    OPTIONS
-        "BUILD_SHARED_LIBS OFF"
-        "SDL3IMAGE_SAMPLES OFF"
-        "SDL3IMAGE_TESTS OFF"
-        "SDL3IMAGE_INSTALL OFF"
-        "SDL3IMAGE_VENDORED ON"
-)
+    # RmlUi's SDL_gpu renderer uses SDL_image to load textures referenced by RML.
+    CPMAddPackage(
+        NAME SDL3_image
+        VERSION 3.4.4
+        GITHUB_REPOSITORY libsdl-org/SDL_image
+        GIT_TAG release-3.4.4
+        GIT_SHALLOW TRUE
+        FIND_PACKAGE_ARGUMENTS CONFIG
+        OPTIONS
+            "BUILD_SHARED_LIBS OFF"
+            "SDL3IMAGE_SAMPLES OFF"
+            "SDL3IMAGE_TESTS OFF"
+            "SDL3IMAGE_INSTALL OFF"
+            "SDL3IMAGE_VENDORED ON"
+    )
 
-if(NOT TARGET SDL3_image::SDL3_image)
-    message(FATAL_ERROR "SDL3_image did not provide the expected SDL3_image::SDL3_image target")
-endif()
+    if(NOT TARGET SDL3_image::SDL3_image)
+        message(FATAL_ERROR "SDL3_image did not provide the expected SDL3_image::SDL3_image target")
+    endif()
 
-# RmlUi uses FreeType for the bundled font that makes the sample self-contained.
-CPMAddPackage(
-    NAME Freetype
-    VERSION 2.14.3
-    GITHUB_REPOSITORY freetype/freetype
-    GIT_TAG VER-2-14-3
-    GIT_SHALLOW TRUE
-    FIND_PACKAGE_ARGUMENTS CONFIG
-)
+    # RmlUi uses FreeType for the bundled font that makes the sample self-contained.
+    CPMAddPackage(
+        NAME Freetype
+        VERSION 2.14.3
+        GITHUB_REPOSITORY freetype/freetype
+        GIT_TAG VER-2-14-3
+        GIT_SHALLOW TRUE
+        FIND_PACKAGE_ARGUMENTS CONFIG
+    )
 
-if(TARGET freetype AND NOT TARGET Freetype::Freetype)
-    add_library(Freetype::Freetype ALIAS freetype)
-endif()
+    if(TARGET freetype AND NOT TARGET Freetype::Freetype)
+        add_library(Freetype::Freetype ALIAS freetype)
+    endif()
 
-if(NOT TARGET Freetype::Freetype)
-    message(FATAL_ERROR "Freetype did not provide the expected Freetype::Freetype target")
+    if(NOT TARGET Freetype::Freetype)
+        message(FATAL_ERROR "Freetype did not provide the expected Freetype::Freetype target")
+    endif()
 endif()
 
 # This commit is the source of the vendored SDL3 + SDL_gpu backend below. Keep
@@ -117,29 +123,31 @@ if(ACCESSKIT_ADDED)
     target_include_directories(accesskit SYSTEM INTERFACE "${ACCESSKIT_SOURCE_DIR}/include")
 endif()
 
-add_library(rmlui_accessibility_sdl_gpu_backend STATIC)
-add_library(RmlUi::AccessibilitySDLBackend ALIAS rmlui_accessibility_sdl_gpu_backend)
+if(RMLUI_ACCESSIBILITY_BUILD_EXAMPLE)
+    add_library(rmlui_accessibility_sdl_gpu_backend STATIC)
+    add_library(RmlUi::AccessibilitySDLBackend ALIAS rmlui_accessibility_sdl_gpu_backend)
 
-target_sources(rmlui_accessibility_sdl_gpu_backend
-    PRIVATE
-        third_party/rmlui_sdl_gpu_backend/RmlUi_Backend_SDL_GPU.cpp
-        third_party/rmlui_sdl_gpu_backend/RmlUi_Platform_SDL.cpp
-        third_party/rmlui_sdl_gpu_backend/RmlUi_Renderer_SDL_GPU.cpp
-)
+    target_sources(rmlui_accessibility_sdl_gpu_backend
+        PRIVATE
+            third_party/rmlui_sdl_gpu_backend/RmlUi_Backend_SDL_GPU.cpp
+            third_party/rmlui_sdl_gpu_backend/RmlUi_Platform_SDL.cpp
+            third_party/rmlui_sdl_gpu_backend/RmlUi_Renderer_SDL_GPU.cpp
+    )
 
-target_include_directories(rmlui_accessibility_sdl_gpu_backend
-    SYSTEM PUBLIC
-        "${CMAKE_CURRENT_SOURCE_DIR}/third_party/rmlui_sdl_gpu_backend"
-)
+    target_include_directories(rmlui_accessibility_sdl_gpu_backend
+        SYSTEM PUBLIC
+            "${CMAKE_CURRENT_SOURCE_DIR}/third_party/rmlui_sdl_gpu_backend"
+    )
 
-target_compile_features(rmlui_accessibility_sdl_gpu_backend PUBLIC cxx_std_20)
-target_compile_definitions(rmlui_accessibility_sdl_gpu_backend PUBLIC RMLUI_SDL_VERSION_MAJOR=3)
-target_link_libraries(rmlui_accessibility_sdl_gpu_backend
-    PUBLIC
-        RmlUi::RmlUi
-        SDL3::SDL3
-        SDL3_image::SDL3_image
-)
+    target_compile_features(rmlui_accessibility_sdl_gpu_backend PUBLIC cxx_std_20)
+    target_compile_definitions(rmlui_accessibility_sdl_gpu_backend PUBLIC RMLUI_SDL_VERSION_MAJOR=3)
+    target_link_libraries(rmlui_accessibility_sdl_gpu_backend
+        PUBLIC
+            RmlUi::RmlUi
+            SDL3::SDL3
+            SDL3_image::SDL3_image
+    )
+endif()
 
 add_library(rmlui_accessibility STATIC)
 add_library(RmlUi::Accessibility ALIAS rmlui_accessibility)
@@ -176,53 +184,59 @@ target_compile_definitions(rmlui_accessibility
 )
 target_link_libraries(rmlui_accessibility PUBLIC RmlUi::RmlUi accesskit)
 
-add_executable(rmlui_accessibility_example)
-add_executable(RmlUi::AccessibilityExample ALIAS rmlui_accessibility_example)
-
-target_sources(rmlui_accessibility_example
-    PRIVATE
-        examples/accessibility/application.cpp
-        examples/accessibility/main.cpp
-)
-
 # ElementImage is not currently installed as a public RmlUi header. The
 # plugin subclasses it through the source tree when CPM builds RmlUi.
 if(DEFINED RmlUi_SOURCE_DIR)
     target_include_directories(rmlui_accessibility PRIVATE "${RmlUi_SOURCE_DIR}/Source")
 endif()
 
-if(DEFINED RmlUi_SOURCE_DIR)
-    target_include_directories(rmlui_accessibility_example PRIVATE "${RmlUi_SOURCE_DIR}/Source")
+if(RMLUI_ACCESSIBILITY_BUILD_EXAMPLE)
+    add_executable(rmlui_accessibility_example)
+    add_executable(RmlUi::AccessibilityExample ALIAS rmlui_accessibility_example)
+
+    target_sources(rmlui_accessibility_example
+        PRIVATE
+            examples/accessibility/application.cpp
+            examples/accessibility/main.cpp
+    )
+
+    if(DEFINED RmlUi_SOURCE_DIR)
+        target_include_directories(rmlui_accessibility_example PRIVATE "${RmlUi_SOURCE_DIR}/Source")
+    endif()
+
+    target_compile_features(rmlui_accessibility_example PRIVATE cxx_std_20)
+    set_target_properties(rmlui_accessibility_example PROPERTIES
+        CXX_EXTENSIONS OFF
+    )
+
+    target_link_libraries(rmlui_accessibility_example
+        PRIVATE
+            RmlUi::Accessibility
+            RmlUi::AccessibilitySDLBackend
+    )
+
+    add_custom_command(TARGET rmlui_accessibility_example POST_BUILD
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:rmlui_accessibility_example>/assets/fonts"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/examples/accessibility/assets/fonts/LatoLatin-Regular.ttf"
+            "$<TARGET_FILE_DIR:rmlui_accessibility_example>/assets/fonts/LatoLatin-Regular.ttf"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/examples/accessibility/assets/accessibility-image.svg"
+            "$<TARGET_FILE_DIR:rmlui_accessibility_example>/assets/accessibility-image.svg"
+        VERBATIM
+    )
 endif()
-
-target_compile_features(rmlui_accessibility_example PRIVATE cxx_std_20)
-set_target_properties(rmlui_accessibility_example PROPERTIES
-    CXX_EXTENSIONS OFF
-)
-
-target_link_libraries(rmlui_accessibility_example
-    PRIVATE
-        RmlUi::Accessibility
-        RmlUi::AccessibilitySDLBackend
-)
-
-add_custom_command(TARGET rmlui_accessibility_example POST_BUILD
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "$<TARGET_FILE_DIR:rmlui_accessibility_example>/assets/fonts"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-        "${CMAKE_CURRENT_SOURCE_DIR}/examples/accessibility/assets/fonts/LatoLatin-Regular.ttf"
-        "$<TARGET_FILE_DIR:rmlui_accessibility_example>/assets/fonts/LatoLatin-Regular.ttf"
-    COMMAND "${CMAKE_COMMAND}" -E copy_if_different
-        "${CMAKE_CURRENT_SOURCE_DIR}/examples/accessibility/assets/accessibility-image.svg"
-        "$<TARGET_FILE_DIR:rmlui_accessibility_example>/assets/accessibility-image.svg"
-    VERBATIM
-)
 
 if(MSVC)
     target_compile_options(rmlui_accessibility PRIVATE /W4 /permissive-)
-    target_compile_options(rmlui_accessibility_example PRIVATE /W4 /permissive-)
+    if(RMLUI_ACCESSIBILITY_BUILD_EXAMPLE)
+        target_compile_options(rmlui_accessibility_example PRIVATE /W4 /permissive-)
+    endif()
 else()
     target_compile_options(rmlui_accessibility PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
-    target_compile_options(rmlui_accessibility_example PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+    if(RMLUI_ACCESSIBILITY_BUILD_EXAMPLE)
+        target_compile_options(rmlui_accessibility_example PRIVATE -Wall -Wextra -Wpedantic -Wconversion -Wshadow)
+    endif()
 endif()
 
 install(TARGETS rmlui_accessibility
@@ -235,7 +249,7 @@ install(DIRECTORY include/ DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
     PATTERN "AccessibleElementImage.h" EXCLUDE
 )
 
-if(BUILD_TESTING AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(BUILD_TESTING AND RMLUI_ACCESSIBILITY_BUILD_EXAMPLE AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
 
     add_test(
