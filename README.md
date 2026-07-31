@@ -54,9 +54,10 @@ need explicit attachment.
 accessibility->AttachPlatformHost(hwnd);
 ```
 
-Windows expects an `HWND`. macOS expects an `NSWindow*`, and iOS-family targets
-expect a `UIWindow*`; attach Apple hosts on the platform main thread after their
-content view is installed. Android expects the `View` as a JNI `jobject` and a
+Windows expects an `HWND` and attachment on its owning thread. macOS expects an
+`NSWindow*`, and iOS-family targets expect a `UIWindow*`; attach Apple hosts on
+the platform main thread after the macOS content view or iOS root view
+controller is installed. Android expects the `View` as a JNI `jobject` and a
 temporary `JNIEnv*` as the second argument. Detach before destroying the native
 host. The native host must otherwise outlive its attachment.
 

@@ -26,8 +26,6 @@ bool AccessKitPlatformAdapter::Attach(void* native_host, void* native_environmen
 	adapter = accesskit_unix_adapter_new(ContextAccessibilityState::HandleAccessKitActivation, &state,
 		ContextAccessibilityState::HandleAccessKitAction, &state,
 		ContextAccessibilityState::HandleAccessKitDeactivation, &state);
-	accesskit_unix_adapter_update_window_focus_state(
-		static_cast<accesskit_unix_adapter*>(adapter), state.window_focused);
 #elif defined(_WIN32)
 	if (!native_host)
 		return false;
@@ -57,6 +55,8 @@ bool AccessKitPlatformAdapter::Attach(void* native_host, void* native_environmen
 #else
 	return false;
 #endif
+	if (adapter)
+		SetWindowFocus(state.window_focused);
 	return adapter != nullptr;
 }
 

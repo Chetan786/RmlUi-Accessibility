@@ -151,9 +151,10 @@ The renderer is irrelevant. SDL is used only by the example to provide a
 window, renderer, native event conversion, and wake event. Portable code must
 not assume SDL's event queue or main-thread facilities.
 
-Windows attachment subclasses the supplied `HWND` and must happen before the
-window is shown or focused. Apple attachment is performed on the platform main
-thread after the window's content view exists. Android uses AccessKit's
+Windows attachment subclasses the supplied `HWND` on its owning thread and must
+happen before the window is shown or focused. Apple attachment is performed on
+the platform main thread after the macOS content view or iOS root view
+controller exists. Android uses AccessKit's
 injecting adapter with a `View` JNI reference and a temporary `JNIEnv*`; the
 source dependency embeds AccessKit's delegate DEX so no Java subclass is
 required. Publication and focus changes remain UI-thread operations. AccessKit
