@@ -15,9 +15,10 @@ The plugin currently provides:
   application-defined disclosures, form controls, progress indicators, and tab sets; and
 - multiple documents and multiple RmlUi contexts/windows.
 
-The Linux implementation is exercised end to end through AccessKit's AT-SPI
-adapter and Orca. Support for additional AccessKit platform adapters remains
-future work.
+The plugin connects to AccessKit's native adapters on Linux and the BSDs,
+Windows, macOS, iOS, tvOS, visionOS, watchOS, and Android. Linux is exercised
+end to end through AT-SPI and Orca; the other platform integrations currently
+need downstream build and runtime testing.
 
 ## Integration
 
@@ -41,6 +42,23 @@ Rml::AccessibilityContext* accessibility =
 Rml::ElementDocument* document = context->LoadDocument("interface.rml");
 document->Show();
 ```
+
+On Windows, Apple platforms, and Android, attach each accessibility context to
+the native window or view supplied by the host's system backend. This API uses
+opaque pointers so SDL, GLFW, custom engines, and other backends do not leak
+their platform headers into the plugin's public interface. Unix adapters do not
+need explicit attachment.
+
+```cpp
+// For example, on Windows. Attach before showing or focusing the HWND.
+accessibility->AttachPlatformHost(hwnd);
+```
+
+Windows expects an `HWND`. macOS expects an `NSWindow*`, and iOS-family targets
+expect a `UIWindow*`; attach Apple hosts on the platform main thread after their
+content view is installed. Android expects the `View` as a JNI `jobject` and a
+temporary `JNIEnv*` as the second argument. Detach before destroying the native
+host. The native host must otherwise outlive its attachment.
 
 `RegisterStandardElementSemantics()` opts conventional tags such as `<a>`,
 `<ul>`, `<table>`, and landmarks into their HTML-like accessibility semantics.
@@ -106,10 +124,17 @@ cmake --build --preset debug
 ```
 
 Use the `release` preset for an optimized build. CPM.cmake prefers compatible
-system packages and otherwise downloads pinned versions of RmlUi, AccessKit,
-SDL3, SDL3_image, and FreeType. The SDL3/SDL_gpu example backend is available
-as `RmlUi::AccessibilitySDLBackend`; it is not part of the host-independent
-plugin architecture.
+system packages and otherwise downloads pinned versions of RmlUi and AccessKit.
+When this repository is the top-level project it also builds the SDL3/SDL_gpu
+example by default, downloading SDL3, SDL3_image, and FreeType as needed. Set
+`RMLUI_ACCESSIBILITY_BUILD_EXAMPLE=OFF` to build only the host-independent
+plugin. The example backend is available as `RmlUi::AccessibilitySDLBackend`;
+it is not part of the plugin architecture.
+
+For Android source builds, the bundled AccessKit dependency embeds its delegate
+DEX so the plugin can attach to an arbitrary `View`. A separately installed
+AccessKit C package must have been built with equivalent
+`ACCESSKIT_ANDROID_EMBEDDED_DEX` support.
 
 Image accessibility currently depends on RmlUi's internal `ElementImage`.
 Consequently, `AccessibleElementImage.h` is usable in source builds but is

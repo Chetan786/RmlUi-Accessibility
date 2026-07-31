@@ -138,9 +138,27 @@ two-phase ordering is required for multiline caret and selection correctness.
 
 ## Platform boundary
 
-AccessKit-specific translation stays in a context-owned adapter. SDL is used
-only by the example to provide a window, renderer, native event conversion, and wake event.
-Portable code must not assume SDL's event queue or main-thread facilities.
+AccessKit-specific translation stays in a private, context-owned platform
+adapter. It contains the compile-time selection of the AccessKit Unix, Windows,
+macOS, iOS-family, or Android C API; platform types do not appear in installed
+headers. Unix adapters have no native host and attach automatically. Other
+platforms receive an opaque native window or view from the application through
+`AccessibilityContext::AttachPlatformHost()`. There is one attachment per
+RmlUi context, and it must be detached before its native host is destroyed.
+
+The host supplies the handle using whichever system backend it already uses.
+The renderer is irrelevant. SDL is used only by the example to provide a
+window, renderer, native event conversion, and wake event. Portable code must
+not assume SDL's event queue or main-thread facilities.
+
+Windows attachment subclasses the supplied `HWND` and must happen before the
+window is shown or focused. Apple attachment is performed on the platform main
+thread after the window's content view exists. Android uses AccessKit's
+injecting adapter with a `View` JNI reference and a temporary `JNIEnv*`; the
+source dependency embeds AccessKit's delegate DEX so no Java subclass is
+required. Publication and focus changes remain UI-thread operations. AccessKit
+action callbacks remain worker-thread-safe queue producers on every platform.
+
 Platform consumers can differ in their role mappings, text models, and event
 behavior; observable platform regressions belong in end-to-end tests, while
 cross-platform semantics should remain represented in AccessKit terms.
