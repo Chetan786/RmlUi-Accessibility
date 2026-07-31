@@ -189,7 +189,7 @@ public:
 	Element* FindElementByNodeId(Element& element, AccessibilityNodeId node_id) const;
 	AccessibilityNodeId GetFocusedNodeId() const;
 	bool UpdateFocusedNodeId();
-	Vector<AccessibilityNodeId> CollectVisibleDocumentNodeIds() const;
+	void RefreshVisibleDocumentNodeIds();
 	void LogUpdate(const Vector<AccessibilityNodeId>& changed_node_ids) const;
 	accesskit_tree_update* BuildAccessKitInitialTree();
 	accesskit_tree_update* BuildAccessKitUpdate();

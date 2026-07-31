@@ -642,7 +642,7 @@ void Detail::ContextAccessibilityState::RemoveDocument(ElementDocument& removed_
 		for (const AccessibilityNodeId node_id : removed_node_ids)
 			tree_changed |= RemoveNodeSnapshot(node_id);
 		removed_node_ids.clear();
-		document_node_ids = CollectVisibleDocumentNodeIds();
+		RefreshVisibleDocumentNodeIds();
 		tree_changed |= document_node_ids != published_document_node_ids;
 	}
 	const bool focus_changed = UpdateFocusedNodeId();
@@ -1047,7 +1047,7 @@ void Detail::ContextAccessibilityState::Update()
 			if (auto* accessible_document = rmlui_dynamic_cast<AccessibleElementDocument*>(document.get()))
 				tree_changed |= accessible_document->CollectChangedGeometry(pending_node_update_ids);
 		}
-		document_node_ids = CollectVisibleDocumentNodeIds();
+		RefreshVisibleDocumentNodeIds();
 		tree_changed |= document_node_ids != published_document_node_ids;
 
 #if defined(RMLUI_ACCESSIBILITY_DEBUG_LOG_UPDATES)
@@ -2325,10 +2325,10 @@ bool Detail::ContextAccessibilityState::UpdateFocusedNodeId()
 	return true;
 }
 
-Vector<AccessibilityNodeId> Detail::ContextAccessibilityState::CollectVisibleDocumentNodeIds() const
+void Detail::ContextAccessibilityState::RefreshVisibleDocumentNodeIds()
 {
-	Vector<AccessibilityNodeId> result;
-	result.reserve(documents.size());
+	document_node_ids.clear();
+	document_node_ids.reserve(documents.size());
 	for (int index = 0; index < context.GetNumDocuments(); ++index)
 	{
 		ElementDocument* current_document = context.GetDocument(index);
@@ -2339,9 +2339,8 @@ Vector<AccessibilityNodeId> Detail::ContextAccessibilityState::CollectVisibleDoc
 
 		const ElementAccessibilityState* state = ElementAccessibilityState::Find(*current_document);
 		if (state && state->node_id != 0 && FindNodeSnapshot(state->node_id))
-			result.push_back(state->node_id);
+			document_node_ids.push_back(state->node_id);
 	}
-	return result;
 }
 
 void Detail::ContextAccessibilityState::InitialiseAccessKit()
