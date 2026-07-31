@@ -1,7 +1,6 @@
 #pragma once
 
 #include <cstdint>
-#include <vector>
 #include <utility>
 
 #include <RmlUi/Core/Types.h>
@@ -102,6 +101,8 @@ public:
 		return false;
 	}
 
+	/// Coalesce the requested aspects into this context's intrusive dirty queue.
+	/// Unbound elements retain no dirty work; the next Bind builds their complete snapshot.
 	void MarkDirty(AccessibilityDirtyFlag flags);
 	void InvalidateRadioGroupMembership();
 	void OnChildAdd(Element* child);
@@ -114,7 +115,9 @@ private:
 	friend class Detail::ContextAccessibilityState;
 
 	void RegisterWithOwnerDocument();
+	/// Allocate and enqueue the platform identity after the state joins an attached document.
 	void Bind();
+	/// Remove platform identities, relations, and dirty linkage without destroying the element state.
 	void Unbind();
 	void RemoveFromDirtyQueue();
 	bool IsInVisibleDocument() const;
@@ -140,10 +143,16 @@ private:
 		const Element& element, const Element* name_root, String& text, bool include_hidden);
 	static bool IsAccessibilityHidden(const Element& element);
 	static bool IsInVisibleDocument(const Element& element);
+	/// Return whether this bound element currently contributes a node. Ancestor exclusion is
+	/// enforced by subtree reconciliation, so this predicate tests the element itself.
 	static bool IsIncludedInAccessibilityTree(const Element& element);
+	/// Search the supplied element and then its parents for the first currently included node.
 	static Element* FindAccessibleAncestor(Element* element);
+	/// Look up state already registered with the element's accessible owner document.
+	/// This never performs event-based discovery or registers new state.
 	static ElementAccessibilityState* Find(Element& element);
 	static const ElementAccessibilityState* Find(const Element& element);
+	/// Query an adapter before it is attached to an accessible document.
 	static ElementAccessibilityState* Discover(Element& element);
 	void ProcessEvent(Event& event) override;
 

@@ -1172,6 +1172,7 @@ void DocumentAccessibilityState::CreateRelation(
 	std::size_t slot_index = 0;
 	if (first_free_relation_slot != invalid_relation_slot)
 	{
+		// Remove the head slot from the free list and construct the relation in place.
 		slot_index = first_free_relation_slot;
 		AccessibilityRelationSlot& slot = relation_slots[slot_index];
 		first_free_relation_slot = std::get<std::size_t>(slot);
@@ -1211,6 +1212,7 @@ void DocumentAccessibilityState::DestroyRelation(AccessibilityRelation& relation
 		relation.target->relations_tail_next = relation.target_link.previous_next;
 
 	const std::size_t slot_index = relation.slot_index;
+	// Destroy the relation and return its stable deque slot to the free-list head.
 	relation_slots[slot_index].emplace<std::size_t>(first_free_relation_slot);
 	first_free_relation_slot = slot_index;
 }

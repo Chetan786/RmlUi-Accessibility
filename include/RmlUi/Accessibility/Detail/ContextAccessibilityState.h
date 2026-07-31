@@ -128,6 +128,8 @@ struct NodeSnapshot {
 	Vector<AccessibilityNodeId> radio_group;
 	Vector<AccessibilityNodeId> children;
 
+	/// Compare only state that changes the published AccessKit node. Inactive
+	/// payloads, such as bounds while has_bounds is false, are intentionally ignored.
 	bool IsEquivalentTo(const NodeSnapshot& other) const;
 	accesskit_node* BuildAccessKitNode() const;
 };
