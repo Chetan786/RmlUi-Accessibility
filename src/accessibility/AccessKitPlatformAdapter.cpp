@@ -40,6 +40,13 @@ bool AccessKitPlatformAdapter::Attach(void* native_host, void* native_environmen
 	adapter = accesskit_macos_subclassing_adapter_for_window(native_host,
 		ContextAccessibilityState::HandleAccessKitActivation, &state,
 		ContextAccessibilityState::HandleAccessKitAction, &state);
+#elif defined(ACCESSKIT_IOS) || defined(ACCESSKIT_TVOS) || defined(ACCESSKIT_VISIONOS) || defined(ACCESSKIT_WATCHOS)
+	if (!native_host)
+		return false;
+	adapter = accesskit_ios_subclassing_adapter_for_window(native_host,
+		ContextAccessibilityState::HandleAccessKitActivation, &state,
+		ContextAccessibilityState::HandleAccessKitAction, &state,
+		ContextAccessibilityState::HandleAccessKitDeactivation, &state);
 #else
 	return false;
 #endif
@@ -59,6 +66,10 @@ void AccessKitPlatformAdapter::Detach()
 	if (adapter)
 		accesskit_macos_subclassing_adapter_free(
 			static_cast<accesskit_macos_subclassing_adapter*>(adapter));
+#elif defined(ACCESSKIT_IOS) || defined(ACCESSKIT_TVOS) || defined(ACCESSKIT_VISIONOS) || defined(ACCESSKIT_WATCHOS)
+	if (adapter)
+		accesskit_ios_subclassing_adapter_free(
+			static_cast<accesskit_ios_subclassing_adapter*>(adapter));
 #endif
 	adapter = nullptr;
 }
@@ -108,6 +119,16 @@ void AccessKitPlatformAdapter::UpdateIfActive()
 				ContextAccessibilityState::HandleAccessKitUpdate, &state);
 		if (events)
 			accesskit_macos_queued_events_raise(events);
+	}
+#elif defined(ACCESSKIT_IOS) || defined(ACCESSKIT_TVOS) || defined(ACCESSKIT_VISIONOS) || defined(ACCESSKIT_WATCHOS)
+	if (adapter)
+	{
+		accesskit_ios_queued_events* events =
+			accesskit_ios_subclassing_adapter_update_if_active(
+				static_cast<accesskit_ios_subclassing_adapter*>(adapter),
+				ContextAccessibilityState::HandleAccessKitUpdate, &state);
+		if (events)
+			accesskit_ios_queued_events_raise(events);
 	}
 #endif
 }
