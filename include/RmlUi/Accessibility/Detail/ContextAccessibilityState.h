@@ -17,7 +17,6 @@
 struct accesskit_action_request;
 struct accesskit_node;
 struct accesskit_tree_update;
-struct accesskit_unix_adapter;
 
 namespace Rml {
 
@@ -28,6 +27,8 @@ class ElementDocument;
 class AccessibleElementDocument;
 
 namespace Detail {
+
+class AccessKitPlatformAdapter;
 
 enum class InvalidState : std::uint8_t { True, Grammar, Spelling };
 enum class AriaCurrent : std::uint8_t { True, Page, Step, Location, Date, Time };
@@ -224,7 +225,7 @@ public:
 	Vector<PendingAction> pending_actions;
 	Vector<PendingAction> processing_actions;
 
-	accesskit_unix_adapter* accesskit_adapter = nullptr;
+	UniquePtr<AccessKitPlatformAdapter> platform_adapter;
 	std::atomic_bool accesskit_active = false;
 	bool window_focused = false;
 };

@@ -1,4 +1,5 @@
 #include "AccessibilityBridge.h"
+#include "AccessKitPlatformAdapter.h"
 #include "AccessibleElement.h"
 #include "AccessibleElementFormControlInput.h"
 #include "AccessibleElementFormControlSelect.h"
@@ -25,10 +26,6 @@
 #include <functional>
 #include <limits>
 #include <utility>
-
-#if ((defined(__linux__) || defined(__DragonFly__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)) && !defined(__ANDROID__))
-	#define RMLUI_ACCESSKIT_UNIX
-#endif
 
 namespace Rml {
 
@@ -187,16 +184,10 @@ accesskit_role ToAccessKitRole(Detail::AccessibilityRole role)
 Detail::ContextAccessibilityState::ContextAccessibilityState(
 	AccessibilityBridge& owner_bridge, Context& owner_context, AccessibilityNodeId root_node_id) :
 	bridge(owner_bridge), context(owner_context), public_interface(*this), window_node_id(root_node_id),
-	focused_node_id(root_node_id)
+	focused_node_id(root_node_id), platform_adapter(MakeUnique<AccessKitPlatformAdapter>(*this))
 {}
 
-Detail::ContextAccessibilityState::~ContextAccessibilityState()
-{
-#if defined(RMLUI_ACCESSKIT_UNIX)
-	if (accesskit_adapter)
-		accesskit_unix_adapter_free(accesskit_adapter);
-#endif
-}
+Detail::ContextAccessibilityState::~ContextAccessibilityState() = default;
 
 void Detail::ContextAccessibilityState::QueueDirtyElement(ElementAccessibilityState& state)
 {
@@ -312,11 +303,7 @@ void Detail::ContextAccessibilityState::RemoveDocument(ElementDocument& removed_
 void Detail::ContextAccessibilityState::SetWindowFocus(bool is_focused)
 {
 	window_focused = is_focused;
-
-#if defined(RMLUI_ACCESSKIT_UNIX)
-	if (accesskit_adapter)
-		accesskit_unix_adapter_update_window_focus_state(accesskit_adapter, is_focused);
-#endif
+	platform_adapter->SetWindowFocus(is_focused);
 }
 
 bool Detail::ContextAccessibilityState::Announce(
@@ -325,8 +312,9 @@ bool Detail::ContextAccessibilityState::Announce(
 	if (message.empty())
 		return false;
 
-#if defined(RMLUI_ACCESSKIT_UNIX)
 	InitialiseAccessKit();
+	if (!platform_adapter->IsAttached())
+		return false;
 	{
 		const std::lock_guard lock(snapshot_mutex);
 		pending_direct_announcement = DirectAnnouncement{bridge.next_node_id++, String(message), priority};
@@ -349,10 +337,6 @@ bool Detail::ContextAccessibilityState::Announce(
 		priority == AccessibilityAnnouncementPriority::Assertive ? "assertive" : "polite", submitted ? "true" : "false",
 		log_message_length, message.begin());
 	return submitted;
-#else
-	(void)priority;
-	return false;
-#endif
 }
 
 bool Detail::ContextAccessibilityState::ProcessPendingActions()
@@ -859,22 +843,12 @@ void Detail::ContextAccessibilityState::RefreshVisibleDocumentNodeIds()
 
 void Detail::ContextAccessibilityState::InitialiseAccessKit()
 {
-#if defined(RMLUI_ACCESSKIT_UNIX)
-	if (accesskit_adapter)
-		return;
-
-	accesskit_adapter = accesskit_unix_adapter_new(HandleAccessKitActivation, this,
-		HandleAccessKitAction, this, HandleAccessKitDeactivation, this);
-	accesskit_unix_adapter_update_window_focus_state(accesskit_adapter, window_focused);
-#endif
+	platform_adapter->Attach();
 }
 
 void Detail::ContextAccessibilityState::PublishAccessKitUpdate()
 {
-#if defined(RMLUI_ACCESSKIT_UNIX)
-	if (accesskit_adapter)
-		accesskit_unix_adapter_update_if_active(accesskit_adapter, HandleAccessKitUpdate, this);
-#endif
+	platform_adapter->UpdateIfActive();
 }
 
 accesskit_node* Detail::NodeSnapshot::BuildAccessKitNode() const
