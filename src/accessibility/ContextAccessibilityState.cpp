@@ -214,6 +214,20 @@ void Detail::ContextAccessibilityState::RemoveDirtyElement(ElementAccessibilityS
 	state.dirty_link.next = nullptr;
 }
 
+bool Detail::ContextAccessibilityState::AttachPlatformHost(
+	void* native_host, void* native_environment)
+{
+	return platform_adapter->Attach(native_host, native_environment);
+}
+
+void Detail::ContextAccessibilityState::DetachPlatformHost()
+{
+	if (!platform_adapter->IsAttached())
+		return;
+	platform_adapter->Detach();
+	HandleAccessKitDeactivation(this);
+}
+
 void Detail::ContextAccessibilityState::AddDocument(ElementDocument& new_document)
 {
 	auto* accessible_document = rmlui_dynamic_cast<AccessibleElementDocument*>(&new_document);
@@ -843,7 +857,8 @@ void Detail::ContextAccessibilityState::RefreshVisibleDocumentNodeIds()
 
 void Detail::ContextAccessibilityState::InitialiseAccessKit()
 {
-	platform_adapter->Attach();
+	if (!platform_adapter->IsAttached())
+		platform_adapter->Attach();
 }
 
 void Detail::ContextAccessibilityState::PublishAccessKitUpdate()

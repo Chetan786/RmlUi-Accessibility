@@ -177,6 +177,8 @@ public:
 
 	void QueueDirtyElement(ElementAccessibilityState& state);
 	void RemoveDirtyElement(ElementAccessibilityState& state);
+	bool AttachPlatformHost(void* native_host, void* native_environment);
+	void DetachPlatformHost();
 	void SetWindowFocus(bool focused);
 	bool Announce(StringView message, AccessibilityAnnouncementPriority priority);
 	bool ProcessPendingActions();

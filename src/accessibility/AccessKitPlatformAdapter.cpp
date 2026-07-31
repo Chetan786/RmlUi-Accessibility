@@ -20,7 +20,7 @@ bool AccessKitPlatformAdapter::Attach(void* native_host, void* native_environmen
 	(void)native_host;
 	(void)native_environment;
 	if (adapter)
-		return true;
+		return false;
 
 #if defined(RMLUI_ACCESSKIT_UNIX)
 	adapter = accesskit_unix_adapter_new(ContextAccessibilityState::HandleAccessKitActivation, &state,

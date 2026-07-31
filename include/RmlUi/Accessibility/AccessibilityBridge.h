@@ -21,9 +21,9 @@ class AccessibleElementDocument;
 class Context;
 class DocumentAccessibilityState;
 
-/// Called from an AccessKit worker thread when pending actions need main-thread processing.
+/// Called from an arbitrary platform thread when pending actions need main-thread processing.
 /// The callback must be thread-safe and must only wake the host event loop; it must not call RmlUi
-/// or dereference the accessibility context from the worker thread. It must not throw exceptions.
+/// or dereference the accessibility context from the callback thread. It must not throw exceptions.
 using AccessibilityWakeCallback = Function<void(AccessibilityContext*)>;
 
 class AccessibilityBridge : public Plugin {

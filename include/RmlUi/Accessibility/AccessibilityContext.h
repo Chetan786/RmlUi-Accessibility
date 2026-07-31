@@ -20,6 +20,17 @@ class AccessibilityContext {
 public:
 	/// Return the RmlUi context represented by this accessibility interface.
 	Context& GetContext() const;
+	/// Attach this context to its native platform accessibility host.
+	///
+	/// Windows expects an HWND and requires attachment before the window is shown or focused.
+	/// macOS expects an NSWindow*, while iOS-family platforms expect a UIWindow*; attach on the
+	/// platform main thread after the content view has been installed. Android expects a jobject
+	/// View and a JNIEnv* in native_environment. Unix adapters are attached automatically and do
+	/// not require this method. The host must outlive the attachment.
+	[[nodiscard]] bool AttachPlatformHost(void* native_host, void* native_environment = nullptr);
+	/// Release the native adapter before destroying its window or view. The context may be attached
+	/// to a new host afterwards. Calling this when no host is attached has no effect.
+	void DetachPlatformHost();
 	/// Inform the platform adapter whether this context's physical window has input focus.
 	void SetWindowFocus(bool focused);
 	/// Return true while assistive technology is using this context's platform adapter.

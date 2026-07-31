@@ -9,6 +9,16 @@ Context& AccessibilityContext::GetContext() const
 	return state->context;
 }
 
+bool AccessibilityContext::AttachPlatformHost(void* native_host, void* native_environment)
+{
+	return state->AttachPlatformHost(native_host, native_environment);
+}
+
+void AccessibilityContext::DetachPlatformHost()
+{
+	state->DetachPlatformHost();
+}
+
 void AccessibilityContext::SetWindowFocus(bool focused)
 {
 	state->SetWindowFocus(focused);
