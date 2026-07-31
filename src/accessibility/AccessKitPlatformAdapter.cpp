@@ -47,6 +47,13 @@ bool AccessKitPlatformAdapter::Attach(void* native_host, void* native_environmen
 		ContextAccessibilityState::HandleAccessKitActivation, &state,
 		ContextAccessibilityState::HandleAccessKitAction, &state,
 		ContextAccessibilityState::HandleAccessKitDeactivation, &state);
+#elif defined(__ANDROID__)
+	if (!native_host || !native_environment)
+		return false;
+	adapter = accesskit_android_injecting_adapter_new(
+		static_cast<JNIEnv*>(native_environment), static_cast<jobject>(native_host),
+		ContextAccessibilityState::HandleAccessKitActivation, &state,
+		ContextAccessibilityState::HandleAccessKitAction, &state);
 #else
 	return false;
 #endif
@@ -70,6 +77,10 @@ void AccessKitPlatformAdapter::Detach()
 	if (adapter)
 		accesskit_ios_subclassing_adapter_free(
 			static_cast<accesskit_ios_subclassing_adapter*>(adapter));
+#elif defined(__ANDROID__)
+	if (adapter)
+		accesskit_android_injecting_adapter_free(
+			static_cast<accesskit_android_injecting_adapter*>(adapter));
 #endif
 	adapter = nullptr;
 }
@@ -130,6 +141,11 @@ void AccessKitPlatformAdapter::UpdateIfActive()
 		if (events)
 			accesskit_ios_queued_events_raise(events);
 	}
+#elif defined(__ANDROID__)
+	if (adapter)
+		accesskit_android_injecting_adapter_update_if_active(
+			static_cast<accesskit_android_injecting_adapter*>(adapter),
+			ContextAccessibilityState::HandleAccessKitUpdate, &state);
 #endif
 }
 
