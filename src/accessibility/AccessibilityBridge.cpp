@@ -761,7 +761,7 @@ bool Detail::ContextAccessibilityState::Announce(
 	InitialiseAccessKit();
 	{
 		const std::lock_guard lock(snapshot_mutex);
-		pending_direct_announcement = DirectAnnouncement{bridge.next_node_id++, message, priority};
+		pending_direct_announcement = DirectAnnouncement{bridge.next_node_id++, String(message), priority};
 		direct_announcement_update_built = false;
 	}
 
@@ -2596,7 +2596,7 @@ static accesskit_node* BuildAccessKitAnnouncementNode(const Detail::DirectAnnoun
 {
 	const bool assertive = announcement.priority == AccessibilityAnnouncementPriority::Assertive;
 	accesskit_node* node = accesskit_node_new(assertive ? ACCESSKIT_ROLE_ALERT : ACCESSKIT_ROLE_STATUS);
-	accesskit_node_set_label_with_length(node, announcement.message.begin(), announcement.message.size());
+	accesskit_node_set_label_with_length(node, announcement.message.data(), announcement.message.size());
 	accesskit_node_set_live(node, assertive ? ACCESSKIT_LIVE_ASSERTIVE : ACCESSKIT_LIVE_POLITE);
 	accesskit_node_set_live_atomic(node);
 	return node;

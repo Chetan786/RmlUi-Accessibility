@@ -157,7 +157,7 @@ struct PendingAction {
 
 struct DirectAnnouncement {
 	AccessibilityNodeId node_id = 0;
-	StringView message;
+	String message;
 	AccessibilityAnnouncementPriority priority = AccessibilityAnnouncementPriority::Polite;
 };
 
