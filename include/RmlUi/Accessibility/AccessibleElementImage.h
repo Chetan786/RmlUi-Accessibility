@@ -17,7 +17,6 @@ public:
 
 protected:
 	void OnAttributeChange(const ElementAttributes& changed_attributes) override;
-	void OnPropertyChange(const PropertyIdSet& changed_properties) override;
 	void OnStyleSheetChange() override;
 	void OnDpRatioChange() override;
 };

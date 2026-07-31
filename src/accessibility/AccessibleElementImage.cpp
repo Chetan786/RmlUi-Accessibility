@@ -16,13 +16,14 @@ namespace Rml {
 void AccessibleElementImage::OnAttributeChange(const ElementAttributes& changed_attributes)
 {
 	AccessibleElementAdapter::OnAttributeChange(changed_attributes);
-	accessibility_state.MarkDirty(AccessibilityDirtyFlag::Geometry);
-}
-
-void AccessibleElementImage::OnPropertyChange(const PropertyIdSet& changed_properties)
-{
-	ElementImage::OnPropertyChange(changed_properties);
-	accessibility_state.MarkDirty(AccessibilityDirtyFlag::Geometry);
+	if (changed_attributes.find("src") != changed_attributes.end() ||
+		changed_attributes.find("sprite") != changed_attributes.end() ||
+		changed_attributes.find("width") != changed_attributes.end() ||
+		changed_attributes.find("height") != changed_attributes.end() ||
+		changed_attributes.find("rect") != changed_attributes.end())
+	{
+		accessibility_state.MarkDirty(AccessibilityDirtyFlag::Geometry);
+	}
 }
 
 void AccessibleElementImage::OnStyleSheetChange()
