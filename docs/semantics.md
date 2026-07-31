@@ -46,7 +46,6 @@ one allocation and does not require language RTTI.
 
 ## Attributes
 
-Where both forms are accepted, `data-a11y-*` takes precedence over `aria-*`.
 The typed setters on `AccessibleElementAdapter` write the standard `role` and
 `aria-*` forms through `Element::SetAttribute`; values therefore use the same
 invalidation path as markup and remain visible to ordinary RmlUi attribute
@@ -54,19 +53,19 @@ queries.
 
 | Purpose | Attributes |
 | --- | --- |
-| Role and visibility | `data-a11y-role`/`role`, `data-a11y-hidden`/`aria-hidden` |
-| Name and description | `data-a11y-label`/`aria-label`, `data-a11y-description`/`aria-description` |
-| ID relations | `data-a11y-labelledby`/`aria-labelledby`, `data-a11y-describedby`/`aria-describedby`, `data-a11y-controls`/`aria-controls`, `data-a11y-owns`/`aria-owns` |
-| Common state | `data-a11y-disabled`/`aria-disabled`, `data-a11y-required`/`aria-required`, `data-a11y-readonly`/`aria-readonly`, `data-a11y-invalid`/`aria-invalid` |
-| Selection and expansion | `data-a11y-selected`/`aria-selected`, `data-a11y-expanded`/`aria-expanded`, `aria-checked` |
-| Context | `data-a11y-current`/`aria-current`, `data-a11y-haspopup`/`aria-haspopup`, `data-a11y-busy`/`aria-busy`, `data-a11y-modal`/`aria-modal` |
-| Live regions | `data-a11y-live`/`aria-live`, `data-a11y-atomic`/`aria-atomic` |
+| Role and visibility | `role`, `aria-hidden` |
+| Name and description | `aria-label`, `aria-description` |
+| ID relations | `aria-labelledby`, `aria-describedby`, `aria-controls`, `aria-owns` |
+| Common state | `aria-disabled`, `aria-required`, `aria-readonly`, `aria-invalid` |
+| Selection and expansion | `aria-selected`, `aria-expanded`, `aria-checked` |
+| Context | `aria-current`, `aria-haspopup`, `aria-busy`, `aria-modal` |
+| Live regions | `aria-live`, `aria-atomic` |
 | Hierarchy and values | `aria-level`, `aria-valuenow`, `aria-valuemin`, `aria-valuemax`, `aria-valuetext` |
 
 Native `<label for="id">` and wrapping labels are resolved automatically.
 Relations are restricted to one document; cross-document ID references are not
-valid. Elements hidden by RmlUi visibility, `display: none`,
-`data-a11y-hidden`, or `aria-hidden` are excluded with their descendants.
+valid. Elements hidden by RmlUi visibility, `display: none`, or `aria-hidden`
+are excluded with their descendants.
 
 ## Document modes
 

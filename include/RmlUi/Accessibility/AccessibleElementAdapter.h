@@ -172,20 +172,17 @@ protected:
 		{
 			(void)value;
 			const bool affects_topology =
-				name == "role" || name == "data-a11y-role" ||
-				name == "aria-hidden" || name == "data-a11y-hidden" ||
+				name == "role" || name == "aria-hidden" ||
 				name == "type";
 			const bool affects_relations =
 				name == "id" || name == "for" ||
-				name == "aria-labelledby" || name == "data-a11y-labelledby" ||
-				name == "aria-describedby" || name == "data-a11y-describedby" ||
-				name == "aria-controls" || name == "data-a11y-controls" ||
-				name == "aria-owns" || name == "data-a11y-owns";
+				name == "aria-labelledby" || name == "aria-describedby" ||
+				name == "aria-controls" || name == "aria-owns";
 			if (affects_topology || affects_relations)
 			{
 				flags |= AccessibilityDirtyFlag::Semantics | AccessibilityDirtyFlag::Subtree;
 			}
-			else if (name.starts_with("aria-") || name.starts_with("data-a11y-") ||
+			else if (name.starts_with("aria-") ||
 				name == "alt" || name == "href" || name == "disabled" ||
 				name == "checked" || name == "selected" || name == "open" ||
 				name == "placeholder" || name == "value" || name == "min" ||

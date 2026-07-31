@@ -459,40 +459,40 @@ constexpr auto hello_world_document = R"RML(
     <button id="metadata-invalid" aria-label="Invalid setting" aria-invalid="grammar"></button>
     <button id="metadata-popup" aria-label="Popup setting" aria-haspopup="dialog"></button>
     <a id="metadata-current" href="#current" aria-label="Current page" aria-current="page"></a>
-    <div id="metadata-modal" data-a11y-role="group" data-a11y-label="Busy modal" aria-busy="true" aria-modal="true"></div>
+    <div id="metadata-modal" role="group" aria-label="Busy modal" aria-busy="true" aria-modal="true"></div>
     <media-control id="custom-media-control" aria-label="Custom media control"></media-control>
-    <search-input id="custom-search-input" type="text" data-a11y-role="text-input"
+    <search-input id="custom-search-input" type="text" role="text-input"
                   aria-label="Custom search input"></search-input>
     <input id="metadata-range" type="range" aria-label="ARIA volume" aria-valuenow="42" aria-valuemin="10" aria-valuemax="90" aria-valuetext="Forty two percent" />
     <input id="metadata-readonly" type="text" aria-label="Read only value" aria-readonly="true" />
-    <div id="dynamic-content" data-a11y-role="group" data-a11y-label="Dynamic content"></div>
+    <div id="dynamic-content" role="group" aria-label="Dynamic content"></div>
     <div class="checkbox-row">
         <input id="spatial-audio" type="checkbox" class="checkbox"
-               data-a11y-labelledby="spatial-audio-label" data-a11y-describedby="spatial-audio-description" />
+               aria-labelledby="spatial-audio-label" aria-describedby="spatial-audio-description" />
         <span id="spatial-audio-label">Enable spatial audio</span>
         <span id="spatial-audio-description" class="field-description">Adds directional sound cues</span>
     </div>
     <div class="text-field-row">
         <label id="player-name-label" class="text-field-label" for="player-name">Player name</label>
-        <input id="player-name" type="text" class="text-field" data-a11y-describedby="player-name-description"
+        <input id="player-name" type="text" class="text-field" aria-describedby="player-name-description"
                placeholder="Enter player name" />
         <span id="player-name-description" class="field-description">Used in multiplayer</span>
     </div>
     <div class="text-field-row">
         <label id="player-password-label" class="text-field-label" for="player-password">Password</label>
         <input id="player-password" type="password" class="text-field"
-               data-a11y-describedby="player-password-description" placeholder="Enter password" />
+               aria-describedby="player-password-description" placeholder="Enter password" />
         <span id="player-password-description" class="field-description">Used to sign in</span>
     </div>
     <div class="text-area-row">
         <label id="notes-label" class="text-area-label" for="notes">Notes</label>
         <textarea id="notes" class="text-area" rows="3" cols="24"
-                  data-a11y-describedby="notes-description" placeholder="Enter notes" />
+                  aria-describedby="notes-description" placeholder="Enter notes" />
         <span id="notes-description" class="field-description">Optional gameplay notes</span>
     </div>
     <div class="select-row">
         <label class="select-label" for="difficulty">Difficulty</label>
-        <select id="difficulty" data-a11y-describedby="difficulty-description">
+        <select id="difficulty" aria-describedby="difficulty-description">
             <option value="story">Story</option>
             <option value="normal" selected>Normal</option>
             <option value="hard">Hard</option>
@@ -508,16 +508,16 @@ constexpr auto hello_world_document = R"RML(
     <div class="range-row">
         <label class="range-label" for="master-volume">Master volume</label>
         <input id="master-volume" type="range" class="range" min="0" max="100" step="10" value="40"
-               data-a11y-describedby="master-volume-description" />
+               aria-describedby="master-volume-description" />
         <span id="master-volume-description" class="field-description">Controls overall game volume</span>
     </div>
     <div class="progress-row">
         <label class="progress-label" for="loading-progress">Loading progress</label>
         <progress id="loading-progress" class="loading-progress" value="25" max="100"
-                  data-a11y-describedby="loading-progress-description" />
+                  aria-describedby="loading-progress-description" />
         <span id="loading-progress-description" class="field-description">Current level loading completion</span>
     </div>
-    <div class="radio-group" data-a11y-role="radio-group" data-a11y-labelledby="audio-output-label">
+    <div class="radio-group" role="radio-group" aria-labelledby="audio-output-label">
         <span id="audio-output-label" class="radio-group-title">Audio output</span>
         <label class="radio-option"><input id="audio-output-stereo" type="radio" class="radio"
                name="audio-output" value="stereo" checked />Stereo</label>
@@ -526,7 +526,7 @@ constexpr auto hello_world_document = R"RML(
         <label class="radio-option"><input id="audio-output-surround" type="radio" class="radio"
                name="audio-output" value="surround" />Surround</label>
     </div>
-    <div id="live-status" data-a11y-role="status" data-a11y-live="polite" data-a11y-atomic="true"></div>
+    <div id="live-status" role="status" aria-live="polite" aria-atomic="true"></div>
     <div id="visibility-content">
         <p>Visible details<span class="accessibility-hidden-text"> hidden words</span></p>
         <button>Nested action</button>

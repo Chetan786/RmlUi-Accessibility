@@ -86,11 +86,10 @@ application-style navigation. Use `"document"` when static text should form a
 browsable read-only text stream. Changing the attribute at runtime replaces the
 document's accessible identity so platform consumers refresh their interfaces.
 
-The bridge recognizes common ARIA attributes and equivalent `data-a11y-*`
-attributes, including labels, descriptions, roles, hidden state, relations,
-required/read-only/invalid state, live regions, expanded/selected state, popup
-metadata, levels, and numeric values. Native RmlUi state remains authoritative
-where a control already supplies it.
+The bridge recognizes common ARIA attributes, including labels, descriptions,
+roles, hidden state, relations, required/read-only/invalid state, live regions,
+expanded/selected state, popup metadata, levels, and numeric values. Native
+RmlUi state remains authoritative where a control already supplies it.
 
 See [Accessible semantics](docs/semantics.md) for the supported tags and
 attributes, and [Architecture](docs/architecture.md) for ownership,

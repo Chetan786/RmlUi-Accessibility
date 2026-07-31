@@ -44,25 +44,9 @@ namespace Rml {
 
 namespace {
 
-String GetAccessibilityStringAttribute(const Element& element, const char* data_name, const char* aria_name)
-{
-	if (element.HasAttribute(data_name))
-		return element.GetAttribute<String>(data_name, "");
-	return element.GetAttribute<String>(aria_name, "");
-}
-
-bool GetAccessibilityBoolAttribute(const Element& element, const char* data_name, const char* aria_name, bool fallback)
-{
-	if (element.HasAttribute(data_name))
-		return element.GetAttribute<bool>(data_name, fallback);
-	if (element.HasAttribute(aria_name))
-		return element.GetAttribute<bool>(aria_name, fallback);
-	return fallback;
-}
-
 bool IsAccessibilityHidden(const Element& element)
 {
-	return element.GetAttribute<bool>("data-a11y-hidden", false) || element.GetAttribute<bool>("aria-hidden", false);
+	return element.GetAttribute<bool>("aria-hidden", false);
 }
 
 constexpr std::size_t invalid_relation_slot = std::numeric_limits<std::size_t>::max();
@@ -1149,10 +1133,8 @@ const ElementAccessibilityState* ElementAccessibilityState::Find(const Element& 
 
 void DocumentAccessibilityState::ResolveRelations(ElementAccessibilityState& target)
 {
-	auto resolve_id_references = [this, &target](
-		const char* attribute_name, const char* aria_name, AccessibilityRelationType type) {
-		const String references =
-			GetAccessibilityStringAttribute(target.owner_element, attribute_name, aria_name);
+	auto resolve_id_references = [this, &target](const char* attribute_name, AccessibilityRelationType type) {
+		const String references = target.owner_element.GetAttribute<String>(attribute_name, "");
 		std::size_t offset = 0;
 		while (offset < references.size())
 		{
@@ -1175,10 +1157,10 @@ void DocumentAccessibilityState::ResolveRelations(ElementAccessibilityState& tar
 		}
 	};
 
-	resolve_id_references("data-a11y-labelledby", "aria-labelledby", AccessibilityRelationType::LabelledBy);
-	resolve_id_references("data-a11y-describedby", "aria-describedby", AccessibilityRelationType::DescribedBy);
-	resolve_id_references("data-a11y-controls", "aria-controls", AccessibilityRelationType::Controls);
-	resolve_id_references("data-a11y-owns", "aria-owns", AccessibilityRelationType::Owns);
+	resolve_id_references("aria-labelledby", AccessibilityRelationType::LabelledBy);
+	resolve_id_references("aria-describedby", AccessibilityRelationType::DescribedBy);
+	resolve_id_references("aria-controls", AccessibilityRelationType::Controls);
+	resolve_id_references("aria-owns", AccessibilityRelationType::Owns);
 }
 
 void DocumentAccessibilityState::ResolveNativeLabelRelations(Element& element)
@@ -1506,25 +1488,25 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 		else if (relation->type == AccessibilityRelationType::Owns)
 			node.relations.owns.push_back(source_state->node_id);
 	}
-	node.is_disabled = GetAccessibilityBoolAttribute(element, "data-a11y-disabled", "aria-disabled", false);
-	if (element.HasAttribute("data-a11y-required") || element.HasAttribute("aria-required"))
+	node.is_disabled = element.GetAttribute<bool>("aria-disabled", false);
+	if (element.HasAttribute("aria-required"))
 	{
 		node.has_required = true;
-		node.is_required = GetAccessibilityBoolAttribute(element, "data-a11y-required", "aria-required", false);
+		node.is_required = element.GetAttribute<bool>("aria-required", false);
 	}
-	if (element.HasAttribute("data-a11y-readonly") || element.HasAttribute("aria-readonly"))
+	if (element.HasAttribute("aria-readonly"))
 	{
 		node.has_read_only = true;
-		node.is_read_only = GetAccessibilityBoolAttribute(element, "data-a11y-readonly", "aria-readonly", false);
+		node.is_read_only = element.GetAttribute<bool>("aria-readonly", false);
 	}
-	const String invalid = GetAccessibilityStringAttribute(element, "data-a11y-invalid", "aria-invalid");
+	const String invalid = element.GetAttribute<String>("aria-invalid", "");
 	if (!invalid.empty() && invalid != "false")
 	{
 		node.has_invalid = true;
 		node.invalid_state = invalid == "grammar" ? Detail::InvalidState::Grammar :
 			invalid == "spelling" ? Detail::InvalidState::Spelling : Detail::InvalidState::True;
 	}
-	const String current = GetAccessibilityStringAttribute(element, "data-a11y-current", "aria-current");
+	const String current = element.GetAttribute<String>("aria-current", "");
 	if (!current.empty() && current != "false")
 	{
 		node.has_current = true;
@@ -1534,7 +1516,7 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 			current == "date" ? Detail::AriaCurrent::Date :
 			current == "time" ? Detail::AriaCurrent::Time : Detail::AriaCurrent::True;
 	}
-	const String popup = GetAccessibilityStringAttribute(element, "data-a11y-haspopup", "aria-haspopup");
+	const String popup = element.GetAttribute<String>("aria-haspopup", "");
 	if (!popup.empty() && popup != "false")
 	{
 		node.has_popup = true;
@@ -1543,13 +1525,13 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 			popup == "grid" ? Detail::PopupType::Grid :
 			popup == "dialog" ? Detail::PopupType::Dialog : Detail::PopupType::Menu;
 	}
-	node.is_busy = GetAccessibilityBoolAttribute(element, "data-a11y-busy", "aria-busy", false);
-	node.is_modal = GetAccessibilityBoolAttribute(element, "data-a11y-modal", "aria-modal", false);
+	node.is_busy = element.GetAttribute<bool>("aria-busy", false);
+	node.is_modal = element.GetAttribute<bool>("aria-modal", false);
 	if (node.role == "link" && element.HasAttribute("href"))
 	{
 		node.url = element.GetAttribute<String>("href", "");
 	}
-	const String live = GetAccessibilityStringAttribute(element, "data-a11y-live", "aria-live");
+	const String live = element.GetAttribute<String>("aria-live", "");
 	if (live == "off")
 	{
 		node.has_live = true;
@@ -1566,9 +1548,7 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 		node.live = Detail::LivePoliteness::Assertive;
 	}
 	const bool default_live_atomic = node.role == "status" || node.role == "alert";
-	node.is_live_atomic = element.HasAttribute("data-a11y-atomic") ?
-		element.GetAttribute<bool>("data-a11y-atomic", default_live_atomic) :
-		element.GetAttribute<bool>("aria-atomic", default_live_atomic);
+	node.is_live_atomic = element.GetAttribute<bool>("aria-atomic", default_live_atomic);
 
 	const String& tag_name = element.GetTagName();
 	if (element.HasAttribute("aria-level"))
@@ -1619,7 +1599,7 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 		}
 		if (node.role == "checkbox" || node.role == "radio-button")
 			node.is_checked = element.HasAttribute("aria-checked") ?
-				GetAccessibilityBoolAttribute(element, "checked", "aria-checked", false) : element.HasAttribute("checked");
+				element.GetAttribute<bool>("aria-checked", false) : element.HasAttribute("checked");
 		else if (IsSingleLineTextInputRole(node.role))
 			node.placeholder = element.GetAttribute<String>("placeholder", "");
 	}
@@ -1784,12 +1764,12 @@ Detail::NodeSnapshot ElementAccessibilityState::BuildNodeSnapshot()
 			node.table.column_count = count;
 		}
 	}
-	if (element.HasAttribute("aria-selected") || element.HasAttribute("data-a11y-selected"))
-		node.is_selected = GetAccessibilityBoolAttribute(element, "data-a11y-selected", "aria-selected", node.is_selected);
-	if (element.HasAttribute("aria-expanded") || element.HasAttribute("data-a11y-expanded"))
+	if (element.HasAttribute("aria-selected"))
+		node.is_selected = element.GetAttribute<bool>("aria-selected", node.is_selected);
+	if (element.HasAttribute("aria-expanded"))
 	{
 		node.has_expanded = true;
-		node.is_expanded = GetAccessibilityBoolAttribute(element, "data-a11y-expanded", "aria-expanded", false);
+		node.is_expanded = element.GetAttribute<bool>("aria-expanded", false);
 	}
 	else if (node.role == "disclosure-triangle" && element.GetParentNode())
 	{
@@ -2055,7 +2035,7 @@ String ElementAccessibilityState::GetText(bool include_hidden) const
 
 String ElementAccessibilityState::GetRole(const Element& element)
 {
-	const String explicit_role = GetAccessibilityStringAttribute(element, "data-a11y-role", "role");
+	const String explicit_role = element.GetAttribute<String>("role", "");
 	if (!explicit_role.empty())
 		return explicit_role;
 	if (element.GetTagName() == "th" && element.GetAttribute<String>("scope", "col") == "row")
@@ -2087,7 +2067,7 @@ String ElementAccessibilityState::GetRole(const Element& element)
 	if (tag == "img")
 	{
 		const String alt = element.GetAttribute<String>("alt", "");
-		const String label = GetAccessibilityStringAttribute(element, "data-a11y-label", "aria-label");
+		const String label = element.GetAttribute<String>("aria-label", "");
 		return (!alt.empty() || !label.empty()) ? "image" : String{};
 	}
 	if (tag == "progress" || tag == "progressbar")
@@ -2120,7 +2100,7 @@ AccessibilityPresentationMode ElementAccessibilityState::GetPresentationMode(con
 
 String ElementAccessibilityState::GetName(const Element& element)
 {
-	const String explicit_name = GetAccessibilityStringAttribute(element, "data-a11y-label", "aria-label");
+	const String explicit_name = element.GetAttribute<String>("aria-label", "");
 	if (!explicit_name.empty())
 		return explicit_name;
 
@@ -2163,7 +2143,7 @@ String ElementAccessibilityState::GetName(const Element& element)
 
 String ElementAccessibilityState::GetDescription(const Element& element)
 {
-	const String explicit_description = GetAccessibilityStringAttribute(element, "data-a11y-description", "aria-description");
+	const String explicit_description = element.GetAttribute<String>("aria-description", "");
 	if (!explicit_description.empty())
 		return explicit_description;
 

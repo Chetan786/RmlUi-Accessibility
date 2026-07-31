@@ -26,7 +26,7 @@ Accessible RmlUi elements derive from the public
 `AccessibleElementAdapter<RmlElement>` template. The adapter derives from the
 selected RmlUi element class, intercepts
 the common mutation hooks, exposes typed application conveniences over
-`aria-*` and `data-a11y-*` attributes, and owns one embedded
+ordinary `role` and `aria-*` attributes, and owns one embedded
 `ElementAccessibilityState`. `AccessibleElementAdapter` is the public API
 facade; its private virtual getter reaches that embedded state without storing
 a second state pointer. The state is the type-erased internal interface used by
