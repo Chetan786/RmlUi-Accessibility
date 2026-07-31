@@ -28,10 +28,22 @@ bool AccessKitPlatformAdapter::Attach(void* native_host, void* native_environmen
 		ContextAccessibilityState::HandleAccessKitDeactivation, &state);
 	accesskit_unix_adapter_update_window_focus_state(
 		static_cast<accesskit_unix_adapter*>(adapter), state.window_focused);
-	return true;
+#elif defined(_WIN32)
+	if (!native_host)
+		return false;
+	adapter = accesskit_windows_subclassing_adapter_new(static_cast<HWND>(native_host),
+		ContextAccessibilityState::HandleAccessKitActivation, &state,
+		ContextAccessibilityState::HandleAccessKitAction, &state);
+#elif defined(ACCESSKIT_MACOS)
+	if (!native_host)
+		return false;
+	adapter = accesskit_macos_subclassing_adapter_for_window(native_host,
+		ContextAccessibilityState::HandleAccessKitActivation, &state,
+		ContextAccessibilityState::HandleAccessKitAction, &state);
 #else
 	return false;
 #endif
+	return adapter != nullptr;
 }
 
 void AccessKitPlatformAdapter::Detach()
@@ -39,6 +51,14 @@ void AccessKitPlatformAdapter::Detach()
 #if defined(RMLUI_ACCESSKIT_UNIX)
 	if (adapter)
 		accesskit_unix_adapter_free(static_cast<accesskit_unix_adapter*>(adapter));
+#elif defined(_WIN32)
+	if (adapter)
+		accesskit_windows_subclassing_adapter_free(
+			static_cast<accesskit_windows_subclassing_adapter*>(adapter));
+#elif defined(ACCESSKIT_MACOS)
+	if (adapter)
+		accesskit_macos_subclassing_adapter_free(
+			static_cast<accesskit_macos_subclassing_adapter*>(adapter));
 #endif
 	adapter = nullptr;
 }
@@ -49,6 +69,15 @@ void AccessKitPlatformAdapter::SetWindowFocus(bool focused)
 	if (adapter)
 		accesskit_unix_adapter_update_window_focus_state(
 			static_cast<accesskit_unix_adapter*>(adapter), focused);
+#elif defined(ACCESSKIT_MACOS)
+	if (adapter)
+	{
+		accesskit_macos_queued_events* events =
+			accesskit_macos_subclassing_adapter_update_view_focus_state(
+				static_cast<accesskit_macos_subclassing_adapter*>(adapter), focused);
+		if (events)
+			accesskit_macos_queued_events_raise(events);
+	}
 #else
 	(void)focused;
 #endif
@@ -60,6 +89,26 @@ void AccessKitPlatformAdapter::UpdateIfActive()
 	if (adapter)
 		accesskit_unix_adapter_update_if_active(static_cast<accesskit_unix_adapter*>(adapter),
 			ContextAccessibilityState::HandleAccessKitUpdate, &state);
+#elif defined(_WIN32)
+	if (adapter)
+	{
+		accesskit_windows_queued_events* events =
+			accesskit_windows_subclassing_adapter_update_if_active(
+				static_cast<accesskit_windows_subclassing_adapter*>(adapter),
+				ContextAccessibilityState::HandleAccessKitUpdate, &state);
+		if (events)
+			accesskit_windows_queued_events_raise(events);
+	}
+#elif defined(ACCESSKIT_MACOS)
+	if (adapter)
+	{
+		accesskit_macos_queued_events* events =
+			accesskit_macos_subclassing_adapter_update_if_active(
+				static_cast<accesskit_macos_subclassing_adapter*>(adapter),
+				ContextAccessibilityState::HandleAccessKitUpdate, &state);
+		if (events)
+			accesskit_macos_queued_events_raise(events);
+	}
 #endif
 }
 
