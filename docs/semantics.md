@@ -43,6 +43,14 @@ derive from the closest accessible class, or directly from
 The adapter keeps native widget behavior and embedded accessibility state in
 one allocation and does not require language RTTI.
 
+Custom controls can expose roles, states, values, names, descriptions, and
+relations through ordinary attributes or the adapter's typed conveniences.
+Editable text semantics are currently limited to adapters derived from
+RmlUi's `ElementFormControlInput` or `ElementFormControlTextArea`: selection,
+replacement, caret movement, and text-run actions depend on those native
+control contracts. A generic text-control interface should be added only when
+a concrete custom control can define and exercise its required operations.
+
 ## Attributes
 
 The typed setters on `AccessibleElementAdapter` write the standard `role` and
