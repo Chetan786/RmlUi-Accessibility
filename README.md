@@ -176,4 +176,6 @@ This project is licensed under the [MIT license](LICENSE.txt).
 [AccessKit]: https://github.com/AccessKit/accesskit
 [aria]: https://www.w3.org/WAI/standards-guidelines/aria/
 [codex]: https://chatgpt.com/codex/
+[issues]: https://github.com/mcb2003/RmlUi-Accessibility/issues
+[pr]: https://github.com/mcb2003/RmlUi-Accessibility/pull/new
 [cpm]: https://github.com/cpm-cmake/CPM.cmake
