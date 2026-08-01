@@ -168,6 +168,10 @@ The integration harness starts private Xvfb, D-Bus and AT-SPI services so it doe
 relations, values, text, selection, document lifecycle, visibility and stacking. The separate Orca suite validates speech and keyboard interaction when Orca and its Python modules are 
 available. The AT-SPI suite also creates a second context, routes actions and announcements through its adapter, destroys it and verifies the first context remains live.
 
+# License
+
+This project is licensed under the [MIT license](LICENSE.txt).
+
 [RmlUi]: https://github.com/mikke89/RmlUi
 [AccessKit]: https://github.com/AccessKit/accesskit
 [aria]: https://www.w3.org/WAI/standards-guidelines/aria/
